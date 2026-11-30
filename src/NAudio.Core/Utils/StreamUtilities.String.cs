@@ -129,7 +129,8 @@ internal partial class StreamUtilities
     // so we use a StringBuilder internally that holds all the decoded characters
     // by the decoding process, and are combined into a final string in the end.
     // While we cannot know the exact size of the string, we estimate it with GetMaxCharCount
-    // before we begin the decoding process.
+    // before we begin the decoding process, so that to avoid as many StringBuilder resizes
+    // as possible.
     private static string ReadStringLarge(Stream stream, Encoding encoding, long lengthInBytes, int tempBufferSize)
     {
         // Get the decoder now.
@@ -152,7 +153,7 @@ internal partial class StreamUtilities
                 // This will avoid frequent resizes of the string builder.
                 for (long remaining = lengthInBytes; remaining > 0L && chars >= 0; remaining -= int.MaxValue)
                 {
-                    chars += encoding.GetMaxCharCount((int)Math.Clamp(remaining, 0, int.MaxValue));
+                    chars += encoding.GetMaxCharCount((int)Math.Clamp(remaining, 0L, int.MaxValue));
                 }
                 // The estimated value has probably overflown, so cap it back to the maximum value.
                 if (chars < 0) { chars = int.MaxValue; }

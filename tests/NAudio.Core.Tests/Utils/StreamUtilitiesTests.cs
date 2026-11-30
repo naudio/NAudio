@@ -358,4 +358,41 @@ public class StreamUtilitiesTests
             );
         }
     }
+
+    [Test]
+    [Repeat(4)]
+    public void VerifyDiscardBytes()
+    {
+        const int bufferSize = 512;
+        stream.SetLength(0L);
+        byte[] buffer = new byte[bufferSize];
+        for (int I = Random.Shared.Next(4, 48); I > 0; I--)
+        {
+            Random.Shared.NextBytes(buffer);
+            stream.Write(buffer);
+        }
+
+        stream.Position = 0L;
+        long discardRun;
+        long writtenBytes = stream.Length;
+
+        while ((discardRun = Random.Shared.NextInt64(0L, writtenBytes)) > 0L)
+        {
+            long lastPos = stream.Position;
+
+            Assert.That(
+                StreamUtilities.DiscardBytes(stream, discardRun),
+                Is.EqualTo(discardRun),
+                $"Expected {discardRun} bytes to be discarded."
+            );
+
+            Assert.That(
+                lastPos + discardRun,
+                Is.EqualTo(stream.Position),
+                "Expected the stream's position to be the same as the number of discarded bytes, but position values do not match."
+            );
+
+            writtenBytes -= discardRun;
+        }
+    }
 }

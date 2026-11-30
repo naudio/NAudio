@@ -130,6 +130,40 @@ internal static partial class StreamUtilities
     }
 
     /// <summary>
+    /// Reads <paramref name="numberOfBytesToDiscard"/> bytes from this stream without storing them.
+    /// </summary>
+    /// <param name="stream">The stream to read and discard the specified bytes from.</param>
+    /// <param name="numberOfBytesToDiscard">The number of bytes to discard from this <paramref name="stream"/>.</param>
+    /// <param name="bufferSize">The temporary buffer size to use for discarding the data from this stream.</param>
+    /// <returns>The number of bytes actually discarded from this stream; might be less than <paramref name="numberOfBytesToDiscard"/> if the end of this stream is reached.</returns>
+    public static long DiscardBytes(this Stream stream, long numberOfBytesToDiscard, int bufferSize = 1024)
+    {
+#if DEBUG
+        ArgumentOutOfRangeException.ThrowIfNegative(bufferSize);
+        ArgumentOutOfRangeException.ThrowIfNegative(numberOfBytesToDiscard);
+#endif
+        if (numberOfBytesToDiscard <= 0L) { return 0L; }
+
+        long discarded = numberOfBytesToDiscard;
+        var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
+
+        try
+        {
+            int read;
+            while (numberOfBytesToDiscard > 0L && (read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, numberOfBytesToDiscard))) > 0)
+            {
+                numberOfBytesToDiscard -= read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return discarded - numberOfBytesToDiscard;
+    }
+
+    /// <summary>
     /// Data alignment helper. <br />
     /// Can be used when needed to pad data in streams.
     /// </summary>

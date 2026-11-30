@@ -1,7 +1,10 @@
-﻿using System;
-using System.Globalization;
+﻿
+using System;
 using System.IO;
 using System.Text;
+using System.Globalization;
+
+using NAudio.Utils;
 
 // ReSharper disable once CheckNamespace
 namespace NAudio.Wave;
@@ -103,32 +106,31 @@ public sealed class BroadcastExtension
     {
         ushort version = Version == 0 ? (ushort)1 : Version;
         using var ms = new MemoryStream();
-        using var w = new BinaryWriter(ms);
-        w.Write(FixedAscii(Description, 256));
-        w.Write(FixedAscii(Originator, 32));
-        w.Write(FixedAscii(OriginatorReference, 32));
-        w.Write(FixedAscii(OriginationDate, 10));
-        w.Write(FixedAscii(OriginationTime, 8));
-        w.Write(TimeReference);
-        w.Write(version);
-        w.Write(FixedAscii(UniqueMaterialIdentifier, 64));
+        ms.Write(FixedAscii(Description, 256));
+        ms.Write(FixedAscii(Originator, 32));
+        ms.Write(FixedAscii(OriginatorReference, 32));
+        ms.Write(FixedAscii(OriginationDate, 10));
+        ms.Write(FixedAscii(OriginationTime, 8));
+        ms.WriteLongLittleEndian(TimeReference);
+        ms.WriteUShortLittleEndian(version);
+        ms.Write(FixedAscii(UniqueMaterialIdentifier, 64));
         if (version >= 2)
         {
-            w.Write(LoudnessValue ?? 0);
-            w.Write(LoudnessRange ?? 0);
-            w.Write(MaxTruePeakLevel ?? 0);
-            w.Write(MaxMomentaryLoudness ?? 0);
-            w.Write(MaxShortTermLoudness ?? 0);
-            w.Write(new byte[180]); // reserved (v2)
+            ms.WriteShortLittleEndian(LoudnessValue ?? 0);
+            ms.WriteShortLittleEndian(LoudnessRange ?? 0);
+            ms.WriteShortLittleEndian(MaxTruePeakLevel ?? 0);
+            ms.WriteShortLittleEndian(MaxMomentaryLoudness ?? 0);
+            ms.WriteShortLittleEndian(MaxShortTermLoudness ?? 0);
+            ms.Write(new byte[180]); // reserved (v2)
         }
         else
         {
-            w.Write(new byte[190]); // reserved (v1)
+            ms.Write(new byte[190]); // reserved (v1)
         }
         if (!string.IsNullOrEmpty(CodingHistory))
         {
-            w.Write(Encoding.ASCII.GetBytes(CodingHistory));
-            w.Write((byte)0);
+            ms.Write(Encoding.ASCII.GetBytes(CodingHistory));
+            ms.WriteByte(0);
         }
         return ms.ToArray();
     }

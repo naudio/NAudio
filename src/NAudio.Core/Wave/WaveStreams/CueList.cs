@@ -1,8 +1,10 @@
-﻿using NAudio.Utils;
+﻿
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Collections.Generic;
+
+using NAudio.Utils;
 
 // ReSharper disable once CheckNamespace
 namespace NAudio.Wave;
@@ -111,6 +113,7 @@ public class Cue
 public class CueList
 {
     private readonly List<Cue> cues = [];
+
     /// <summary>
     /// Creates an empty cue list
     /// </summary>
@@ -272,17 +275,16 @@ public class CueList
     {
         int dataChunkId = ChunkIdentifier.ChunkIdentifierToInt32("data"u8);
         using var ms = new MemoryStream();
-        using var w = new BinaryWriter(ms);
-        w.Write(Count);
+        ms.WriteIntLittleEndian(Count);
         for (int i = 0; i < Count; i++)
         {
             int position = this[i].Position;
-            w.Write(i);               // dwIdentifier
-            w.Write(position);        // dwPosition
-            w.Write(dataChunkId);     // fccChunk
-            w.Write(0);               // dwChunkStart
-            w.Write(0);               // dwBlockStart
-            w.Write(position);        // dwSampleOffset
+            ms.WriteIntLittleEndian(i);               // dwIdentifier
+            ms.WriteIntLittleEndian(position);        // dwPosition
+            ms.WriteIntLittleEndian(dataChunkId);     // fccChunk
+            ms.WriteIntLittleEndian(0);               // dwChunkStart
+            ms.WriteIntLittleEndian(0);               // dwBlockStart
+            ms.WriteIntLittleEndian(position);        // dwSampleOffset
         }
         return ms.ToArray();
     }
@@ -298,20 +300,19 @@ public class CueList
         int labelChunkId = ChunkIdentifier.ChunkIdentifierToInt32("labl"u8);
         int ltxtChunkId = ChunkIdentifier.ChunkIdentifierToInt32("ltxt"u8);
         using var ms = new MemoryStream();
-        using var w = new BinaryWriter(ms);
-        w.Write("adtl"u8);
+        ms.Write("adtl"u8);
         for (int i = 0; i < Count; i++)
         {
             string label = this[i].Label;
             var labelArray = string.IsNullOrEmpty(label) ? [] : Encoding.UTF8.GetBytes(label);
-            w.Write(labelChunkId);
-            w.Write(labelArray.Length + 1 + 4); // dwIdentifier + text + null terminator
-            w.Write(i);                         // dwIdentifier (the cue id)
-            w.Write(labelArray);
-            w.Write((byte)0);                   // null terminator
+            ms.WriteIntLittleEndian(labelChunkId);
+            ms.WriteIntLittleEndian(labelArray.Length + 1 + 4); // dwIdentifier + text + null terminator
+            ms.WriteIntLittleEndian(i);                         // dwIdentifier (the cue id)
+            ms.Write(labelArray);
+            ms.WriteByte(0);                   // null terminator
             if ((labelArray.Length + 1) % 2 == 1)
             {
-                w.Write((byte)0);               // word-alignment padding
+                ms.WriteByte(0);               // word-alignment padding
             }
 
             if (this[i].Length.HasValue)
@@ -319,15 +320,15 @@ public class CueList
                 // ltxt minimum payload: dwIdentifier + dwSampleLength + dwPurpose + 4x Int16 = 20 bytes.
                 // dwPurpose and the four language fields are left at 0 — consumers that only care
                 // about region length ignore them, and there's no widely-honoured semantic default.
-                w.Write(ltxtChunkId);
-                w.Write(20);
-                w.Write(i);                     // dwIdentifier (cue id)
-                w.Write(this[i].Length!.Value); // dwSampleLength
-                w.Write(0);                     // dwPurpose
-                w.Write((short)0);              // wCountry
-                w.Write((short)0);              // wLanguage
-                w.Write((short)0);              // wDialect
-                w.Write((short)0);              // wCodePage
+                ms.WriteIntLittleEndian(ltxtChunkId);
+                ms.WriteIntLittleEndian(20);
+                ms.WriteIntLittleEndian(i);                     // dwIdentifier (cue id)
+                ms.WriteIntLittleEndian(this[i].Length!.Value); // dwSampleLength
+                ms.WriteIntLittleEndian(0);                     // dwPurpose
+                ms.WriteShortLittleEndian(0);              // wCountry
+                ms.WriteShortLittleEndian(0);              // wLanguage
+                ms.WriteShortLittleEndian(0);              // wDialect
+                ms.WriteShortLittleEndian(0);              // wCodePage
             }
         }
         return ms.ToArray();

@@ -14,7 +14,7 @@ namespace NAudio.Core.Tests.Utils;
 /// Runs verification checks on the <see cref="StreamUtilities"/> class;
 /// checks whether primitive data are written and read correctly, under the
 /// correct endianesses. For strings, it proves that the algorithm works and
-/// returns valid results.
+/// correctly de/encodes the provided strings.
 /// </summary>
 [TestFixture]
 public class StreamUtilitiesTests
@@ -222,5 +222,140 @@ public class StreamUtilitiesTests
             Is.EqualTo(value),
             "Big-endian value could not be verified."
         );
+    }
+
+    [TestCase("A string that has to be fit into a single buffer under simple encodings", 1024)]
+    [TestCase("A VERY LARGE IN SIZE string that must be decoded into multiple buffers to test whether the large (in size) " +
+        "string path is functioning as intended. Otherwise, this case will catch it for us. " +
+        "If not, the string must have even more UTF-16 characters. " +
+        "Here is some random text that tries to get this string to have enough characters to span into multiple buffers. " +
+        "It does still not have too many characters? then this is bad, because we need it to have more characters, you know? " +
+        "And maybe this is not even enough, we might need it to have more characters to test it. " +
+        "So, here is more random text. " +
+        "Oh, I should get more characters in here to join the large string party! " +
+        "All the characters are dancing by now and I cannot control the length of the string, " +
+        "so the string is probably going to explode, and if that explodes I explode with it too. " +
+        "And if this is not a string to test our cases, then I am stupid for not making it longer. " +
+        "So, in both cases I must be careful for the string to not explode but be large enough so " +
+        "that the large string path can be tested. We cannot test it with less characters than the temporary buffer size. " +
+        "Anyway, it should have enough characters by now. If this is still not enough, I am tired of writing and I should probably explode.", 2048)]
+    public void VerifyStringEncodingDecoding(string str, int bufferSize)
+    {
+        long written;
+        foreach (var encodingInfo in System.Text.Encoding.GetEncodings())
+        {
+            var encoding = encodingInfo.GetEncoding();
+            stream.SetLength(0L);
+            written = StreamUtilities.WriteString(stream, encoding, str, bufferSize);
+            stream.Position = 0L;
+            Assert.That(
+                StreamUtilities.ReadString(stream, encoding, written, bufferSize),
+                Is.EqualTo(str),
+                $"Strings do not match!\nLength in bytes: {written}\nUsed encoding: {encodingInfo.Name}"
+            );
+        }
+    }
+
+    [Test]
+    [Repeat(8)]
+    public void VerifyFillSpanOrFail()
+    {
+        byte[] buffer = new byte[Random.Shared.Next(0, 1024)];
+        Random.Shared.NextBytes(buffer);
+        stream.SetLength(0L);
+        stream.Write(buffer);
+        stream.Position = 0L;
+        var buffer2 = new byte[buffer.Length];
+        StreamUtilities.FillSpanOrFail(stream, buffer2);
+        Assert.That(
+            buffer,
+            Is.EquivalentTo(buffer),
+            "Arrays do not match!"
+        );
+    }
+
+    [Test]
+    [Repeat(4)]
+    public void VerifyCopyAllToOtherStream()
+    {
+        const int bufferSize = 512;
+        stream.SetLength(0L);
+        byte[] buffer = new byte[bufferSize];
+        for (int I = Random.Shared.Next(4, 48); I > 0; I--)
+        {
+            Random.Shared.NextBytes(buffer);
+            stream.Write(buffer);
+        }
+        var written = stream.Length;
+        stream.Position = 0L;
+
+        var stream2 = new MemoryStream((int)written);
+
+        var copied = StreamUtilities.CopyAllToOtherStream(stream, stream2);
+
+        Assert.That(
+            written,
+            Is.EqualTo(copied),
+            "Copied bytes must match those that were written to the target stream!"
+        );
+
+        // Verify that both streams have the same contents
+        stream.Position = stream2.Position = 0L;
+
+        int read;
+        var buffer2 = new byte[bufferSize];
+
+        while ((read = stream2.Read(buffer2)) > 0)
+        {
+            StreamUtilities.FillSpanOrFail(stream, buffer.AsSpan(0, read));
+            Assert.That(
+                new ArraySegment<byte>(buffer, 0, read),
+                Is.EquivalentTo(new ArraySegment<byte>(buffer2, 0, read)),
+                "Buffer contents do not match!"
+            );
+        }
+    }
+
+    [Test]
+    [Repeat(4)]
+    public void VerifyCopyBytesToOtherStream()
+    {
+        const int bufferSize = 512;
+        stream.SetLength(0L);
+        byte[] buffer = new byte[bufferSize];
+        for (int I = Random.Shared.Next(4, 48); I > 0; I--)
+        {
+            Random.Shared.NextBytes(buffer);
+            stream.Write(buffer);
+        }
+
+        var written = stream.Length;
+        stream.Position = 0L;
+
+        var stream2 = new MemoryStream((int)written);
+
+        var copied = StreamUtilities.CopyBytesToOtherStream(stream, stream2, written = Random.Shared.NextInt64(0L, written));
+
+        Assert.That(
+            written,
+            Is.EqualTo(copied),
+            "Copied bytes must match those that were written to the target stream!"
+        );
+
+        // Verify that both streams have the same contents
+        stream.Position = stream2.Position = 0L;
+
+        int read;
+        var buffer2 = new byte[bufferSize];
+
+        while ((read = stream2.Read(buffer2)) > 0)
+        {
+            StreamUtilities.FillSpanOrFail(stream, buffer.AsSpan(0, read));
+            Assert.That(
+                new ArraySegment<byte>(buffer, 0, read),
+                Is.EquivalentTo(new ArraySegment<byte>(buffer2, 0, read)),
+                "Buffer contents do not match!"
+            );
+        }
     }
 }

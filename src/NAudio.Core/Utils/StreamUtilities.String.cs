@@ -6,11 +6,26 @@ using System.Buffers;
 
 namespace NAudio.Utils;
 
+// Provides utilities to load and store strings of any text encoding into data streams.
+
 internal partial class StreamUtilities
 {
+    /// <summary>
+    /// Writes a string to the specified stream , under the specified encoding.
+    /// </summary>
+    /// <param name="stream">The stream to write the specified string.</param>
+    /// <param name="value">The string to write.</param>
+    /// <param name="encoding">The character encoding under which <paramref name="value"/> will be saved.</param>
+    /// <param name="tempBufferSize">The buffer window to use, in bytes, for copying the converted string chunks to the stream.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="encoding"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tempBufferSize"/> is a negative value.</exception>
+    /// <returns>The number of bytes written for saving the string into the data stream.</returns>
     public static long WriteString(this Stream stream, Encoding encoding, string value, int tempBufferSize = 1024)
     {
+#if DEBUG
         ArgumentNullException.ThrowIfNull(encoding);
+        ArgumentOutOfRangeException.ThrowIfNegative(tempBufferSize);
+#endif
         if (string.IsNullOrEmpty(value)) { return 0L; }
         if (tempBufferSize < 1024) { tempBufferSize = 1024; }
 
@@ -46,7 +61,7 @@ internal partial class StreamUtilities
                     totalBytes += bytesUsed;
                 }
 
-                stringSpan = stringSpan.Slice(0, charsUsed);
+                stringSpan = stringSpan.Slice(charsUsed);
 
             } while (!encoderRunComplete);
 
@@ -58,13 +73,65 @@ internal partial class StreamUtilities
         }
     }
 
-    public static StringBuilder ReadString(this Stream stream, Encoding encoding, long lengthInBytes, int tempBufferSize = 1024)
+    /// <summary>
+    /// Reads a string value previously written with the <see cref="WriteString"/> method.
+    /// </summary>
+    /// <param name="stream">The data stream to read the specified string from.</param>
+    /// <param name="encoding">The character encoding under which the string will be read back.</param>
+    /// <param name="lengthInBytes">The number of bytes comprising the string data</param>
+    /// <param name="tempBufferSize">Optional. The size of the buffer to use for copying the text chunks.</param>
+    /// <returns>The read string.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="encoding"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lengthInBytes"/> is a negative value.</exception>
+    public static string ReadString(this Stream stream, Encoding encoding, long lengthInBytes, int tempBufferSize = 1024)
     {
+#if DEBUG
         ArgumentNullException.ThrowIfNull(encoding);
         ArgumentOutOfRangeException.ThrowIfNegative(lengthInBytes);
-        if (lengthInBytes == 0L) { return new(0); }
+        ArgumentOutOfRangeException.ThrowIfNegative(tempBufferSize);
+#endif
+        if (lengthInBytes == 0L) { return string.Empty; }
         if (tempBufferSize < 1024) { tempBufferSize = 1024; }
 
+        if (lengthInBytes > tempBufferSize)
+        {
+            // The string's size is larger than a single processing buffer;
+            // so, read the string in chunks of tempBufferSize and decode them.
+            return ReadStringLarge(stream, encoding, lengthInBytes, tempBufferSize);
+        }
+        else
+        {
+            // Fast path: The string size in bytes is less or equal of a
+            // single processing buffer, so we just rent a buffer
+            // from the pool and then use that to decode the string.
+            // Allocating a decoder and 2 processing buffers just
+            // for a small string costs processing time.
+            var buffer = ArrayPool<byte>.Shared.Rent(tempBufferSize);
+
+            try
+            {
+                var bufferSpan = buffer.AsSpan(0, (int)lengthInBytes);
+                FillBufferOrFail(stream, bufferSpan);
+                return encoding.GetString(bufferSpan);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    // Workhorse method for reading large strings.
+    // This method is used if we have a lot of bytes to decode.
+    // Specifically, this is called when the lengthInBytes parameter is larger than the
+    // temporary buffer size.
+    // Note: We cannot know the final size, in characters, of the resulting string,
+    // so we use a StringBuilder internally that holds all the decoded characters
+    // by the decoding process, and are combined into a final string in the end.
+    // While we cannot know the exact size of the string, we estimate it with GetMaxCharCount
+    // before we begin the decoding process.
+    private static string ReadStringLarge(Stream stream, Encoding encoding, long lengthInBytes, int tempBufferSize)
+    {
         // Get the decoder now.
         // If this fails, at least we won't have initialized
         // the buffers, and nothing will have been allocated.
@@ -98,7 +165,7 @@ internal partial class StreamUtilities
 
                 while (lengthInBytes > 0L)
                 {
-                    // Compute the number of the bytes to read from the stream.
+                    // Compute the number of bytes to read from the stream.
                     byteBufferView = byteBuffer.AsSpan(0, (int)Math.Min(byteBuffer.Length, lengthInBytes));
                     // Read those bytes from the stream, and ensure that we have them.
                     FillBufferOrFail(stream, byteBufferView);
@@ -112,7 +179,7 @@ internal partial class StreamUtilities
                         _ = builder.Append(charBuffer.AsSpan(0, charsUsed));
 
                         // Update the byte buffer view, and the remaining bytes.
-                        byteBufferView = byteBufferView.Slice(0, bytesUsed);
+                        byteBufferView = byteBufferView.Slice(bytesUsed);
                         lengthInBytes -= bytesUsed;
                     } while (!decodingRunCompleted);
                 }
@@ -128,7 +195,7 @@ internal partial class StreamUtilities
                     _ = builder.Append(charBuffer.AsSpan(0, charsUsed));
                 } while (!decodingRunCompleted);
 
-                return builder;
+                return builder.ToString();
             }
             finally
             {

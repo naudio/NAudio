@@ -886,11 +886,12 @@ public class WasapiPlayer : IWavePlayer, IWavePosition, IWaveLatency, IAsyncDisp
     }
 
     /// <summary>
-    /// Stops playback (blocking) and releases all resources.
+    /// Stops playback, waits for the playback thread to exit, and releases all resources.
     /// </summary>
     public void Dispose()
     {
         Stop();
+        TakePlayThreadToJoin()?.Join();
         DisposeCore();
         GC.SuppressFinalize(this);
     }
@@ -905,15 +906,22 @@ public class WasapiPlayer : IWavePlayer, IWavePosition, IWaveLatency, IAsyncDisp
         {
             playbackState = PlaybackState.Stopped;
             stopEvent.Set();
-            var thread = playThread;
-            if (thread != null)
-            {
-                await Task.Run(() => thread.Join());
-            }
-            playThread = null;
+        }
+        var thread = TakePlayThreadToJoin();
+        if (thread != null)
+        {
+            await Task.Run(() => thread.Join());
         }
         DisposeCore();
         GC.SuppressFinalize(this);
+    }
+
+    // Null when called from a PlaybackStopped handler, which runs on the play thread itself.
+    private Thread? TakePlayThreadToJoin()
+    {
+        var thread = playThread;
+        playThread = null;
+        return thread == Thread.CurrentThread ? null : thread;
     }
 
     private void DisposeCore()

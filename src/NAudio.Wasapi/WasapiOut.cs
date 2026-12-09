@@ -528,7 +528,7 @@ public class WasapiOut : IWavePlayer, IWavePosition, IWaveLatency
     #region IDisposable Members
 
     /// <summary>
-    /// Dispose
+    /// Stops playback, waits for the playback thread to exit, and releases all resources.
     /// </summary>
     public void Dispose()
     {
@@ -536,6 +536,7 @@ public class WasapiOut : IWavePlayer, IWavePosition, IWaveLatency
         if (audioClient != null)
         {
             Stop();
+            TakePlayThreadToJoin()?.Join();
 
             Client.Dispose();
             audioClient = null;
@@ -543,6 +544,14 @@ public class WasapiOut : IWavePlayer, IWavePosition, IWaveLatency
         }
 
         stopEventWaitHandle.Dispose();
+    }
+
+    // Null when called from a PlaybackStopped handler, which runs on the play thread itself.
+    private Thread? TakePlayThreadToJoin()
+    {
+        var thread = playThread;
+        playThread = null;
+        return thread == Thread.CurrentThread ? null : thread;
     }
 
     #endregion

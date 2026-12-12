@@ -11,7 +11,7 @@ For using this project, see the publicly provided documentation.
 
 Provide support for macOS native audio API's:
 
-- **Playback/Recording support through Core Audio**: Provide all 
+- **Playback/Recording support through Audio Toolbox**: Provide all 
 the necessary wrappers and logic to perform playback/record 
 and connect it with the NAudio library logic.
 
@@ -347,6 +347,21 @@ the HAL design.
 2. Fluent builder classes, that can be used to build player/recorder instances effectively,
 and they have a couple of configuration options that they can use. This does also align the way initialzation
 is done on WASAPI on Windows.
+
+3. Default device stream routing. The older HAL implmenentation was stopping playback/recording,
+once the default device was changed. Now the users have the option to follow the default device,
+so the playback/recording is now uninterruptible.
+
+#### The device format issue noticed in the tests.
+
+There is a small issue that forces HAL to fallback the playback format
+to the format that the recording device uses, so that to match the formats
+in loopback recording scenarios, so since the test runner queries the default
+input device at first, it matches the playback format to the recording format
+because the HAL thinks that the user will probably record too. This was not 
+happening in the older tests, because the test execution order was different.
+Does not affect the consumers though, only if they explicitly query the device and
+the format that it is using.
 
 ## 7. For the future...
 

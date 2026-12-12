@@ -18,6 +18,8 @@ public class WasapiOutDisposeTests
     [SetUp]
     public void SetUp()
     {
+        // Save before Assert.Ignore can end SetUp, so TearDown always restores the right context.
+        previousContext = SynchronizationContext.Current;
         using var enumerator = new MMDeviceEnumerator();
         if (!enumerator.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Console, out var device))
         {
@@ -25,7 +27,6 @@ public class WasapiOutDisposeTests
             return;
         }
         device.Dispose();
-        previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
     }
 

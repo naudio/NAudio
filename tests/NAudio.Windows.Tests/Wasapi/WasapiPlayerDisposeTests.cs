@@ -17,6 +17,8 @@ public class WasapiPlayerDisposeTests
     [SetUp]
     public void SetUp()
     {
+        // Save before Assert.Ignore can end SetUp, so TearDown always restores the right context.
+        previousContext = SynchronizationContext.Current;
         using var enumerator = new MMDeviceEnumerator();
         if (!enumerator.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia, out var device))
         {
@@ -24,7 +26,6 @@ public class WasapiPlayerDisposeTests
             return;
         }
         device.Dispose();
-        previousContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
     }
 

@@ -1,6 +1,6 @@
 ﻿## Record from a device on macOS with Audio Queue Services
 
-The `NAudio.MacOS` package provides `CoreAudioRecorder`, which records
+The `NAudio.MacOS` package provides `AudioQueueRecorder`, which records
 from a Core Audio input device through Apple's Audio Queue Services. It ships pre-release only while its API
 settles, so `--prerelease` is required:
 
@@ -61,11 +61,24 @@ using var input = new AudioQueueRecorderBuilder().Build();
 // Record 5 seconds.
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
-await foreach (var buffer in input.CaptureAsync(cts.Token))
+using var writer = new WaveFileWriter("recorded.wav", input.CaptureFormat);
+
+try
 {
-    writer.Write(buffer.Buffer, 0, buffer.Buffer.Length);
+    await foreach (var buffer in input.CaptureAsync(cts.Token))
+    {
+        writer.Write(buffer.Buffer, 0, buffer.Buffer.Length);
+    }
+}
+catch (OperationCanceledException)
+{
+    // Cancelling the token stops the recorder and ends the loop with this exception.
 }
 ```
+
+The loop also ends, without an exception, when you leave it with `break` or call `StopRecording`.
+If the recording fails, for example because the device was removed, the buffers captured
+before the failure are returned first, and then the exception is thrown.
 
 > [!NOTE]
 Both recording forms hand you timestamps (in seconds) for the end of
@@ -73,13 +86,13 @@ the delivered buffer and for the first byte captured, which is what you need to
 line a recording up against another clock.
 
 > [!NOTE]
-Creating a `AudioQueueRecorder` instance with the parameterless constructor
+Building an `AudioQueueRecorder` instance with the default device routing
 may result in a `InvalidOperationException` exception, if there is not a proper
 input device that macOS can use to capture audio.
 
 > [!NOTE]
-Set `WithLatency` (milliseconds, 100 by default) and `NumberOfBuffers` (4 by default)
-in the builder before initializing to trade latency against the risk of dropouts.
+Use `WithBufferLength` (milliseconds, 100 by default) and `WithNumberOfBuffers` (4 for the default length)
+in the builder to trade latency against the risk of dropouts.
 
 ### Building recorder instances
 
@@ -120,37 +133,36 @@ synchronization context, if one is set.
 #### The `WithBufferLength` method
 
 For the audio queue to record audio, the class internally allocates buffers
-and sets their size based on this value. So, this method specifies the size,
-in milliseconds, that each of those buffers will be able to hold data.
+and sets their size based on this value. This method specifies the total amount
+of audio, in milliseconds, that all of those buffers hold together. It is divided
+evenly between them: with the default settings, 100 milliseconds are divided
+into 4 buffers of 25 milliseconds each.
 
-Note that the greater this value is, the buffer size becomes larger,
-and so the time required to fetch new data from the underlying audio device.
+A buffer is delivered as soon as it is full, so the capture latency is about
+the length of a single buffer, not the total. The total is how long your code can fall
+behind before audio is lost.
 
-The default latency value assigned by the builder is 0.1 seconds (100 milliseconds).
+The default value assigned by the builder is 0.1 seconds (100 milliseconds).
 
 > [!NOTE]
-This method throws `ArgumentOutOfRangeException` if the provided latency value is less than 1.
+This method throws `ArgumentOutOfRangeException` if the provided length is less than 1.
 
 #### The `WithNumberOfBuffers` method
 
-This can be used to further fine-tune the desired latency that you want
-to have on the recorder. As described above, the Audio Queue recorder allocates
-bytes of the specified latency that are subsequently used to provide data
-to the Audio Queue.
+This sets how many buffers the total length is divided into. If you do not call it,
+the builder chooses the number so that each buffer holds about 25 milliseconds,
+with a minimum of 4 and a maximum of 48 buffers.
 
-This is useful if, for example, you are working in a constrained I/O environment 
-where access to data is limited and can take a large time to complete a single I/O
-operation.
-
-On the other side, you set this value to 1 or 2 buffers if you want the lowest latency as possible,
-but this incurrs more calls to the `DataAvailable` event.
+More buffers for the same total length means smaller buffers: the audio is delivered
+sooner, but the `DataAvailable` event is raised more often. Fewer buffers means
+larger buffers, which are delivered later and less often.
 
 > [!NOTE]
-This method throws `ArgumentOutOfRangeException` if the provided latency value is less than 1.
+This method throws `ArgumentOutOfRangeException` if the provided number of buffers is less than 1.
 
 #### The `WithDevice` method
 
-The default for an Audio Queue player is to follow the default recording device
+The default for an Audio Queue recorder is to follow the default recording device
 that macOS uses. With this method, you can specify a Core Audio HAL `AudioDevice`
 that indicates the audio device to use for doing recording.
 
@@ -176,7 +188,7 @@ foreach (var device in AudioSystemObject.Instance.Devices)
     }
 }
 // Once you have selected an audio device, you can give it to the recorder:
-// using var createdRecorder = new AudioQueueRecorderBuilder().WithDevice(chosenDevice);
+// using var createdRecorder = new AudioQueueRecorderBuilder().WithDevice(chosenDevice).Build();
 ```
 
 #### The `WithDefaultDeviceStreamRouting` method

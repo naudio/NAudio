@@ -297,7 +297,7 @@ public sealed class AudioQueueRecorder : AudioQueueBase, IWaveLatency
     /// <summary>The current state of the capture.</summary>
     public CaptureState CaptureState => state;
 
-    /// <summary>The number of buffers that the latency is divided into.</summary>
+    /// <summary>The number of buffers that <see cref="BufferMilliseconds"/> is divided into.</summary>
     public int NumberOfBuffers => buffers.Length;
 
     /// <summary>The format of the captured audio.</summary>

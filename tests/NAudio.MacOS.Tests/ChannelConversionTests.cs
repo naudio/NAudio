@@ -52,9 +52,8 @@ public class ChannelConversionTests
     }
 
     // AudioChannelLayout.GetNumberOfChannels has to read the channel count out
-    // of whichever of the three layout forms is in use. CoreAudioPlayer relies
-    // on it to decide whether a device's preferred layout describes the stream
-    // it is configuring, so every possible form needs to be covered.
+    // of whichever of the three layout forms is in use, so every possible form
+    // needs to be covered.
 
     [TestCase(1U)]
     [TestCase(2U)]
@@ -171,7 +170,7 @@ public class ChannelConversionTests
     // jumping to 33, so everything past 18 has no Speakers equivalent. Such a
     // layout cannot be expressed as a bitmask and must decode to Speakers.None
     // rather than throwing - observed on Pro Tools Audio Bridge 32 and 64,
-    // where it made CoreAudioRecorder.CaptureFormat unusable.
+    // where it made the CaptureFormat of the former CoreAudioRecorder unusable.
     [TestCase(19U)]
     [TestCase(32U)]
     [TestCase(64U)]

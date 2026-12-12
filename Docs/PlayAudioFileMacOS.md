@@ -41,8 +41,8 @@ by your side. The Audio Queue converts the format of your wave provider to the f
 > [!NOTE]
 The player queues audio ahead of the device, so a garbage collection or a slow
 provider does not interrupt playback unless it takes longer than the queued audio.
-Set `DesiredLatency` (milliseconds, 100 by default) and `NumberOfBuffers` (4 by default) before calling `Init`
-to trade latency against the risk of dropouts.
+Use `WithLatency` (milliseconds, 100 by default) and `WithNumberOfBuffers` (4 for the default latency)
+in the builder to trade latency against the risk of dropouts.
 
 ### Building player instances
 
@@ -86,12 +86,13 @@ synchronization context, if one is set.
 #### The `WithLatency` method
 
 For the audio queue to play audio, the class internally allocates buffers
-and sets their size based on this value. So, this method specifies the size,
-in milliseconds, that each of those buffers will be able to hold data.
+and sets their size based on this value. This method specifies the total amount
+of audio, in milliseconds, that all of those buffers hold together. It is divided
+evenly between them: with the default settings, 100 milliseconds are divided
+into 4 buffers of 25 milliseconds each.
 
-Note that the greater this value is, the buffer size becomes larger,
-and so the time required to fetch new data from the audio provider
-that you give during the player's initialization.
+The player keeps all the buffers queued, so a greater value makes changes to your audio
+heard later, but also gives your audio provider more time before playback is interrupted.
 
 The default latency value assigned by the builder is 0.1 seconds (100 milliseconds).
 
@@ -100,21 +101,16 @@ This method throws `ArgumentOutOfRangeException` if the provided latency value i
 
 #### The `WithNumberOfBuffers` method
 
-This can be used to further fine-tune the desired latency that you want
-to have on the player. As described above, the Audio Queue player allocates
-bytes of the specified latency that are subsequently used to provide data
-to the Audio Queue.
+This sets how many buffers the total latency is divided into. If you do not call it,
+the builder chooses the number so that each buffer holds about 25 milliseconds,
+with a minimum of 4 and a maximum of 48 buffers.
 
-This is useful if, for example, you are working in a constrained I/O environment 
-where access to data is limited and can take a large time to complete a single I/O
-operation. So, you set, for example, 8 buffers to avoid hearing discontinuities
-(sound is 'glitching').
-
-On the other side, you set this value to 1 or 2 buffers if you want the lowest latency as possible,
-but this incurrs more calls to your audio provider read method.
+It does not change the latency: more buffers means smaller and more frequent reads
+from your audio provider, and fewer buffers means larger and less frequent ones.
+If you hear discontinuities (sound is 'glitching'), increase the latency with `WithLatency` instead.
 
 > [!NOTE]
-This method throws `ArgumentOutOfRangeException` if the provided latency value is less than 1.
+This method throws `ArgumentOutOfRangeException` if the provided number of buffers is less than 1.
 
 #### The `WithDevice` method
 
@@ -157,8 +153,8 @@ that is provided in the instance of the audio system object.
 You have to know it's UID to retrieve such device.
 You can also always retrieve the UID of the device, 
 by calling the `DeviceUID` property on the device object. 
-For the `CoreAudioPlayer`, you can retrieve the device object 
-that it uses to do playback by invoking the `Device` property.
+For the `AudioQueuePlayer`, you can retrieve the device object 
+that you gave to the builder from the `Device` property. It is `null` when the player follows the default device.
 
 > [!NOTE]
 Building a `AudioQueuePlayer` instance with the default device routing
@@ -197,7 +193,8 @@ createdPlayer.Volume = 0.8f;
 ```
 
 In some cases, you might be able to modify the volume of the device per-channel.
-To do this, retrieve the device's control list (if possible) and enumerate through the controls:
+To do this, retrieve the device's control list (if possible) and enumerate through the controls.
+The player must have been built with `WithDevice`, otherwise its `Device` property is `null`:
 
 ```c#
 foreach (var control in createdPlayer.Device.ControlList)

@@ -184,11 +184,11 @@ which it indicates the time to allocate for all the I/O procedures declared on t
 its I/O procedures simply transfer data to/from it, and then performs
 the transactions to the hardware device; as such, no bufferring
 involved and a `Pause` state becomes effectively useless.
-Note that the `CoreAudioPlayer` API, which is the de-facto NAudio
-player wrapper implementation for macOS, honours this peculiarity
+Note that the former `CoreAudioPlayer` API, which was the NAudio
+player wrapper implementation over the HAL, honoured this peculiarity
 by just forwarding the `Pause` call to the `Stop` call, instead of throwing an exception.
-However, it is to be noted here that the `PlaybackState` property
-will never return the `Paused` value, due to the beforementioned HAL API design.
+Its `PlaybackState` property never returned the `Paused` value, due to the beforementioned HAL API design.
+The `AudioQueuePlayer` class does not have this limitation, because an audio queue can be paused.
 
 4. By the time of writing this, loopback recording and process specific capture 
 is completely out of scope for the NAudio wrappers, because the 
@@ -207,11 +207,12 @@ However, in NAudio all the audio data provided by an `IWaveProvider` are provide
 interleaved, where each sample frame contains the samples
 for all the channels of an audio stream.
 
-Currently, the `CoreAudioPlayer` class appropriately
-de-interleaves the samples from a given provider if so required
+The former `CoreAudioPlayer` class appropriately
+de-interleaved the samples from a given provider if so required
 (`CoreAudio` does also support interleaved cases), and
-the `CoreAudioRecorder` class does interleave the samples,
-if non-interleaved.
+the former `CoreAudioRecorder` class interleaved the samples,
+if non-interleaved. With the Audio Queue Services, the queue does this conversion:
+`AudioQueuePlayer` and `AudioQueueRecorder` only work with interleaved audio.
 
 #### A look at the buffers
 

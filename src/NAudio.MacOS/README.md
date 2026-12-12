@@ -10,9 +10,12 @@ Use it at your own risk.
 
 - [**Core Audio Framework**](https://developer.apple.com/documentation/coreaudio?language=objc): 
 The audio HAL API. Through this API, playback and recording from an installed hardware device is possible.
-It provides a managed wrapper, as well as the `CoreAudioPlayer` and `CoreAudioRecorder` classes (at `NAudio.Wave`)
-for typical playback and recording scenarios, and are the default implementations that NAudio users
-are expected to use.
+It provides a managed wrapper, which is also used to find and choose the device to play to or record from.
+
+- [**Audio Toolbox: Audio Queue Services**](https://developer.apple.com/documentation/audiotoolbox/audio-queue-services?language=objc):
+API's for playback and recording. The `AudioQueuePlayer` and `AudioQueueRecorder` classes (at `NAudio.Wave`),
+created through `AudioQueuePlayerBuilder` and `AudioQueueRecorderBuilder`, are the default implementations
+that NAudio users are expected to use.
 
 - [**Audio Toolbox: Audio Converter Services**](https://developer.apple.com/documentation/audiotoolbox/audio-converter-services?language=objc): API providing the macOS resampler.
 

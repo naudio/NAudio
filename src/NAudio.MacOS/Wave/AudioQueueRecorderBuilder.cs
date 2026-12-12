@@ -21,8 +21,8 @@ public sealed class AudioQueueRecorderBuilder
     private int? numberOfBuffers;
     private AudioDevice? device;
 
-    /// <summary>Sets the total amount of audio queued for capture for each buffer. The default is 100 ms for 4 buffers.</summary>
-    /// <param name="lengthMs">The per-buffer length in milliseconds.</param>
+    /// <summary>Sets the total amount of audio that the buffers hold together. It is divided evenly between them. The default is 100 ms for 4 buffers.</summary>
+    /// <param name="lengthMs">The total length of all the buffers, in milliseconds.</param>
     /// <returns>This builder instance, so that calls can be chained.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The specified value is zero or negative.</exception>
     public AudioQueueRecorderBuilder WithBufferLength(int lengthMs)
@@ -32,7 +32,7 @@ public sealed class AudioQueueRecorderBuilder
         return this;
     }
 
-    /// <summary>Sets the number of buffers that the latency is divided into. The default is 4.</summary>
+    /// <summary>Sets the number of buffers that the total length is divided into. By default, it is chosen so that each buffer holds about 25 ms, between 4 and 48 buffers.</summary>
     /// <param name="bufferCount">The number of buffers.</param>
     /// <returns>This builder instance, so that calls can be chained.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The specified value is zero or negative.</exception>

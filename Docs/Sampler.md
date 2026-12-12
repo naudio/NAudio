@@ -46,7 +46,7 @@ live.NoteOff(0, 60);
 
 The sampler consumes MIDI through `ProcessMidiEvent(MidiEvent)` (plus the `NoteOn`/`NoteOff` convenience methods) and produces audio through `Read`. Both must be called from the same thread — see [Live MIDI input](#live-midi-input) for why the example above wraps the sampler in `LiveMidiInstrument`. When a host such as `SequencedMidiPlayer` drives the sampler on the audio thread itself, no wrapper is needed.
 
-`WasapiPlayer` is used in these examples as it's the recommended output device on Windows; the sampler is just an `ISampleProvider`, so any output device works — `AlsaOut` on Linux, `CoreAudioPlayer` on macOS, or anything else from [Choose an output device type](OutputDeviceTypes.md).
+`WasapiPlayer` is used in these examples as it's the recommended output device on Windows; the sampler is just an `ISampleProvider`, so any output device works — `AlsaOut` on Linux, `AudioQueuePlayer` on macOS, or anything else from [Choose an output device type](OutputDeviceTypes.md).
 
 ### Channels, banks and percussion
 

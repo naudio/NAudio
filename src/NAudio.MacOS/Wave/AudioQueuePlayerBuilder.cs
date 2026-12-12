@@ -34,7 +34,7 @@ public sealed class AudioQueuePlayerBuilder
         return this;
     }
 
-    /// <summary>Sets the number of buffers that the latency is divided into. The default is 4.</summary>
+    /// <summary>Sets the number of buffers that the latency is divided into. By default, it is chosen so that each buffer holds about 25 ms, between 4 and 48 buffers.</summary>
     /// <param name="bufferCount">The number of buffers.</param>
     /// <returns>This builder instance, so that calls can be chained.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The specified value is zero or negative.</exception>

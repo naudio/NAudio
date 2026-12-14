@@ -126,7 +126,7 @@ public sealed class AudioQueueRecorderBuilder
 
 > [!NOTE]
 You may also build an Audio Queue Recorder asynchronously, with the `BuildAsync` method.
-Note that the method captures the synchornization context of the thread where
+Note that the method captures the synchronization context of the thread where
 `BuildAsync` is called, and the recording stopped events are dispatched on that
 synchronization context, if one is set.
 

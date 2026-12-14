@@ -11,10 +11,10 @@ dotnet add package NAudio.MacOS --prerelease
 ```
 
 > [!IMPORTANT]
-For older users who still want to use the older low-level HAL API, they can use
-the older versions of the package, although that no fixes will probably be 
-provided for that API. If you want to explore the source for that API or even modify it,
-you can always clone the repo containing that old code from this URL: https://github.com/mdcdi1315/NAudio/tree/macos-wrappers-old-coreaudioplayer-impl
+The previous `CoreAudioPlayer` and `CoreAudioRecorder` classes, built on the low-level HAL API,
+are still available in earlier preview versions of the `NAudio.MacOS` package, but they will
+not receive further fixes. Their source code can be found in the NAudio repository at
+https://github.com/naudio/NAudio/tree/0776b81aad04e5270f48df83f271f9d9c7e18c1b/src/NAudio.MacOS
 
 The `AudioQueuePlayer` can play any `IWaveProvider` you give to it. 
 For a WAV file, you can use `WaveFileReader` from the Core library:
@@ -79,7 +79,7 @@ public sealed class AudioQueuePlayerBuilder
 
 > [!NOTE]
 You may also build an Audio Queue Player asynchronously, with the `BuildAsync` method.
-Note that the method captures the synchornization context of the thread where
+Note that the method captures the synchronization context of the thread where
 `BuildAsync` is called, and the playback stopped events are dispatched on that
 synchronization context, if one is set.
 
@@ -184,9 +184,10 @@ createdPlayer.PlayRate = 0.8f;
 createdPlayer.Pitch = 1400;
 ```
 
-### Changing the gain (volume) of the device
+### Changing the playback volume
 
-The device's volume can be changed by setting the `Volume` property on the `AudioQueuePlayer` instance:
+The gain of the player can be changed by setting the `Volume` property on the `AudioQueuePlayer` instance.
+This only affects the audio played by this player, not the volume of the device:
 
 ```c#
 createdPlayer.Volume = 0.8f;

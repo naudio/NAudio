@@ -335,7 +335,7 @@ time than the deadline Core Audio gives to us, so it is practically useless.
 Instead, the playback/recording now uses the Audio Queue Services API, and that from now on is the default API.
 
 > [!NOTE]
-For those who are interested for the older HAL API code, it can be found in https://github.com/mdcdi1315/NAudio/tree/macos-wrappers-old-coreaudioplayer-impl .
+For those who are interested in the older HAL API code, it can be found at https://github.com/naudio/NAudio/tree/0776b81aad04e5270f48df83f271f9d9c7e18c1b/src/NAudio.MacOS .
 
 This API offers the following features for the NAudio users:
 

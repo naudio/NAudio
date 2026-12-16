@@ -116,6 +116,48 @@ player.Init(new SampleToWaveProvider16(sampleProvider));
   still ship and continue to work, so this is a warning, not a break. See the
   [WasapiPlayer](WasapiPlayer.md) and [WasapiRecorder](WasapiRecorder.md)
   tutorials.
+
+  Moving capture code across is mostly about the `DataAvailable` handler. Keep
+  the `WasapiRecorder` that `Build()` returns (the builder only holds
+  configuration). `DataAvailable` is still an event, but NAudio now passes the
+  handler a `ReadOnlySpan<byte>` over the WASAPI buffer instead of a
+  `WaveInEventArgs`. `buffer.Length` replaces `BytesRecorded`, and you never
+  allocate the buffer yourself. `WithBufferLength` sets the WASAPI latency, not
+  a buffer you provide.
+
+  ```csharp
+  // before
+  private WasapiLoopbackCapture capture;
+
+  capture = new WasapiLoopbackCapture();
+  capture.DataAvailable += (s, a) =>
+  {
+      var waveBuffer = new WaveBuffer(a.Buffer);
+      int sampleCount = a.BytesRecorded / 4; // 32-bit float samples
+      Analyze(waveBuffer.FloatBuffer, sampleCount);
+  };
+  capture.StartRecording();
+
+  // after
+  private WasapiRecorder recorder;
+
+  recorder = new WasapiRecorderBuilder()
+      .WithLoopbackCapture()
+      .WithBufferLength(50)
+      .Build();
+  recorder.DataAvailable += (buffer, flags, devicePosition, qpcPosition) =>
+  {
+      ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(buffer);
+      Analyze(samples); // samples.Length == buffer.Length / 4
+  };
+  recorder.StartRecording();
+  ```
+
+  The span is only valid during the callback, so copy the data out
+  (`buffer.ToArray()`) if you need to keep it, or use `CaptureAsync()`, which
+  yields buffers you can store. Check `recorder.WaveFormat` before you
+  reinterpret the bytes as `float`. Shared-mode capture is usually 32-bit IEEE
+  float, but not always.
 - **`WasapiOut`'s embedded DMO resampler was removed.** In exclusive mode, if
   your source format is not natively supported by the device you now get a
   `NotSupportedException` from `Init` instead of silent on-the-fly resampling.

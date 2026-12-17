@@ -20,6 +20,13 @@ public class AudioQueuePlayerTests
     [OneTimeSetUp]
     public void VerifyMacOS() => MacOSVerify.VerifyIsOSMacOSFloorAtLeast(10, 5);
 
+    private sealed class EmptyProvider(WaveFormat waveFormat) : IWaveProvider
+    {
+        public WaveFormat WaveFormat => waveFormat;
+
+        public int Read(Span<byte> buffer) => 0;
+    }
+
     private static IWaveProvider Tone(double seconds)
     {
         var generator = new SignalGenerator(44100, 2) { Type = SignalGeneratorType.Sin, Gain = 0.05 };
@@ -159,6 +166,15 @@ public class AudioQueuePlayerTests
         Assert.DoesNotThrow(player.Dispose);
         Assert.That(stopped.Wait(Timeout), Is.True);
         Assert.Throws<ObjectDisposedException>(player.Play);
+    }
+
+    [Test]
+    public void VerifyInitWithExtensibleFormatAndChannelMaskSucceeds()
+    {
+        using var player = new AudioQueuePlayerBuilder().Build();
+        Assert.DoesNotThrow(() => player.Init(new EmptyProvider(
+            new WaveFormatExtensible(48000, 32, 4, AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT, 32, Speakers.Quad)
+        )));
     }
 
     [Test]

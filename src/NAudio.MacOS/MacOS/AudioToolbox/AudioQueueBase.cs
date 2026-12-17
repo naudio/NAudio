@@ -2,6 +2,7 @@
 using System;
 using System.Threading.Tasks;
 
+using NAudio.Utils;
 using NAudio.MacOS.CoreAudio;
 using NAudio.MacOS.CoreAudioTypes;
 using NAudio.MacOS.AudioToolbox.Interop;
@@ -197,7 +198,7 @@ public abstract unsafe class AudioQueueBase : IDisposable, IAsyncDisposable
                 queueHandle,
                 property,
                 new(layout),
-                (uint)IntPtr.Size
+                MacUtils.ComputeAudioChannelLayoutSize(new(layout))
             )
         );
 

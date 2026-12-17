@@ -31,6 +31,6 @@ Every output device in NAudio implements `IWavePlayer`, so the code above works 
 
 - **`WaveOut`** — the legacy WinMM device (`new WaveOut()`). Still supported, but has higher latency than WASAPI and no reason to be preferred in new code.
 - **`AsioDevice`** — for professional low-latency audio interfaces, see [Play audio with ASIO](AsioPlayback.md).
-- **`AlsaOut`** (`NAudio.Alsa`) on Linux, and **`CoreAudioPlayer`** (`NAudio.MacOS`) on macOS.
+- **`AlsaOut`** (`NAudio.Alsa`) on Linux, and **`AudioQueuePlayer`** (`NAudio.MacOS`) on macOS.
 
 [Choose an output device type](OutputDeviceTypes.md) compares them in more detail.

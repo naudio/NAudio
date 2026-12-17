@@ -212,9 +212,9 @@ to use them with the `System.IO` API's.
 ### Play back a MP3 file.
 
 This rather simple code example illustrates how to read an MP3 file
-using the Extended Audio File Services reader and use the `CoreAudioPlayer` API to play it back.
+using the Extended Audio File Services reader and use the `AudioQueuePlayer` API to play it back.
 
-Make sure to read the [`CoreAudioPlayer`](PlayAudioFileMacOS.md) document 
+Make sure to read the [`AudioQueuePlayer`](PlayAudioFileMacOS.md) document 
 first to understand what the below does, if you have not.
 
 
@@ -225,7 +225,7 @@ using var reader = ExtendedAudioFileReaderFromURL.CreateFromFile(
     "/Users/user_name/a_second_file.mp3"
 );
 
-using var player = new CoreAudioPlayer(); // Use the default playback device for playback.
+using var player = new AudioQueuePlayerBuilder().Build(); // Use the default playback device for playback.
 
 player.Init(reader);
 player.Play();

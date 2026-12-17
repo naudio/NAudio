@@ -13,6 +13,7 @@ the NuGet `PackageReleaseNotes` field, which has a hard 35,000-character
 limit and fails the release build if exceeded.
 -->
 
+ * **macOS wrappers (preview)**: **Breaking:** replaced `CoreAudioPlayer` and `CoreAudioRecorder` with `AudioQueuePlayer` and `AudioQueueRecorder`, created with `AudioQueuePlayerBuilder` and `AudioQueueRecorderBuilder`. They use Audio Queue Services instead of a HAL I/O procedure, so garbage collections no longer cause dropouts. Removed `CoreAudioIOProcedure` and `AudioDevice.GetStreamUsage`/`SetStreamUsage` (#1511)
  * Fixed `WasapiOut` and `WasapiPlayer` disposing the audio client while the playback thread was still raising `PlaybackStopped` after playback ended on its own; `Dispose()` and `DisposeAsync()` now wait for the playback thread to exit, except when called from a `PlaybackStopped` handler running on that thread (#970)
  * Fixed `WaveOut` queueing a buffer again after `Stop()` had reset the device when `Stop()` ran while the playback thread was reading from the source, so audio no longer continues briefly after `Stop()` and `Dispose()` no longer leaks the buffer and device handle; `Dispose()` and a `Play()` straight after `Stop()` now wait for the previous playback thread to exit, and `WaveOutWindow` gets the same fix (#1515)
  * `AiffFileReader` no longer reads the pad byte after an odd-sized SSND chunk as sound data, so 8-bit files with an odd number of sample bytes no longer gain an extra sample frame

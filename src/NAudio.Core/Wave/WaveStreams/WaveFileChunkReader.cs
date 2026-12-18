@@ -46,19 +46,17 @@ internal class WaveFileChunkReader
         this.waveFormat = null!;
         this.riffChunks = new List<RiffChunk>();
         this.dataChunkLength = 0;
+        ReadRiffHeader(stream);
+        this.riffSize = stream.ReadUIntLittleEndian(); // read the file size (minus 8 bytes)
 
-        var br = new BinaryReader(stream);
-        ReadRiffHeader(br);
-        this.riffSize = br.ReadUInt32(); // read the file size (minus 8 bytes)
-
-        if (br.ReadInt32() != ChunkIdentifier.ChunkIdentifierToInt32("WAVE"u8))
+        if (stream.ReadIntLittleEndian() != ChunkIdentifier.ChunkIdentifierToInt32("WAVE"u8))
         {
             throw new FormatException("Not a WAVE file - no WAVE header");
         }
 
         if (isRf64)
         {
-            ReadDs64Chunk(br);
+            ReadDs64Chunk(stream);
         }
 
         int dataChunkId = ChunkIdentifier.ChunkIdentifierToInt32("data"u8);
@@ -71,8 +69,8 @@ internal class WaveFileChunkReader
         while (stream.Position <= stopPosition - 8)
         {
             long chunkStartPosition = stream.Position;
-            Int32 chunkIdentifier = br.ReadInt32();
-            var chunkLength = br.ReadUInt32();
+            Int32 chunkIdentifier = stream.ReadIntLittleEndian();
+            var chunkLength = stream.ReadUIntLittleEndian();
             if (chunkIdentifier == dataChunkId)
             {
                 dataChunkPosition = stream.Position;
@@ -92,7 +90,7 @@ internal class WaveFileChunkReader
             {
                 if (chunkLength > Int32.MaxValue)
                     throw new InvalidDataException($"Format chunk length must be between 0 and {Int32.MaxValue}.");
-                waveFormat = WaveFormat.FromFormatChunk(br, (int)chunkLength);
+                waveFormat = WaveFormat.FromFormatChunk(new BinaryReader(stream), (int)chunkLength);
                 // The format parser stops at the fields it understands, and clamps a
                 // nonsensical chunk length rather than allocating for it. Resume at the end of
                 // the chunk the file declared so an odd fmt chunk can't desynchronise the walk.
@@ -133,7 +131,7 @@ internal class WaveFileChunkReader
             {
                 // Read the pad byte directly. BinaryReader.PeekChar() decodes bytes as
                 // UTF-8 and throws on non-text data (see issue #959); ReadByte() does not.
-                if (br.ReadByte() != 0)
+                if (stream.ReadByte() != 0)
                 {
                     // Not a pad byte: this file isn't word-aligned. Put the byte back so
                     // it's read as the start of the next chunk.
@@ -162,24 +160,25 @@ internal class WaveFileChunkReader
     /// <summary>
     /// http://tech.ebu.ch/docs/tech/tech3306-2009.pdf
     /// </summary>
-    private void ReadDs64Chunk(BinaryReader reader)
+    private void ReadDs64Chunk(Stream stream)
     {
         int ds64ChunkId = ChunkIdentifier.ChunkIdentifierToInt32("ds64"u8);
-        int chunkId = reader.ReadInt32();
+        int chunkId = stream.ReadIntLittleEndian();
         if (chunkId != ds64ChunkId)
         {
             throw new FormatException("Invalid RF64 WAV file - No ds64 chunk found");
         }
-        int chunkSize = reader.ReadInt32();
+        int chunkSize = stream.ReadIntLittleEndian();
         // The three 64-bit fields below occupy 24 bytes; anything smaller also hands the
         // ReadBytes at the end of this method a negative count.
         if (chunkSize < 24)
         {
             throw new FormatException($"Invalid RF64 WAV file - ds64 chunk size must be at least 24 bytes, but was {chunkSize}");
         }
-        this.riffSize = reader.ReadInt64();
-        this.dataChunkLength = reader.ReadInt64();
-        long sampleCount = reader.ReadInt64(); // replaces the value in the fact chunk
+        this.riffSize = stream.ReadLongLittleEndian();
+        this.dataChunkLength = stream.ReadLongLittleEndian();
+        /* long sampleCount */
+        _ = stream.ReadLongLittleEndian(); // replaces the value in the fact chunk
         // The chunk-walking loop advances the stream by dataChunkLength, so a negative value
         // walks it backwards - at exactly -8 it doesn't move at all and spins forever. See #1428.
         if (riffSize < 0)
@@ -190,7 +189,12 @@ internal class WaveFileChunkReader
         {
             throw new FormatException($"Invalid RF64 WAV file - negative data chunk length ({dataChunkLength}) in ds64 chunk");
         }
-        reader.ReadBytes(chunkSize - 24); // get to the end of this chunk (should parse extra stuff later)
+        // Get to the end of this chunk (should parse extra stuff later)
+        long discardSize = chunkSize - 24L;
+        if (stream.DiscardBytes(discardSize) != discardSize)
+        {
+            throw new InvalidDataException($"Could not discard {discardSize} bytes, because the stream probably ended prematurely.");
+        }
     }
 
     private static RiffChunk GetRiffChunk(Stream stream, Int32 chunkIdentifier, Int32 chunkLength)
@@ -198,9 +202,9 @@ internal class WaveFileChunkReader
         return new RiffChunk(chunkIdentifier, chunkLength, stream.Position);
     }
 
-    private void ReadRiffHeader(BinaryReader br)
+    private void ReadRiffHeader(Stream stream)
     {
-        int header = br.ReadInt32();
+        int header = stream.ReadIntLittleEndian();
         if (header == ChunkIdentifier.ChunkIdentifierToInt32("RF64"u8))
         {
             this.isRf64 = true;

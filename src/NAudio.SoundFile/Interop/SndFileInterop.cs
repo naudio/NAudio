@@ -41,6 +41,7 @@ internal static partial class SndFileInterop
     internal const int SFC_SET_CLIPPING = 0x10C0;
     internal const int SFC_SET_VBR_ENCODING_QUALITY = 0x1300;
     internal const int SFC_SET_COMPRESSION_LEVEL = 0x1301;
+    internal const int SFC_SET_BITRATE_MODE = 0x1305;
 
     // sf_set_string / sf_get_string field selectors.
     internal const int SF_STR_TITLE = 0x01;
@@ -153,6 +154,9 @@ internal static partial class SndFileInterop
 
     [LibraryImport(Library, EntryPoint = "sf_command")]
     internal static partial int CommandSetDouble(IntPtr sndfile, int command, ref double data, int dataSize);
+
+    [LibraryImport(Library, EntryPoint = "sf_command")]
+    internal static partial int CommandSetInt(IntPtr sndfile, int command, ref int data, int dataSize);
 
     // For boolean/no-data selectors (e.g. SFC_SET_CLIPPING) where the
     // flag is carried in the dataSize argument and data is NULL.

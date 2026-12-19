@@ -90,6 +90,24 @@ using (var reader = new SoundFileReader(wavPath))
 }
 ```
 
+For MP3, `BitrateMode` selects constant (CBR), average (ABR) or variable (VBR) bitrate encoding.
+A null mode leaves the libsndfile encoder default unchanged. Use `CompressionLevel` for CBR/ABR; the MP3 encoder maps it inversely into the native bitrate range for the sample rate and may round to a legal bitrate. For example, libsndfile 1.2.x at 44.1 kHz maps a compression level of 0.665 to 128 kb/s CBR:
+
+```c#
+using (var reader = new SoundFileReader(wavPath))
+{
+    SoundFileWriter.CreateSoundFile(Path.Combine(dir, "test.mp3"), reader,
+        SoundFileMajorFormat.Mp3,
+        new SoundFileWriterOptions
+        {
+            BitrateMode = SoundFileBitrateMode.Constant,
+            CompressionLevel = 0.665
+        });
+}
+```
+
+The bitrate refers to MPEG audio frames, not the entire file including metadata and padding. At low CBR targets, LAME may omit the Info/gapless tag if it cannot fit into the metadata frame. A mode without a quality or compression setting uses a compression level of 0.5. Use `VbrQuality` only with VBR; requesting a mode that the native codec does not support throws `SoundFileException`.
+
 The output format is also inferred from the file extension, so for the common case you don't even need to name it:
 
 ```c#

@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Text;
 using System.Diagnostics.CodeAnalysis;
 
@@ -19,6 +20,10 @@ public class TextEvent : MetaEvent
     public TextEvent(BinaryReader br, int length)
     {
         data = br.ReadBytes(length);
+        if (data.Length != length)
+        {
+            throw new FormatException("Failed to read metaevent's data fully");
+        }
     }
 
     /// <summary>

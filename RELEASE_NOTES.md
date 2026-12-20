@@ -13,6 +13,8 @@ the NuGet `PackageReleaseNotes` field, which has a hard 35,000-character
 limit and fails the release build if exceeded.
 -->
 
+ * Fixed `MidiFile` loading a MIDI file whose text or sequencer-specific meta event declares more data bytes than the track still holds: the declared length is now checked against the bytes actually read, so such a file throws `FormatException` under strict checking instead of loading with the event data and its reported length out of sync
+
 ### 3.4.0 (17 Dec 2026)
 
  * **macOS wrappers (preview)**: **Breaking:** replaced `CoreAudioPlayer` and `CoreAudioRecorder` with `AudioQueuePlayer` and `AudioQueueRecorder`, created with `AudioQueuePlayerBuilder` and `AudioQueueRecorderBuilder`. They use Audio Queue Services instead of a HAL I/O procedure, so garbage collections no longer cause dropouts. Removed `CoreAudioIOProcedure` and `AudioDevice.GetStreamUsage`/`SetStreamUsage` (#1511)

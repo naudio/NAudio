@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Text;
 
 namespace NAudio.Midi;
@@ -18,6 +19,10 @@ public class SequencerSpecificEvent : MetaEvent
     public SequencerSpecificEvent(BinaryReader br, int length)
     {
         this.data = br.ReadBytes(length);
+        if (this.data.Length != length)
+        {
+            throw new FormatException("Failed to read metaevent's data fully");
+        }
     }
 
     /// <summary>

@@ -13,6 +13,8 @@ the NuGet `PackageReleaseNotes` field, which has a hard 35,000-character
 limit and fails the release build if exceeded.
 -->
 
+ * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
+
 ### 3.4.0 (17 Dec 2026)
 
  * **macOS wrappers (preview)**: **Breaking:** replaced `CoreAudioPlayer` and `CoreAudioRecorder` with `AudioQueuePlayer` and `AudioQueueRecorder`, created with `AudioQueuePlayerBuilder` and `AudioQueueRecorderBuilder`. They use Audio Queue Services instead of a HAL I/O procedure, so garbage collections no longer cause dropouts. Removed `CoreAudioIOProcedure` and `AudioDevice.GetStreamUsage`/`SetStreamUsage` (#1511)

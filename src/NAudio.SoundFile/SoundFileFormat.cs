@@ -34,6 +34,20 @@ public enum SoundFileMajorFormat
 }
 
 /// <summary>
+/// Bitrate mode for codecs supporting libsndfile's bitrate mode command.
+/// Values match libsndfile's SF_BITRATE_MODE_* constants.
+/// </summary>
+public enum SoundFileBitrateMode
+{
+    /// <summary>Constant bitrate (CBR).</summary>
+    Constant = 0,
+    /// <summary>Average bitrate (ABR).</summary>
+    Average = 1,
+    /// <summary>Variable bitrate (VBR).</summary>
+    Variable = 2
+}
+
+/// <summary>
 /// The sample encoding stored inside the file. <see cref="Default"/> lets
 /// the writer pick the natural subtype for the chosen
 /// <see cref="SoundFileMajorFormat"/> (e.g. Vorbis for Ogg/Vorbis,

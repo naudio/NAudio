@@ -33,15 +33,15 @@ internal static class TestFileBuilder
     /// </summary>
     public static string CreateSweepMp3File(int durationSeconds, int sampleRate, int channels, int bitRate, string fileName)
     {
-        var sweep = new SignalGenerator(sampleRate, channels)
-            {
-                Type = SignalGeneratorType.Sweep,
-                Frequency = 200,
-                FrequencyEnd = 4000,
-                SweepLengthSecs = durationSeconds,
-                Gain = 0.25,
-            }
-            .Take(TimeSpan.FromSeconds(durationSeconds));
+        var generator = new SignalGenerator(sampleRate, channels)
+        {
+            Type = SignalGeneratorType.Sweep,
+            Frequency = 200,
+            FrequencyEnd = 4000,
+            SweepLengthSecs = durationSeconds,
+            Gain = 0.25,
+        };
+        var sweep = generator.Take(TimeSpan.FromSeconds(durationSeconds));
         var path = Path.Combine(Path.GetTempPath(), "NAudioTests");
         Directory.CreateDirectory(path);
         var file = Path.Combine(path, fileName);

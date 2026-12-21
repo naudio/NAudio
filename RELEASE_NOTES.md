@@ -15,6 +15,8 @@ limit and fails the release build if exceeded.
 
  * Fixed `MidiFile` loading a MIDI file whose text or sequencer-specific meta event declares more data bytes than the track still holds: the declared length is now checked against the bytes actually read, so such a file throws `FormatException` under strict checking instead of loading with the event data and its reported length out of sync
  * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
+ * Fixed `Mp3FileReader` seeks in low-bitrate MP3s (64 kbps and below, and some VBR files) playing silence or the wrong audio, or with NLayer running ahead of `Position`: the decoder now gets enough frames before the seek target to fill its bit reservoir, and seeks into the second frame of an MPEG-2 file no longer land a frame early
+ * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
 
 ### 3.4.0 (17 Dec 2026)
 

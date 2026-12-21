@@ -26,6 +26,31 @@ internal static class TestFileBuilder
     }
 
     /// <summary>
+    /// Encodes a sweep, so each frame decodes to different samples, with the MediaFoundation MP3
+    /// encoder. The encoder raises <paramref name="bitRate"/> to what it supports for the format:
+    /// at least 96 kbps for MPEG-1 (32 kHz and up) and 24 kbps for 24 kHz mono, so only MPEG-2
+    /// encodes come out at bitrates low enough to lean on the bit reservoir across several frames.
+    /// </summary>
+    public static string CreateSweepMp3File(int durationSeconds, int sampleRate, int channels, int bitRate, string fileName)
+    {
+        var sweep = new SignalGenerator(sampleRate, channels)
+            {
+                Type = SignalGeneratorType.Sweep,
+                Frequency = 200,
+                FrequencyEnd = 4000,
+                SweepLengthSecs = durationSeconds,
+                Gain = 0.25,
+            }
+            .Take(TimeSpan.FromSeconds(durationSeconds));
+        var path = Path.Combine(Path.GetTempPath(), "NAudioTests");
+        Directory.CreateDirectory(path);
+        var file = Path.Combine(path, fileName);
+        MediaFoundationApi.Startup();
+        MediaFoundationEncoder.EncodeToMp3(sweep.ToWaveProvider(), file, bitRate);
+        return file;
+    }
+
+    /// <summary>
     /// Generates an MP3 file (CBR via the MediaFoundation encoder, which does NOT write a
     /// Xing/Info tag) and then injects a synthetic Info tag into the first frame, with the
     /// <c>Frames</c> flag set to the true frame count. Used to exercise the "Xing present →

@@ -1,4 +1,4 @@
-﻿### Unreleased
+### Unreleased
 
 <!--
 Bullets land here as PRs merge. The maintainer renames this section to
@@ -13,6 +13,15 @@ the NuGet `PackageReleaseNotes` field, which has a hard 35,000-character
 limit and fails the release build if exceeded.
 -->
 
+ * Fixed `MidiFile` loading a MIDI file whose text or sequencer-specific meta event declares more data bytes than the track still holds: the declared length is now checked against the bytes actually read, so such a file throws `FormatException` under strict checking instead of loading with the event data and its reported length out of sync
+ * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
+ * Fixed `Mp3FileReader` seeks in low-bitrate MP3s (64 kbps and below, and some VBR files) playing silence or the wrong audio, or with NLayer running ahead of `Position`: the decoder now gets enough frames before the seek target to fill its bit reservoir, and seeks into the second frame of an MPEG-2 file no longer land a frame early
+ * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
+
+### 3.4.0 (17 Dec 2026)
+
+ * **macOS wrappers (preview)**: **Breaking:** replaced `CoreAudioPlayer` and `CoreAudioRecorder` with `AudioQueuePlayer` and `AudioQueueRecorder`, created with `AudioQueuePlayerBuilder` and `AudioQueueRecorderBuilder`. They use Audio Queue Services instead of a HAL I/O procedure, so garbage collections no longer cause dropouts. Removed `CoreAudioIOProcedure` and `AudioDevice.GetStreamUsage`/`SetStreamUsage` (#1511)
+ * Fixed `WasapiOut` and `WasapiPlayer` disposing the audio client while the playback thread was still raising `PlaybackStopped` after playback ended on its own; `Dispose()` and `DisposeAsync()` now wait for the playback thread to exit, except when called from a `PlaybackStopped` handler running on that thread (#970)
  * Fixed `WaveOut` queueing a buffer again after `Stop()` had reset the device when `Stop()` ran while the playback thread was reading from the source, so audio no longer continues briefly after `Stop()` and `Dispose()` no longer leaks the buffer and device handle; `Dispose()` and a `Play()` straight after `Stop()` now wait for the previous playback thread to exit, and `WaveOutWindow` gets the same fix (#1515)
  * `AiffFileReader` no longer reads the pad byte after an odd-sized SSND chunk as sound data, so 8-bit files with an odd number of sample bytes no longer gain an extra sample frame
  * Fixed `BroadcastExtension.FormatOriginationDate` and `FormatOriginationTime` producing non-ISO text (for example a Buddhist-calendar year, or `.` as the time separator) when the current culture differs from the invariant one

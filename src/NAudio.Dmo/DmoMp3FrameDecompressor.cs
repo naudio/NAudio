@@ -15,6 +15,12 @@ public class DmoMp3FrameDecompressor : IMp3FrameDecompressor
     private DmoOutputDataBuffer outputBuffer;
     private readonly DmoOutputDataBuffer[] outputBufferArray;
     private bool reposition;
+    // The decoder holds back its first 528 samples after it is created or flushed, so its first
+    // output is short by that much. Until it has produced output, this counts the bytes the
+    // frames given to it so far should have decoded to, so the shortfall can be made up with
+    // leading silence and output stays in step with the frames, as with the other decompressors.
+    private bool awaitingFirstOutput = true;
+    private int expectedFirstOutputBytes;
 
     private WindowsMediaMp3Decoder Decoder => mp3Decoder ?? throw new ObjectDisposedException(nameof(DmoMp3FrameDecompressor));
     private MediaBuffer InputMediaBuffer => inputMediaBuffer ?? throw new ObjectDisposedException(nameof(DmoMp3FrameDecompressor));
@@ -79,6 +85,11 @@ public class DmoMp3FrameDecompressor : IMp3FrameDecompressor
         outputBufferArray[0] = outputBuffer;
         Decoder.MediaObject.ProcessOutput(DmoProcessOutputFlags.None, 1, outputBufferArray);
 
+        if (awaitingFirstOutput)
+        {
+            expectedFirstOutputBytes += frame.SampleCount * pcmFormat.BlockAlign;
+        }
+
         if (outputBuffer.Length == 0)
         {
             Debug.WriteLine("ResamplerDmoStream.Read: No output data available");
@@ -89,7 +100,19 @@ public class DmoMp3FrameDecompressor : IMp3FrameDecompressor
         outputBuffer.RetrieveData(dest);
         Debug.Assert(!outputBuffer.MoreDataAvailable, "have not implemented more data available yet");
 
-        return outputBuffer.Length;
+        int length = outputBuffer.Length;
+        if (awaitingFirstOutput)
+        {
+            awaitingFirstOutput = false;
+            int padding = Math.Min(expectedFirstOutputBytes, dest.Length) - length;
+            if (padding > 0)
+            {
+                dest.Slice(0, length).CopyTo(dest.Slice(padding));
+                dest.Slice(0, padding).Clear();
+                length += padding;
+            }
+        }
+        return length;
     }
 
     /// <summary>
@@ -104,6 +127,8 @@ public class DmoMp3FrameDecompressor : IMp3FrameDecompressor
     public void Reset()
     {
         reposition = true;
+        awaitingFirstOutput = true;
+        expectedFirstOutputBytes = 0;
     }
 
     /// <summary>

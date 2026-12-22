@@ -528,14 +528,20 @@ public class WasapiOut : IWavePlayer, IWavePosition, IWaveLatency
     #region IDisposable Members
 
     /// <summary>
-    /// Dispose
+    /// Stops playback, waits for the playback thread to exit, and releases all resources.
     /// </summary>
+    /// <remarks>
+    /// When the <see cref="PlaybackStopped"/> event is posted to a captured <see cref="System.Threading.SynchronizationContext"/>,
+    /// this does not wait for the handler to run. If called from a handler raised on the playback thread itself,
+    /// it does not wait for that thread, so it can be called from the handler without deadlocking.
+    /// </remarks>
     public void Dispose()
     {
         GC.SuppressFinalize(this);
         if (audioClient != null)
         {
             Stop();
+            TakePlayThreadToJoin()?.Join();
 
             Client.Dispose();
             audioClient = null;
@@ -543,6 +549,14 @@ public class WasapiOut : IWavePlayer, IWavePosition, IWaveLatency
         }
 
         stopEventWaitHandle.Dispose();
+    }
+
+    // Null when called on the play thread itself (a PlaybackStopped handler raised without a sync context).
+    private Thread? TakePlayThreadToJoin()
+    {
+        var thread = playThread;
+        playThread = null;
+        return thread == Thread.CurrentThread ? null : thread;
     }
 
     #endregion

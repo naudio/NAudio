@@ -185,4 +185,31 @@ internal static partial class MacUtils
             throw new AggregateException(exceptions);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int GetNumberOfBuffersFromTotalLatency(int totalLatency)
+        => Math.Clamp((totalLatency + 10) / 25, 4, 48);
+
+    /// <summary>
+    /// From a raw <see cref="AudioChannelLayout"/> pointer, it computes the size of the layout in bytes. <br />
+    /// Useful for native property setters.
+    /// </summary>
+    /// <remarks>
+    /// Note that a <see langword="null"/> layout pointer is not allowed, and asserts on debug builds.
+    /// </remarks>
+    /// <param name="layout">The <see cref="AudioChannelLayout"/> pointer</param>
+    /// <returns>The size of the layout in bytes.</returns>
+    public static unsafe uint ComputeAudioChannelLayoutSize(IntPtr layout)
+    {
+        Debug.Assert(layout != IntPtr.Zero, "Is the layout pointer allowed to be null? This crashes the application if it is (null dereference).");
+        uint size = (uint)sizeof(AudioChannelLayout);
+        uint descCount = AudioChannelLayout.GetNumberOfChannelDescriptions(layout);
+        // Our definition of AudioChannelLayout already includes the first AudioChannelDescription, 
+        // so we only need to add the size of the remaining descriptions, if there are any.
+        if (descCount > 1U)
+        {
+            size += (descCount - 1U) * (uint)sizeof(AudioChannelDescription);
+        }
+        return size;
+    }
 }

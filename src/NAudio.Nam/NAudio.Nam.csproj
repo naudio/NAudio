@@ -7,9 +7,6 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Native C# inference for Neural Amp Modeler (NAM) guitar amp and pedal captures. Loads A2 (A2-Full and A2-Lite), A1 WaveNet and LSTM .nam models and plays them in real time as an NAudio effect, with no native dependencies.</Description>
     <PackageTags>$(PackageTags) NAM neural-amp-modeler guitar amp-sim</PackageTags>
-    <!-- New package: there is no earlier release on nuget.org to validate the API
-         against. Set this to the first stable version once one has shipped. -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

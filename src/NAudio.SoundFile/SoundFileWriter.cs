@@ -185,11 +185,12 @@ public sealed class SoundFileWriter : Stream
     {
         ArgumentNullException.ThrowIfNull(path);
         (this.sourceFormat, itemType, channels, frameBytes) = Validate(sourceFormat);
+        ValidateBitrateOptions(options);
         var info = MakeValidatedInfo(sourceFormat, rawFormat);
         IntPtr raw = SndFileInterop.Open(path, SndFileInterop.SFM_WRITE, ref info);
         SoundFileException.ThrowIfOpenFailed(raw, "sf_open");
         handle = new SafeSndFileHandle(raw);
-        ApplyOptions(options);
+        ApplyOptionsOrClose(options);
     }
 
     private SoundFileWriter(Stream outStream, WaveFormat sourceFormat, int rawFormat, SoundFileWriterOptions? options)
@@ -209,9 +210,10 @@ public sealed class SoundFileWriter : Stream
                 nameof(outStream));
         }
 
+        ValidateBitrateOptions(options);
+        var info = MakeValidatedInfo(sourceFormat, rawFormat);
         virtualIo = new StreamVirtualIo(outStream);
         vtable = StreamVirtualIo.CreateVtable();
-        var info = MakeValidatedInfo(sourceFormat, rawFormat);
         IntPtr raw = SndFileInterop.OpenVirtual(ref vtable, SndFileInterop.SFM_WRITE, ref info, virtualIo.UserData);
         if (raw == IntPtr.Zero)
         {
@@ -219,7 +221,7 @@ public sealed class SoundFileWriter : Stream
             SoundFileException.ThrowIfOpenFailed(raw, "sf_open_virtual");
         }
         handle = new SafeSndFileHandle(raw);
-        ApplyOptions(options);
+        ApplyOptionsOrClose(options);
     }
 
     private static string Guard(string path)
@@ -274,6 +276,47 @@ public sealed class SoundFileWriter : Stream
         return info;
     }
 
+    private static void ValidateBitrateOptions(SoundFileWriterOptions? options)
+    {
+        if (options?.BitrateMode is not { } mode)
+        {
+            return;
+        }
+
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Unknown bitrate mode.");
+        }
+        if (mode != SoundFileBitrateMode.Variable && options.VbrQuality.HasValue)
+        {
+            throw new ArgumentException(
+                "VbrQuality requires variable bitrate mode. Use CompressionLevel for constant or average bitrate.",
+                nameof(options));
+        }
+    }
+
+    private void ApplyOptionsOrClose(SoundFileWriterOptions? options)
+    {
+        try
+        {
+            ApplyOptions(options);
+        }
+        catch
+        {
+            // A rejected option aborts construction. Close the native
+            // file before releasing its virtual I/O callback handle.
+            try
+            {
+                handle.Dispose();
+            }
+            finally
+            {
+                virtualIo?.Dispose();
+            }
+            throw;
+        }
+    }
+
     private void ApplyOptions(SoundFileWriterOptions? options)
     {
         IntPtr h = handle.DangerousGetHandle();
@@ -298,13 +341,30 @@ public sealed class SoundFileWriter : Stream
                     $"libsndfile rejected VBR quality {q} for this codec", 0);
             }
         }
-        if (options.CompressionLevel is { } c)
+        // libsndfile's MPEG writer reinterprets the stored compression
+        // level when changing bitrate mode, and rejects the mode command
+        // if that level is still unset (-1). Initialize it first.
+        double? compressionLevel = options.CompressionLevel;
+        if (options.BitrateMode.HasValue && !options.VbrQuality.HasValue && !compressionLevel.HasValue)
+        {
+            compressionLevel = 0.5;
+        }
+        if (compressionLevel is { } c)
         {
             double v = c;
             if (SndFileInterop.CommandSetDouble(h, SndFileInterop.SFC_SET_COMPRESSION_LEVEL, ref v, sizeof(double)) != SndFileInterop.SF_TRUE)
             {
                 throw new SoundFileException(
                     $"libsndfile rejected compression level {c} for this codec", 0);
+            }
+        }
+        if (options.BitrateMode is { } mode)
+        {
+            int v = (int)mode;
+            if (SndFileInterop.CommandSetInt(h, SndFileInterop.SFC_SET_BITRATE_MODE, ref v, sizeof(int)) != SndFileInterop.SF_TRUE)
+            {
+                throw new SoundFileException(
+                    $"libsndfile rejected bitrate mode {mode} for this codec", 0);
             }
         }
         if (options.Tags is { IsEmpty: false } tags)

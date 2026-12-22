@@ -50,6 +50,15 @@ public class Mp3FileReaderBase : WaveStream
     private readonly int bytesPerSample;
     private readonly int bytesPerDecodedFrame;
 
+    // Decoded frames needed before a seek target to rebuild the decoder's overlap state.
+    private const int PrimingFrames = 2;
+    // How far back, in bytes, a Layer III frame's main data can begin (main_data_begin): 9 bits
+    // in MPEG-1, 8 in MPEG-2 and 2.5. Zero for Layers I and II, which have no bit reservoir.
+    private readonly int maxMainDataBegin;
+    // Bytes of each frame that are not main data: header, CRC (counted whether or not present,
+    // which errs towards more warm-up) and side information.
+    private readonly int frameOverheadBytes;
+
     private readonly IMp3FrameDecompressor decompressor;
 
     private readonly byte[] decompressBuffer;
@@ -156,6 +165,14 @@ public class Mp3FileReaderBase : WaveStream
             // than averaging — averaging required a full file scan.
             Mp3WaveFormat = new Mp3WaveFormat(firstFrame.SampleRate,
                 firstFrame.ChannelMode == ChannelMode.Mono ? 1 : 2, firstFrame.FrameLength, firstFrame.BitRate);
+
+            if (firstFrame.MpegLayer == MpegLayer.Layer3)
+            {
+                bool mono = firstFrame.ChannelMode == ChannelMode.Mono;
+                bool mpeg1 = firstFrame.MpegVersion == MpegVersion.Version1;
+                maxMainDataBegin = mpeg1 ? 511 : 255;
+                frameOverheadBytes = 6 + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
+            }
 
             SeedTableOfContents(firstAudioFrame);
             EstimateTotalSamples(firstFrame);
@@ -510,6 +527,26 @@ public class Mp3FileReaderBase : WaveStream
         position = target;
     }
 
+    // Where decoding has to start for the frame at targetIndex to come out exactly as it does in a
+    // sequential read. Two things carry over from earlier frames:
+    // - The IMDCT overlap and synthesis filter state, which PrimingFrames decoded frames rebuild.
+    //   Two are needed because an MPEG-2 frame holds a single granule.
+    // - The Layer III bit reservoir: a frame's main data can begin up to maxMainDataBegin bytes
+    //   before its own header, in earlier frames. The first priming frame must find all of that,
+    //   so frames before it are fed to the decoder until they hold that many bytes of main data.
+    //   At low bitrates that is many frames, so a fixed count is wrong for some files.
+    private int WarmUpStartIndex(int targetIndex)
+    {
+        int index = Math.Max(0, targetIndex - PrimingFrames);
+        int mainDataBytes = 0;
+        while (index > 0 && index <= tableOfContents.Count && mainDataBytes < maxMainDataBegin)
+        {
+            index--;
+            mainDataBytes += tableOfContents[index].ByteCount - frameOverheadBytes;
+        }
+        return index;
+    }
+
     /// <summary>
     /// Reads decompressed PCM data from our MP3 file.
     /// </summary>
@@ -555,12 +592,10 @@ public class Mp3FileReaderBase : WaveStream
             {
                 decompressor.Reset();
 
-                // Seek back a few frames of the stream to get the reset decoder decode a few
-                // warm-up frames before reading the requested data. Without the warm-up phase,
-                // the first half of the frame after the reset is attenuated and does not resemble
-                // the data as it would be when reading sequentially from the beginning, because
-                // the decoder is missing the required overlap from the previous frame.
-                tocIndex = Math.Max(0, tocIndex - 3); // no warm-up at the beginning of the stream
+                // Seek back far enough for the reset decoder to decode warm-up frames before the
+                // requested data, so it comes out as it would when reading sequentially. See
+                // WarmUpStartIndex for how far that is.
+                tocIndex = WarmUpStartIndex(tocIndex);
                 if (tocIndex < tableOfContents.Count)
                 {
                     mp3Stream.Position = tableOfContents[tocIndex].FilePosition;
@@ -587,15 +622,19 @@ public class Mp3FileReaderBase : WaveStream
                     // Two special cases can happen here:
                     // 1. We are interested in the first frame of the stream, but need to read the second frame too
                     //    for the decoder to return decoded data
-                    // 2. We are interested in the second frame of the stream, but because reading the first frame
-                    //    as warm-up didn't yield any data (because the decoder needs two frames to return data), we
-                    //    get data from the first and second frame.
-                    //    This case needs special handling, and we have to purge the data of the first frame.
-                    else if (tocIndex == targetTocIndex + 1 && decompressed == bytesPerDecodedFrame * 2)
+                    // 2. We are interested in a later frame, but a warm-up frame didn't yield any data
+                    //    (because the decoder needs two frames to return data), so decoding the target
+                    //    frame returns the warm-up frame's samples too. Keep only the target frame's,
+                    //    which come last. Frames are not always 1152 samples: MPEG-2 and 2.5 Layer III
+                    //    frames hold 576.
+                    else if (tocIndex == targetTocIndex + 1)
                     {
-                        // Purge the first frame's data
-                        Array.Copy(decompressBuffer, bytesPerDecodedFrame, decompressBuffer, 0, bytesPerDecodedFrame);
-                        decompressed = bytesPerDecodedFrame;
+                        int frameBytes = frame.SampleCount * bytesPerSample;
+                        if (decompressed > frameBytes)
+                        {
+                            Array.Copy(decompressBuffer, decompressed - frameBytes, decompressBuffer, 0, frameBytes);
+                            decompressed = frameBytes;
+                        }
                     }
 
                     int toCopy = Math.Min(decompressed - decompressBufferOffset, numBytes - bytesRead);

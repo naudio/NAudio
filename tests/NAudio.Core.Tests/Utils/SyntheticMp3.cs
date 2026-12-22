@@ -47,6 +47,47 @@ internal static class SyntheticMp3
     }
 
     /// <summary>
+    /// Bytes of a low-bitrate Layer III stream whose frames lean on the bit reservoir: each frame's
+    /// <c>main_data_begin</c> reaches back <paramref name="mainDataBegin"/> bytes, or as far as there
+    /// is data before it at the start. The rest of each frame is zero, so it only suits
+    /// <see cref="BitReservoirModelDecompressor"/>.
+    /// </summary>
+    /// <param name="mpeg1">
+    /// True for MPEG-1 48 kHz stereo at 32 kbps (96-byte frames of 1152 samples, 60 bytes of main
+    /// data each), false for MPEG-2 24 kHz mono at 8 kbps (24-byte frames of 576 samples, 11 bytes
+    /// of main data each).
+    /// </param>
+    /// <param name="frameCount">Number of frames to generate.</param>
+    /// <param name="mainDataBegin">How far back, in bytes, each frame's main data begins.</param>
+    public static byte[] CreateLayer3WithReservoir(bool mpeg1, int frameCount, int mainDataBegin)
+    {
+        // MPEG-1: FF FB = version 1, layer III, no CRC; 0x14 = 32 kbps, 48 kHz; 0x00 = stereo.
+        // MPEG-2: FF F3 = version 2, layer III, no CRC; 0x14 = 8 kbps, 24 kHz; 0xC0 = mono.
+        int frameSize = mpeg1 ? 96 : 24;
+        int mainDataPerFrame = mpeg1 ? 96 - 4 - 32 : 24 - 4 - 9;
+        byte[] bytes = new byte[frameCount * frameSize];
+        for (int i = 0; i < frameCount; i++)
+        {
+            int o = i * frameSize;
+            bytes[o + 0] = 0xFF;
+            bytes[o + 1] = (byte)(mpeg1 ? 0xFB : 0xF3);
+            bytes[o + 2] = 0x14;
+            bytes[o + 3] = (byte)(mpeg1 ? 0x00 : 0xC0);
+            int begin = Math.Min(mainDataBegin, i * mainDataPerFrame);
+            if (mpeg1)
+            {
+                bytes[o + 4] = (byte)(begin >> 1);
+                bytes[o + 5] = (byte)((begin & 1) << 7);
+            }
+            else
+            {
+                bytes[o + 4] = (byte)begin;
+            }
+        }
+        return bytes;
+    }
+
+    /// <summary>
     /// Bytes of a synthetic MP3 with an injected Xing/Info tag in the first frame's
     /// payload. The reader sees the tag, treats it as a non-audio frame, and reads
     /// <c>frames</c> as the exact frame count for length calculation.

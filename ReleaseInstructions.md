@@ -10,7 +10,7 @@ Prerequisites: `gh` CLI authenticated, working directory inside the repo, on `ma
 gh workflow run release.yml
 ```
 
-Produces `<VersionPrefix>-preview.<run_number>` — e.g. `3.0.0-preview.5`. Watch in the [Actions tab](https://github.com/naudio/NAudio/actions/workflows/release.yml). On success, all 14 packages (`.nupkg` + `.snupkg`) appear on NuGet within a few minutes.
+Produces `<VersionPrefix>-preview.<run_number>` — e.g. `3.0.0-preview.5`. Watch in the [Actions tab](https://github.com/naudio/NAudio/actions/workflows/release.yml). On success, all 15 packages (`.nupkg` + `.snupkg`) appear on NuGet within a few minutes.
 
 The 15 packed packages are `NAudio.Core`, `NAudio.Midi`, `NAudio.WinMM`, `NAudio.Wasapi`, `NAudio.Asio`, `NAudio.Dmo`, `NAudio.WinForms`, `NAudio.Vst3`, `NAudio.Alsa`, `NAudio.SoundFile`, `NAudio.MacOS`, `NAudio.Sampler`, `NAudio.Nam`, `NAudio.Extras` and the `NAudio` meta-package. The list lives in the `Pack` step of [release.yml](.github/workflows/release.yml) — a new package must be added there or it silently won't ship.
 
@@ -52,9 +52,9 @@ The tag push triggers `release.yml`, which:
 
 - Validates the tag matches `<VersionPrefix>` in `Directory.Build.props`.
 - Validates `RELEASE_NOTES.md` has a matching `### 3.0.0` section, and that it fits NuGet's 35,000-character `PackageReleaseNotes` limit.
-- Packs all 14 NAudio packages (+ matching `.snupkg` symbol packages), `NAudio.MacOS` pre-release and the rest stable.
+- Packs all 15 NAudio packages (+ matching `.snupkg` symbol packages), `NAudio.MacOS` pre-release and the rest stable.
 - Pushes everything to NuGet via trusted publishing.
-- Creates a GitHub Release titled `NAudio 3.0.0` with body extracted from the `RELEASE_NOTES.md` section, with the 14 `.nupkg` files (including the pre-release `NAudio.MacOS`) attached as release assets (symbol packages are not attached — they go to NuGet's symbol server).
+- Creates a GitHub Release titled `NAudio 3.0.0` with body extracted from the `RELEASE_NOTES.md` section, with the 15 `.nupkg` files (including the pre-release `NAudio.MacOS`) attached as release assets (symbol packages are not attached — they go to NuGet's symbol server).
 
 No further action required for the publish itself. Both validations are fail-fast — if `VersionPrefix` or release notes don't match the tag, the workflow errors before packing.
 

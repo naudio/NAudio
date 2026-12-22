@@ -525,6 +525,33 @@ public class MidiFileTests
     }
 
     [Test]
+    public void ConstructorRejectsTextEventWhoseDeclaredLengthExceedsTheTrack()
+    {
+        // The text meta event declares 10 data bytes but only 3 ("abc") are in the
+        // track, so the declared and actual lengths cannot agree.
+        var track = new byte[]
+        {
+            0x00, 0xFF, 0x01, 0x0A, 0x61, 0x62, 0x63
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        Assert.Throws<FormatException>(() => new MidiFile(stream, true));
+    }
+
+    [Test]
+    public void ConstructorRejectsSequencerSpecificEventWhoseDeclaredLengthExceedsTheTrack()
+    {
+        // The sequencer-specific meta event declares 4 data bytes but only 1 is present.
+        var track = new byte[]
+        {
+            0x00, 0xFF, 0x7F, 0x04, 0x2A
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        Assert.Throws<FormatException>(() => new MidiFile(stream, true));
+    }
+
+    [Test]
     public void ManyHeldNotesDoNotMakeLoadingQuadratic()
     {
         // 200k note ons that are never released, then 200k on/off pairs on another note.

@@ -1,4 +1,4 @@
-## NAudio 3 — macOS wrappers: architecture and design
+﻿## NAudio 3 — macOS wrappers: architecture and design
 
 How the NAudio 3 macOS wrappers were put together and which were
 the goals for this effort. This document aims to capture
@@ -11,7 +11,7 @@ For using this project, see the publicly provided documentation.
 
 Provide support for macOS native audio API's:
 
-- **Playback/Recording support through Core Audio**: Provide all 
+- **Playback/Recording support through Audio Toolbox**: Provide all 
 the necessary wrappers and logic to perform playback/record 
 and connect it with the NAudio library logic.
 
@@ -156,6 +156,11 @@ during several key interactions with the API.
 
 ### Playback/Recording
 
+> [!IMPORTANT]
+Playback/Recording through the macOS HAL API is now deprecated in favor of the
+Audio Queue Services. See below for the reason why this is done, and why we chose
+for that to be done. See also the issue #1511.
+
 To actually provide or retrieve data to/from an actual
 hardware device, the HAL offers us the I/O procedure.
 
@@ -179,11 +184,11 @@ which it indicates the time to allocate for all the I/O procedures declared on t
 its I/O procedures simply transfer data to/from it, and then performs
 the transactions to the hardware device; as such, no bufferring
 involved and a `Pause` state becomes effectively useless.
-Note that the `CoreAudioPlayer` API, which is the de-facto NAudio
-player wrapper implementation for macOS, honours this peculiarity
+Note that the former `CoreAudioPlayer` API, which was the NAudio
+player wrapper implementation over the HAL, honoured this peculiarity
 by just forwarding the `Pause` call to the `Stop` call, instead of throwing an exception.
-However, it is to be noted here that the `PlaybackState` property
-will never return the `Paused` value, due to the beforementioned HAL API design.
+Its `PlaybackState` property never returned the `Paused` value, due to the beforementioned HAL API design.
+The `AudioQueuePlayer` class does not have this limitation, because an audio queue can be paused.
 
 4. By the time of writing this, loopback recording and process specific capture 
 is completely out of scope for the NAudio wrappers, because the 
@@ -202,11 +207,12 @@ However, in NAudio all the audio data provided by an `IWaveProvider` are provide
 interleaved, where each sample frame contains the samples
 for all the channels of an audio stream.
 
-Currently, the `CoreAudioPlayer` class appropriately
-de-interleaves the samples from a given provider if so required
+The former `CoreAudioPlayer` class appropriately
+de-interleaved the samples from a given provider if so required
 (`CoreAudio` does also support interleaved cases), and
-the `CoreAudioRecorder` class does interleave the samples,
-if non-interleaved.
+the former `CoreAudioRecorder` class interleaved the samples,
+if non-interleaved. With the Audio Queue Services, the queue does this conversion:
+`AudioQueuePlayer` and `AudioQueueRecorder` only work with interleaved audio.
 
 #### A look at the buffers
 
@@ -312,6 +318,50 @@ and provides support for any MIME type that is available from the API.
 
 In fact, the supported file types can be queried. 
 See the `AudioFileLibraryInformation` class for more information.
+
+### Audio Queue Services API
+
+Newer versions of the macOS wrappers provide the Audio Queue Services API
+instead of the low-level HAL API for playback/recording.
+
+The reason for this is GC transitions.
+
+The issue #1511 fully describes the GC transitions between native and managed code done during the
+reverse P/Invoke I/O procedure call as the culprit for losing samples during playback/recording.
+The Core Audio HAL requires, by design, the audio code passed to it's I/O procedure to return as 
+immediately as possible, and if any call loses the deadline HAL gives, the samples related to
+these calls are never rendered or captured. However, a .NET GC execution can take much longer
+time than the deadline Core Audio gives to us, so it is practically useless.
+Instead, the playback/recording now uses the Audio Queue Services API, and that from now on is the default API.
+
+> [!NOTE]
+For those who are interested in the older HAL API code, it can be found at https://github.com/naudio/NAudio/tree/0776b81aad04e5270f48df83f271f9d9c7e18c1b/src/NAudio.MacOS .
+
+This API offers the following features for the NAudio users:
+
+1. Complete control over the latency (or the buffer length during recording)
+that the playback gets data from the audio provider, or providing data to the
+data available event during recording. This was not previously available due to
+the HAL design.
+
+2. Fluent builder classes, that can be used to build player/recorder instances effectively,
+and they have a couple of configuration options that they can use. This does also align the way initialzation
+is done on WASAPI on Windows.
+
+3. Default device stream routing. The older HAL implmenentation was stopping playback/recording,
+once the default device was changed. Now the users have the option to follow the default device,
+so the playback/recording is now uninterruptible.
+
+#### The device format issue noticed in the tests.
+
+There is a small issue that forces HAL to fallback the playback format
+to the format that the recording device uses, so that to match the formats
+in loopback recording scenarios, so since the test runner queries the default
+input device at first, it matches the playback format to the recording format
+because the HAL thinks that the user will probably record too. This was not 
+happening in the older tests, because the test execution order was different.
+Does not affect the consumers though, only if they explicitly query the device and
+the format that it is using.
 
 ## 7. For the future...
 

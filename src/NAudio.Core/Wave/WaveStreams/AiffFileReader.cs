@@ -1,12 +1,14 @@
-﻿using NAudio.Utils;
+﻿
 using System;
+using System.IO;
+using System.Threading;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
+using NAudio.Utils;
 
 // ReSharper disable once CheckNamespace
 namespace NAudio.Wave;
@@ -107,11 +109,11 @@ public class AiffFileReader : WaveStream
                     // In an AIFC file, the compression format is tacked on to the COMM chunk
                     ChunkName compress = ReadChunkName(stream);
                     if (!compress.EqualsIgnoreCase("none"u8)) throw new FormatException("Compressed AIFC is not supported.");
-                    stream.Position += (nextChunk.ChunkLength - 22);
+                    stream.Position += nextChunk.ChunkLength - 22L;
                 }
                 else
                 {
-                    stream.Position += (nextChunk.ChunkLength - 18);
+                    stream.Position += nextChunk.ChunkLength - 18L;
                 }
             }
             else if (nextChunk.ChunkName == "SSND")
@@ -124,7 +126,7 @@ public class AiffFileReader : WaveStream
                 // bigger offset than the chunk holds has no readable sound data at all.
                 // ChunkLength includes the pad byte of an odd-sized chunk, which is not sound
                 // data, so use the size from the chunk header.
-                long soundDataLength = (long)chunkSize - 8 - offset;
+                long soundDataLength = chunkSize - 8L - offset;
                 if (soundDataLength > int.MaxValue)
                 {
                     // ckSize is a signed 32-bit long in the AIFF spec, so sound data cannot
@@ -132,9 +134,9 @@ public class AiffFileReader : WaveStream
                     throw new FormatException(
                         $"Invalid AIFF file - SSND sound data length {soundDataLength} exceeds the 2GB AIFF limit.");
                 }
-                dataChunkPosition = nextChunk.ChunkStart + 16 + offset;
+                dataChunkPosition = nextChunk.ChunkStart + 16L + offset;
                 dataChunkLength = soundDataLength > 0 ? (int)soundDataLength : 0;
-                stream.Position += (nextChunk.ChunkLength - 8);
+                stream.Position += nextChunk.ChunkLength - 8L;
             }
             else
             {
@@ -160,27 +162,38 @@ public class AiffFileReader : WaveStream
     /// </summary>
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        try
         {
-            // Release managed resources.
-            if (!disposed)
+            if (disposing)
             {
-                // only dispose our source if we created it
-                if (ownInput)
+                // Release managed resources.
+                if (!disposed)
                 {
-                    waveStream.Dispose();
+                    // only dispose our source if we created it
+                    if (ownInput)
+                    {
+                        waveStream.Dispose();
+                    }
                 }
-                disposed = true;
+            }
+            else
+            {
+                // Assert with condition = false is the same as Fail.
+                System.Diagnostics.Debug.Fail("AiffFileReader was not disposed");
             }
         }
-        else
+        finally
         {
-            System.Diagnostics.Debug.Assert(false, "AiffFileReader was not disposed");
+            // The older code did diposed = true after the base stream 
+            // dispose call, but if that dispose call throws,
+            // the flag remains false, leaving the object into a bogus state.
+            // So we set it to true here to avoid that.
+            disposed = true;
+            // Release unmanaged resources.
+            // Set large fields to null.
+            // Call Dispose on your base class.
+            base.Dispose(disposing);
         }
-        // Release unmanaged resources.
-        // Set large fields to null.
-        // Call Dispose on your base class.
-        base.Dispose(disposing);
     }
 
     /// <summary>
@@ -198,12 +211,9 @@ public class AiffFileReader : WaveStream
     /// </summary>
     public long SampleCount
     {
-        get
-        {
-            return waveFormat.Encoding is WaveFormatEncoding.Pcm or WaveFormatEncoding.Extensible or WaveFormatEncoding.IeeeFloat
-                ? dataChunkLength / BlockAlign
-                : throw new FormatException("Sample count is calculated only for the standard encodings.");
-        }
+        // Checking for other encodings other than PCM is not required,
+        // because the AIFF reader only supports PCM, so that check is redundant.
+        get => dataChunkLength / BlockAlign;
     }
 
     /// <summary>

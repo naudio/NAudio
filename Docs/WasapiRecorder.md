@@ -34,6 +34,13 @@ var recorder = new WasapiRecorderBuilder()
 
 In shared mode the engine converts to the format you request via `WithFormat`. If you don't request one, the device's mix format is used and exposed on the `WaveFormat` property after building.
 
+`WithExclusiveMode()` does no conversion, so the device must support the capture format itself. Many devices don't accept their mix format in exclusive mode, so you will usually need `WithFormat`; `StartRecording` throws `AudioFormatNotSupportedException` if the format isn't supported. You can check a format first:
+
+```c#
+using var client = device.CreateAudioClient();
+bool supported = client.IsFormatSupported(AudioClientShareMode.Exclusive, new WaveFormat(48000, 16, 2));
+```
+
 ## Recording with the DataAvailable event
 
 The zero-copy path uses the `DataAvailable` event. The span is **only valid for the duration of the callback** — if you need to keep the data (e.g. to write to a file), copy it out. The callback also receives the WASAPI `devicePosition` (frame count at the start of the packet) and `qpcPosition` (QueryPerformanceCounter value in 100-nanosecond units) for that packet, which you can use to detect gaps or time-align the audio against a wall clock; ignore them with discards (`_`) if you don't need them. Here we record to a WAV file:

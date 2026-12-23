@@ -17,7 +17,11 @@ limit and fails the release build if exceeded.
  * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
  * Fixed `Mp3FileReader` seeks in low-bitrate MP3s (64 kbps and below, and some VBR files) playing silence or the wrong audio, or with NLayer running ahead of `Position`: the decoder now gets enough frames before the seek target to fill its bit reservoir, and seeks into the second frame of an MPEG-2 file no longer land a frame early
  * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
- * Fixed `SysexEvent` ignoring the length that a MIDI file stores after the `0xF0` status byte: exporting a `SysexEvent` created in code wrote an invalid MIDI file, and `SysexEvent.Data` of a loaded file started with the length bytes. `Data` now holds only the payload, as documented, so code that skipped the length bytes itself must stop doing so
+ * Fixed `WasapiRecorder` always failing to start in exclusive mode with event sync (the builder default) with "A buffer size error occurred" (#1531)
+ * `WasapiRecorder` and `WasapiCapture` now retry with an aligned buffer when an exclusive event-driven capture device rejects the requested buffer size as not aligned; `WasapiRecorder.LatencyMilliseconds` reports the aligned size (#1531)
+ * `WasapiRecorder` now throws an `AudioFormatNotSupportedException` that names the format and explains what to do when the device does not support the capture format in exclusive mode (#1531)
+ * Fixed `WasapiRecorder` raising an extra zero-length `DataAvailable` callback each time it finished reading the available packets (#1534)
+ * **Breaking:** Fixed `SysexEvent` ignoring the length that a MIDI file stores after the `0xF0` status byte: exporting an event created in code wrote an invalid file, and `Data` of a loaded event started with the length bytes. `Data` now holds only the payload, as documented. Code that skips the length bytes in `Data`, or adds them itself to the payload passed to the `SysexEvent` constructor, must stop doing so (otherwise the constructor case now writes the length twice). Files exported by earlier versions from a `SysexEvent` created in code have no length and are not supported: they may fail to load, or load with events missing (#1532)
 
 ### 3.4.0 (17 Dec 2026)
 

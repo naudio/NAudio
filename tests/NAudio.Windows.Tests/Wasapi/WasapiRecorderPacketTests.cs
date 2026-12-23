@@ -14,7 +14,7 @@ namespace NAudio.Windows.Tests.Wasapi;
 /// <summary>
 /// Checks that <see cref="WasapiRecorder"/> releases each packet before asking for the size of the next.
 /// While a packet is held, GetNextPacketSize reports that same packet again, which used to cause an extra
-/// zero-length DataAvailable callback after every real one.
+/// zero-length DataAvailable callback each time the last available packet had been read.
 /// </summary>
 [TestFixture]
 [Platform("Win")]

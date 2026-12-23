@@ -148,6 +148,41 @@ public class MidiFileTests
     }
 
     [Test]
+    public void StrictCheckingRejectsNoteEventWhoseNoteNumberHasTheStatusBitSet()
+    {
+        // The note-on declares note number 0xFF - a data byte must be 7-bit, so
+        // this is corrupt data and the sibling channel-voice events all reject it.
+        var track = new byte[]
+        {
+            0x00, 0x90, 0xFF, 0x3C,
+            0x00, 0x00,             // pad byte for the skipped event's unread velocity byte
+            0xFF, 0x2F, 0x00
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        Assert.Throws<FormatException>(() => new MidiFile(stream, true));
+    }
+
+    [Test]
+    public void NonStrictCheckingSkipsNoteEventWhoseNoteNumberHasTheStatusBitSet()
+    {
+        // Like an invalid controller or patch value, the corrupt note event is
+        // skipped and the rest of the track still loads.
+        var track = new byte[]
+        {
+            0x00, 0x90, 0xFF, 0x3C,
+            0x00, 0x00,             // pad byte for the skipped event's unread velocity byte
+            0xFF, 0x2F, 0x00
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        var midiFile = new MidiFile(stream, false);
+
+        Assert.That(midiFile.Events[0].Count, Is.EqualTo(1));
+        Assert.That(MidiEvent.IsEndTrack(midiFile.Events[0][0]), Is.True);
+    }
+
+    [Test]
     public void StrictCheckingRejectsEventsAfterEndTrack()
     {
         var track = new byte[]

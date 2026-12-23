@@ -18,7 +18,13 @@ public class NoteEvent : MidiEvent
     /// <param name="br">Binary Reader for the stream</param>
     public NoteEvent(BinaryReader br)
     {
-        NoteNumber = br.ReadByte();
+        byte noteNumberByte = br.ReadByte();
+        if ((noteNumberByte & 0x80) != 0)
+        {
+            // a data byte never has the status bit set, so this is corrupt data
+            throw new FormatException($"Invalid note number {noteNumberByte}");
+        }
+        NoteNumber = noteNumberByte;
         velocity = br.ReadByte();
         // it seems it is possible for cubase
         // to output some notes with a NoteOff velocity > 127

@@ -20,6 +20,7 @@ limit and fails the release build if exceeded.
  * Fixed `WasapiRecorder` always failing to start in exclusive mode with event sync (the builder default) with "A buffer size error occurred" (#1531)
  * `WasapiRecorder` and `WasapiCapture` now retry with an aligned buffer when an exclusive event-driven capture device rejects the requested buffer size as not aligned; `WasapiRecorder.LatencyMilliseconds` reports the aligned size (#1531)
  * `WasapiRecorder` now throws an `AudioFormatNotSupportedException` that names the format and explains what to do when the device does not support the capture format in exclusive mode (#1531)
+ * Fixed `WasapiRecorder` raising an extra zero-length `DataAvailable` callback after every captured packet
 
 ### 3.4.0 (17 Dec 2026)
 

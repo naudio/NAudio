@@ -1,4 +1,5 @@
 ﻿using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -86,7 +87,8 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
 
     /// <summary>
     /// The effective latency in milliseconds in use after recording has been initialized. In standard
-    /// mode this is the configured buffer length; in IAudioClient3 low-latency mode it is derived from
+    /// mode this is the configured buffer length, adjusted if an exclusive-mode device required an
+    /// aligned buffer size; in IAudioClient3 low-latency mode it is derived from
     /// the engine period the device granted, so it is typically much smaller. Zero before
     /// <see cref="StartRecording"/> (or <see cref="CaptureAsync"/>) has initialized the audio client.
     /// </summary>
@@ -484,20 +486,44 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         // engages the system's AEC/NS/AGC capture pipeline (and exposes the AEC reference control) on
         // most endpoints. Raw mode is the opposite — it bypasses that processing — so the builder rejects
         // combining the two. Process-loopback clients have no IAudioClient2 and are excluded by the builder.
-        if (useCommunicationsMode)
-            Client.SetClientProperties(AudioStreamCategory.Communications);
-        else if (useRawMode)
-            Client.SetClientProperties(AudioStreamCategory.Other, AudioClientStreamOptions.Raw);
+        ApplyClientProperties(Client);
 
-        bool exclusiveAndEventMode = shareMode == AudioClientShareMode.Exclusive && isUsingEventSync;
+        if (shareMode == AudioClientShareMode.Exclusive)
+            ThrowIfFormatNotSupportedInExclusiveMode();
 
-        Client.Initialize(shareMode, flags, bufferDuration, exclusiveAndEventMode ? bufferDuration : 0, waveFormat, Guid.Empty);
+        long actualDuration = AudioClientInitializer.Initialize(ref audioClient, shareMode, flags, bufferDuration,
+            waveFormat, RecreateAudioClient, ApplyClientProperties);
+        LatencyMilliseconds = (int)Math.Round(actualDuration / (double)ReftimesPerMillisec);
 
         if (isUsingEventSync)
         {
             frameEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
             Client.SetEventHandle(frameEvent.SafeWaitHandle.DangerousGetHandle());
         }
+    }
+
+    private void ApplyClientProperties(AudioClient client)
+    {
+        if (useCommunicationsMode)
+            client.SetClientProperties(AudioStreamCategory.Communications);
+        else if (useRawMode)
+            client.SetClientProperties(AudioStreamCategory.Other, AudioClientStreamOptions.Raw);
+    }
+
+    /// <summary>
+    /// Exclusive mode does no format conversion, and many devices do not accept their shared-mode mix format
+    /// (the default when no format was requested), so explain the problem rather than let Initialize fail.
+    /// </summary>
+    private void ThrowIfFormatNotSupportedInExclusiveMode()
+    {
+        if (Client.IsFormatSupported(AudioClientShareMode.Exclusive, waveFormat))
+            return;
+        throw new AudioFormatNotSupportedException(
+            $"The device does not support the capture format ({waveFormat}) in exclusive mode. Use WithFormat to " +
+            "request a format it does support (AudioClient.IsFormatSupported can check one), or use shared mode. " +
+            "Without WithFormat the shared-mode mix format is used, which many devices do not accept in exclusive mode.",
+            AudioClientErrorCode.UnsupportedFormat)
+        { RequestedFormat = waveFormat };
     }
 
     /// <summary>
@@ -547,10 +573,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
 
         // The communications signal-processing mode (if requested) must be set before initialization;
         // it is independent of the low-latency periodicity. Raw mode is mutually exclusive with it.
-        if (useCommunicationsMode)
-            Client.SetClientProperties(AudioStreamCategory.Communications);
-        else if (useRawMode)
-            Client.SetClientProperties(AudioStreamCategory.Other, AudioClientStreamOptions.Raw);
+        ApplyClientProperties(Client);
 
         try
         {
@@ -587,8 +610,9 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
     public AcousticEchoCancellationControl? AcousticEchoCancellationControl =>
         captureState == CaptureState.Stopped ? null : audioClient?.TryGetAcousticEchoCancellationControl();
 
-    // Low latency needs a fixed endpoint (process loopback is excluded by LowLatencyPreconditionReason
-    // and default-device routing by the builder), so the low-latency recreation path always has an MMDevice.
+    // Low latency and exclusive mode need a fixed endpoint (process loopback and default-device routing are
+    // always shared, and are excluded from low latency by LowLatencyPreconditionReason and the builder
+    // respectively), so the recreation paths that use them always have an MMDevice.
     private AudioClient RecreateAudioClient() =>
         (mmDevice ?? throw new InvalidOperationException("Cannot recreate the audio client without a fixed endpoint"))
             .CreateAudioClient();

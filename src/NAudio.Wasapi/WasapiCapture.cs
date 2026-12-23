@@ -183,36 +183,17 @@ public class WasapiCapture : IWaveIn, IWaveLatency
 
         var streamFlags = GetAudioClientStreamFlags();
 
-        // If using EventSync, setup is specific with shareMode
+        if (isUsingEventSync)
+            streamFlags |= AudioClientStreamFlags.EventCallback;
+
+        AudioClientInitializer.Initialize(ref audioClient, ShareMode, streamFlags, requestedDuration, waveFormat,
+            captureDevice.CreateAudioClient);
+
         if (isUsingEventSync)
         {
-            // Init Shared or Exclusive
-            if (ShareMode == AudioClientShareMode.Shared)
-            {
-                // With EventCallBack and Shared, both latencies must be set to 0
-                Client.Initialize(ShareMode, AudioClientStreamFlags.EventCallback | streamFlags, requestedDuration, 0,
-                    waveFormat, Guid.Empty);
-            }
-            else
-            {
-                // With EventCallBack and Exclusive, both latencies must equals
-                Client.Initialize(ShareMode, AudioClientStreamFlags.EventCallback | streamFlags, requestedDuration, requestedDuration,
-                                    waveFormat, Guid.Empty);
-            }
-
             // Create the Wait Event Handle
             frameEventWaitHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
             Client.SetEventHandle(frameEventWaitHandle.SafeWaitHandle.DangerousGetHandle());
-        }
-        else
-        {
-            // Normal setup for both sharedMode
-            Client.Initialize(ShareMode,
-            streamFlags,
-            requestedDuration,
-            0,
-            waveFormat,
-            Guid.Empty);
         }
 
         bytesPerFrame = waveFormat.Channels * waveFormat.BitsPerSample / 8;

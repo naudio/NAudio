@@ -101,6 +101,8 @@ public class AudioFormatNotSupportedException : CoreAudioException
     /// </summary>
     public AudioFormatNotSupportedException(int hresult) : base(hresult) { }
 
+    internal AudioFormatNotSupportedException(string message, int hresult) : base(message, hresult) { }
+
     /// <summary>
     /// The format that was requested
     /// </summary>

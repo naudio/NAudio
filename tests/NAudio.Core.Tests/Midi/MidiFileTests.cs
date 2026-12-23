@@ -155,8 +155,7 @@ public class MidiFileTests
         var track = new byte[]
         {
             0x00, 0x90, 0xFF, 0x3C,
-            0x00, 0x00,             // pad byte for the skipped event's unread velocity byte
-            0xFF, 0x2F, 0x00
+            0x00, 0xFF, 0x2F, 0x00
         };
 
         using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
@@ -167,19 +166,31 @@ public class MidiFileTests
     public void NonStrictCheckingSkipsNoteEventWhoseNoteNumberHasTheStatusBitSet()
     {
         // Like an invalid controller or patch value, the corrupt note event is
-        // skipped and the rest of the track still loads.
+        // skipped whole, velocity byte included, so the events after it still load.
         var track = new byte[]
         {
-            0x00, 0x90, 0xFF, 0x3C,
-            0x00, 0x00,             // pad byte for the skipped event's unread velocity byte
-            0xFF, 0x2F, 0x00
+            0x00, 0x90, 0x3C, 0x40, // valid note
+            0x60, 0x80, 0x3C, 0x40,
+            0x00, 0x90, 0xFF, 0x3C, // corrupt note number
+            0x00, 0x90, 0x40, 0x50, // valid note
+            0x60, 0x80, 0x40, 0x40,
+            0x00, 0xFF, 0x2F, 0x00
         };
 
         using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
         var midiFile = new MidiFile(stream, false);
 
-        Assert.That(midiFile.Events[0].Count, Is.EqualTo(1));
-        Assert.That(MidiEvent.IsEndTrack(midiFile.Events[0][0]), Is.True);
+        var events = midiFile.Events[0];
+        Assert.That(events.Select(e => e.CommandCode), Is.EqualTo(new[]
+        {
+            MidiCommandCode.NoteOn, MidiCommandCode.NoteOff,
+            MidiCommandCode.NoteOn, MidiCommandCode.NoteOff,
+            MidiCommandCode.MetaEvent
+        }));
+        Assert.That(events.Select(e => e.AbsoluteTime), Is.EqualTo(new long[] { 0, 96, 96, 192, 192 }));
+        Assert.That(events.OfType<NoteEvent>().Select(e => e.NoteNumber), Is.EqualTo(new[] { 0x3C, 0x3C, 0x40, 0x40 }));
+        Assert.That(((NoteEvent)events[2]).Velocity, Is.EqualTo(0x50));
+        Assert.That(MidiEvent.IsEndTrack(events[4]), Is.True);
     }
 
     [Test]

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.IO;
 using System.Text;
-using System.Collections.Generic;
 
 namespace NAudio.Midi;
 
@@ -13,6 +12,8 @@ public class SysexEvent : MidiEvent
     private const byte EndByte = 0xF7;
 
     private byte[] data;
+    // A sysex message split over several packets has no 0xF7 at the end of its first packet
+    private bool isUnterminated;
 
     /// <summary>
     /// Creates a new sysex event
@@ -44,31 +45,27 @@ public class SysexEvent : MidiEvent
     public byte[] Data => (byte[])(data ?? []).Clone();
 
     /// <summary>
-    /// Reads a sysex message from a MIDI stream
+    /// Reads a sysex message from a MIDI file, positioned just after the 0xF0 status byte.
+    /// In a MIDI file this is followed by the number of bytes in the message (a variable length
+    /// quantity that includes the 0xF7 terminator) and then by the bytes themselves.
     /// </summary>
     /// <param name="br">Stream of MIDI data</param>
     /// <returns>a new sysex message</returns>
     public static SysexEvent ReadSysexEvent(BinaryReader br)
     {
-        SysexEvent se = new SysexEvent();
-        //se.length = ReadVarInt(br);
-        //se.data = br.ReadBytes(se.length);
-
-        var sysexData = new List<byte>();
-        while (true)
+        int length = ReadVarInt(br);
+        byte[] message = br.ReadBytes(length);
+        if (message.Length != length)
         {
-            byte b = br.ReadByte();
-            if (b == EndByte)
-            {
-                break;
-            }
-
-            sysexData.Add(b);
+            throw new FormatException("Failed to read sysex data fully");
         }
 
-        se.data = sysexData.ToArray();
-
-        return se;
+        bool isTerminated = length > 0 && message[^1] == EndByte;
+        return new SysexEvent
+        {
+            data = isTerminated ? message[..^1] : message,
+            isUnterminated = !isTerminated
+        };
     }
 
     /// <summary>
@@ -104,10 +101,12 @@ public class SysexEvent : MidiEvent
     public override void Export(ref long absoluteTime, BinaryWriter writer)
     {
         base.Export(ref absoluteTime, writer);
-        //WriteVarInt(writer,length);
-        //writer.Write(data, 0, data.Length);
         var sysexData = data ?? [];
+        WriteVarInt(writer, isUnterminated ? sysexData.Length : sysexData.Length + 1);
         writer.Write(sysexData, 0, sysexData.Length);
-        writer.Write(EndByte);
+        if (!isUnterminated)
+        {
+            writer.Write(EndByte);
+        }
     }
 }

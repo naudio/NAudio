@@ -17,6 +17,7 @@ limit and fails the release build if exceeded.
  * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
  * Fixed `Mp3FileReader` seeks in low-bitrate MP3s (64 kbps and below, and some VBR files) playing silence or the wrong audio, or with NLayer running ahead of `Position`: the decoder now gets enough frames before the seek target to fill its bit reservoir, and seeks into the second frame of an MPEG-2 file no longer land a frame early
  * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
+ * Fixed `SysexEvent` ignoring the length that a MIDI file stores after the `0xF0` status byte: exporting a `SysexEvent` created in code wrote an invalid MIDI file, and `SysexEvent.Data` of a loaded file started with the length bytes. `Data` now holds only the payload, as documented, so code that skipped the length bytes itself must stop doing so
 
 ### 3.4.0 (17 Dec 2026)
 

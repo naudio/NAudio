@@ -40,21 +40,30 @@ public class SysexEventTests
     }
 
     [Test]
-    public void ReadSysexEvent_ReadsDataUntilF7Terminator()
+    public void ReadSysexEvent_ReadsLengthThenDataAndRemovesTerminator()
     {
-        using var ms = new MemoryStream(new byte[] { 0x01, 0x02, 0x03, 0xF7 });
+        using var ms = new MemoryStream(new byte[] { 0x04, 0x01, 0x02, 0x03, 0xF7 });
         using var br = new BinaryReader(ms);
         var sysex = SysexEvent.ReadSysexEvent(br);
 
         var data = GetData(sysex);
         Assert.That(data, Is.EqualTo(new byte[] { 0x01, 0x02, 0x03 }));
-        Assert.That(ms.Position, Is.EqualTo(4));
+        Assert.That(ms.Position, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ReadSysexEvent_RejectsLengthPastEndOfStream()
+    {
+        using var ms = new MemoryStream(new byte[] { 0x05, 0x01, 0x02, 0x03, 0xF7 });
+        using var br = new BinaryReader(ms);
+
+        Assert.Throws<FormatException>(() => SysexEvent.ReadSysexEvent(br));
     }
 
     [Test]
     public void ReadNextEvent_ParsesSysexEventAndAssignsBaseFields()
     {
-        using var ms = new MemoryStream(new byte[] { 0x05, 0xF0, 0x10, 0x20, 0xF7 });
+        using var ms = new MemoryStream(new byte[] { 0x05, 0xF0, 0x03, 0x10, 0x20, 0xF7 });
         using var br = new BinaryReader(ms);
         var midiEvent = MidiEvent.ReadNextEvent(br, null);
 
@@ -66,7 +75,7 @@ public class SysexEventTests
     }
 
     [Test]
-    public void Export_WritesDeltaStatusDataAndTerminator()
+    public void Export_WritesDeltaStatusLengthDataAndTerminator()
     {
         var sysex = ReadViaMidiEvent(new byte[] { 0x01, 0x02 });
         sysex.AbsoluteTime = 10;
@@ -77,7 +86,57 @@ public class SysexEventTests
         sysex.Export(ref absoluteTime, writer);
 
         Assert.That(absoluteTime, Is.EqualTo(10));
-        Assert.That(ms.ToArray(), Is.EqualTo(new byte[] { 0x0A, 0xF0, 0x01, 0x02, 0xF7 }));
+        Assert.That(ms.ToArray(), Is.EqualTo(new byte[] { 0x0A, 0xF0, 0x03, 0x01, 0x02, 0xF7 }));
+    }
+
+    [Test]
+    public void Export_GmSystemOn_WritesLengthBeforePayload()
+    {
+        // A MIDI file stores the message F0 7E 7F 09 01 F7 as F0 05 7E 7F 09 01 F7
+        var sysex = new SysexEvent(0, new byte[] { 0x7E, 0x7F, 0x09, 0x01 });
+
+        Assert.That(ExportToBytes(sysex), Is.EqualTo(new byte[] { 0x00, 0xF0, 0x05, 0x7E, 0x7F, 0x09, 0x01, 0xF7 }));
+    }
+
+    [Test]
+    public void Export_KeepsPacketWithoutTerminatorUnchanged()
+    {
+        // First packet of a message that continues in a later F7 packet
+        var bytes = new byte[] { 0x00, 0xF0, 0x03, 0x43, 0x12, 0x00 };
+        using var ms = new MemoryStream(bytes);
+        using var br = new BinaryReader(ms);
+        var sysex = (SysexEvent)MidiEvent.ReadNextEvent(br, null);
+
+        Assert.That(sysex.Data, Is.EqualTo(new byte[] { 0x43, 0x12, 0x00 }));
+        Assert.That(ExportToBytes(sysex), Is.EqualTo(bytes));
+        Assert.That(ExportToBytes(sysex.Clone()), Is.EqualTo(bytes));
+    }
+
+    [Test]
+    public void ExportedMidiFile_RoundTripsSysexLongerThan127Bytes()
+    {
+        var payload = new byte[200];
+        for (int n = 0; n < payload.Length; n++)
+        {
+            payload[n] = (byte)(n & 0x7F);
+        }
+        var events = new MidiEventCollection(0, 480);
+        var track = events.AddTrack();
+        track.Add(new SysexEvent(0, payload));
+        track.Add(new ControlChangeEvent(10, 1, MidiController.MainVolume, 100));
+        track.Add(new MetaEvent(MetaEventType.EndTrack, 0, 10));
+
+        using var ms = new MemoryStream();
+        MidiFile.Export(ms, events);
+        ms.Position = 0;
+        var reloaded = new MidiFile(ms, true).Events[0];
+
+        // The length needs two bytes: 201 is 0x81 0x49 as a variable length quantity
+        Assert.That(ms.ToArray()[22..26], Is.EqualTo(new byte[] { 0x00, 0xF0, 0x81, 0x49 }));
+        Assert.That(reloaded.Count, Is.EqualTo(3));
+        Assert.That(((SysexEvent)reloaded[0]).Data, Is.EqualTo(payload));
+        Assert.That(reloaded[1], Is.TypeOf<ControlChangeEvent>());
+        Assert.That(reloaded[1].AbsoluteTime, Is.EqualTo(10));
     }
 
     [Test]
@@ -158,15 +217,25 @@ public class SysexEventTests
 
     private static SysexEvent ReadViaMidiEvent(byte[] data)
     {
-        var bytes = new byte[2 + data.Length + 1];
+        var bytes = new byte[3 + data.Length + 1];
         bytes[0] = 0x00;
         bytes[1] = 0xF0;
-        Array.Copy(data, 0, bytes, 2, data.Length);
+        bytes[2] = (byte)(data.Length + 1);
+        Array.Copy(data, 0, bytes, 3, data.Length);
         bytes[bytes.Length - 1] = 0xF7;
 
         using var ms = new MemoryStream(bytes);
         using var br = new BinaryReader(ms);
         return (SysexEvent)MidiEvent.ReadNextEvent(br, null);
+    }
+
+    private static byte[] ExportToBytes(MidiEvent midiEvent)
+    {
+        using var ms = new MemoryStream();
+        using var writer = new BinaryWriter(ms);
+        long absoluteTime = 0;
+        midiEvent.Export(ref absoluteTime, writer);
+        return ms.ToArray();
     }
 
     private static byte[] GetData(SysexEvent sysex)

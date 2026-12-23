@@ -18,8 +18,16 @@ public class NoteEvent : MidiEvent
     /// <param name="br">Binary Reader for the stream</param>
     public NoteEvent(BinaryReader br)
     {
-        NoteNumber = br.ReadByte();
+        // read both data bytes before checking them, as the other channel events do, so that
+        // if only the value is corrupt, a reader skipping this event stays aligned with the next
+        byte noteNumberByte = br.ReadByte();
         velocity = br.ReadByte();
+        if ((noteNumberByte & 0x80) != 0)
+        {
+            // a data byte never has the status bit set, so this is corrupt data
+            throw new FormatException($"Invalid note number {noteNumberByte}");
+        }
+        NoteNumber = noteNumberByte;
         // it seems it is possible for cubase
         // to output some notes with a NoteOff velocity > 127
         if (velocity > 127)

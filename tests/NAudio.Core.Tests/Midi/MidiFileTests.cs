@@ -148,6 +148,52 @@ public class MidiFileTests
     }
 
     [Test]
+    public void StrictCheckingRejectsNoteEventWhoseNoteNumberHasTheStatusBitSet()
+    {
+        // The note-on declares note number 0xFF - a data byte must be 7-bit, so
+        // this is corrupt data and the sibling channel-voice events all reject it.
+        var track = new byte[]
+        {
+            0x00, 0x90, 0xFF, 0x3C,
+            0x00, 0xFF, 0x2F, 0x00
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        Assert.Throws<FormatException>(() => new MidiFile(stream, true));
+    }
+
+    [Test]
+    public void NonStrictCheckingSkipsNoteEventWhoseNoteNumberHasTheStatusBitSet()
+    {
+        // Like an invalid controller or patch value, the corrupt note event is
+        // skipped whole, velocity byte included, so the events after it still load.
+        var track = new byte[]
+        {
+            0x00, 0x90, 0x3C, 0x40, // valid note
+            0x60, 0x80, 0x3C, 0x40,
+            0x00, 0x90, 0xFF, 0x3C, // corrupt note number
+            0x00, 0x90, 0x40, 0x50, // valid note
+            0x60, 0x80, 0x40, 0x40,
+            0x00, 0xFF, 0x2F, 0x00
+        };
+
+        using var stream = new MemoryStream(CreateMidiFileBytes(0, 480, track));
+        var midiFile = new MidiFile(stream, false);
+
+        var events = midiFile.Events[0];
+        Assert.That(events.Select(e => e.CommandCode), Is.EqualTo(new[]
+        {
+            MidiCommandCode.NoteOn, MidiCommandCode.NoteOff,
+            MidiCommandCode.NoteOn, MidiCommandCode.NoteOff,
+            MidiCommandCode.MetaEvent
+        }));
+        Assert.That(events.Select(e => e.AbsoluteTime), Is.EqualTo(new long[] { 0, 96, 96, 192, 192 }));
+        Assert.That(events.OfType<NoteEvent>().Select(e => e.NoteNumber), Is.EqualTo(new[] { 0x3C, 0x3C, 0x40, 0x40 }));
+        Assert.That(((NoteEvent)events[2]).Velocity, Is.EqualTo(0x50));
+        Assert.That(MidiEvent.IsEndTrack(events[4]), Is.True);
+    }
+
+    [Test]
     public void StrictCheckingRejectsEventsAfterEndTrack()
     {
         var track = new byte[]

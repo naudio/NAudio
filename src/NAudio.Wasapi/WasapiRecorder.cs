@@ -489,7 +489,9 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         else if (useRawMode)
             Client.SetClientProperties(AudioStreamCategory.Other, AudioClientStreamOptions.Raw);
 
-        Client.Initialize(shareMode, flags, bufferDuration, 0, waveFormat, Guid.Empty);
+        bool exclusiveAndEventMode = shareMode == AudioClientShareMode.Exclusive && isUsingEventSync;
+
+        Client.Initialize(shareMode, flags, bufferDuration, exclusiveAndEventMode ? bufferDuration : 0, waveFormat, Guid.Empty);
 
         if (isUsingEventSync)
         {

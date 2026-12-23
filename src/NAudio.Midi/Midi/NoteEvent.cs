@@ -18,8 +18,8 @@ public class NoteEvent : MidiEvent
     /// <param name="br">Binary Reader for the stream</param>
     public NoteEvent(BinaryReader br)
     {
-        // read both data bytes before checking them, so that a reader skipping
-        // a corrupt event carries on from the start of the next one
+        // read both data bytes before checking them, as the other channel events do, so that
+        // if only the value is corrupt, a reader skipping this event stays aligned with the next
         byte noteNumberByte = br.ReadByte();
         velocity = br.ReadByte();
         if ((noteNumberByte & 0x80) != 0)

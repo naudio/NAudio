@@ -27,7 +27,7 @@ limit and fails the release build if exceeded.
  * Fixed `NoteOnEvent.Clone()` throwing `InvalidOperationException` for a note on without an `OffEvent`, which includes every zero-velocity note on that a MIDI file uses as a note off; the clone also keeps the release velocity of the note off now (#1535)
  * Fixed `AiffFileWriter` counting the 8 bytes of the SSND offset and block size fields as audio, so the header declared too many sample frames (102 instead of 100 for 16-bit stereo) and `Length` and `Position` were 8 too high
  * Fixed `AiffFileWriter` labelling 32-bit IEEE float audio as integer samples, so it played back as noise: it is now written as AIFF-C (`fl32`), which `AiffFileReader` now also reads
- * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files
+ * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files (#1540)
 
 ### 3.4.0 (17 Dec 2026)
 

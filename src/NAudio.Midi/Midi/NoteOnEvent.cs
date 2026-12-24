@@ -38,9 +38,14 @@ public class NoteOnEvent : NoteEvent
     }
 
     /// <summary>
-    /// Creates a deep clone of this MIDI event.
+    /// Creates a deep clone of this MIDI event, including its <see cref="OffEvent"/> if it has one.
     /// </summary>
-    public override MidiEvent Clone() => new NoteOnEvent(AbsoluteTime, Channel, NoteNumber, Velocity, NoteLength);
+    public override MidiEvent Clone()
+    {
+        var clone = (NoteOnEvent)MemberwiseClone();
+        clone.offEvent = (NoteEvent?)offEvent?.Clone();
+        return clone;
+    }
 
     /// <summary>
     /// The associated Note off event, or <see langword="null"/> if none has been paired with this

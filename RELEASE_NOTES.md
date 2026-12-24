@@ -26,6 +26,7 @@ limit and fails the release build if exceeded.
  * **Breaking:** Fixed `SysexEvent` ignoring the length that a MIDI file stores after the `0xF0` status byte: exporting an event created in code wrote an invalid file, and `Data` of a loaded event started with the length bytes. `Data` now holds only the payload, as documented. Code that skips the length bytes in `Data`, or adds them itself to the payload passed to the `SysexEvent` constructor, must stop doing so (otherwise the constructor case now writes the length twice). Files exported by earlier versions from a `SysexEvent` created in code have no length and are not supported: they may fail to load, or load with events missing (#1532)
  * Fixed `NoteOnEvent.Clone()` throwing `InvalidOperationException` for a note on without an `OffEvent`, which includes every zero-velocity note on that a MIDI file uses as a note off; the clone also keeps the release velocity of the note off now (#1535)
  * Fixed `AiffFileWriter` counting the 8 bytes of the SSND offset and block size fields as audio, so the header declared too many sample frames (102 instead of 100 for 16-bit stereo) and `Length` and `Position` were 8 too high
+ * Fixed `AiffFileWriter` labelling 32-bit IEEE float audio as integer samples, so it played back as noise: it is now written as AIFF-C (`fl32`), which `AiffFileReader` now also reads
 
 ### 3.4.0 (17 Dec 2026)
 

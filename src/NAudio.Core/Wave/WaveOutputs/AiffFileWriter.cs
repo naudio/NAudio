@@ -76,7 +76,8 @@ public class AiffFileWriter : Stream
         this.writer.Write("FORM"u8);
         this.writer.Write(0); // placeholder
         // Plain AIFF can only hold integer samples, so floating point ones need AIFF-C
-        isFloat = format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32;
+        // (AsStandardWaveFormat resolves the SubFormat of an extensible format)
+        isFloat = format.BitsPerSample == 32 && format.AsStandardWaveFormat().Encoding == WaveFormatEncoding.IeeeFloat;
         this.writer.Write(isFloat ? "AIFC"u8 : "AIFF"u8);
         if (isFloat)
         {
@@ -292,25 +293,30 @@ public class AiffFileWriter : Stream
             writer.Write(value24);
             dataChunkSize += 3;
         }
+        else if (isFloat)
+        {
+            WriteFloat(sample);
+            dataChunkSize += 4;
+        }
         else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.Extensible)
         {
             writer.Write(BinaryPrimitives.ReverseEndianness(ConvertFloatTo32BitPcm(sample)));
-            dataChunkSize += 4;
-        }
-        else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
-        {
-            int value = BitConverter.SingleToInt32Bits(sample);
-            if (BitConverter.IsLittleEndian)
-            {
-                value = BinaryPrimitives.ReverseEndianness(value);
-            }
-            writer.Write(value);
             dataChunkSize += 4;
         }
         else
         {
             throw new InvalidOperationException("Only 16, 24 or 32 bit PCM or IEEE float audio data supported");
         }
+    }
+
+    private void WriteFloat(float sample)
+    {
+        int value = BitConverter.SingleToInt32Bits(sample);
+        if (BitConverter.IsLittleEndian)
+        {
+            value = BinaryPrimitives.ReverseEndianness(value);
+        }
+        writer.Write(value);
     }
 
     /// <summary>
@@ -366,6 +372,14 @@ public class AiffFileWriter : Stream
             }
             dataChunkSize += (samples.Length * 3);
         }
+        else if (isFloat) // 32 bit IEEE float data
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                WriteFloat(samples[i] / 32768f);
+            }
+            dataChunkSize += (samples.Length * 4);
+        }
         else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.Extensible) // 32 bit PCM data
         {
             for (int i = 0; i < samples.Length; i++)
@@ -377,7 +391,7 @@ public class AiffFileWriter : Stream
         }
         else
         {
-            throw new InvalidOperationException("Only 16, 24 or 32 bit PCM audio data supported");
+            throw new InvalidOperationException("Only 16, 24 or 32 bit PCM or IEEE float audio data supported");
         }
     }
 

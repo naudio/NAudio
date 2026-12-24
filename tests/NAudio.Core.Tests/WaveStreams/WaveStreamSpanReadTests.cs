@@ -189,7 +189,7 @@ public class WaveStreamSpanReadTests
         // AiffFileWriter only accepts 32-bit PCM via WaveFormatExtensible; 16/24-bit use the
         // regular PCM WaveFormat.
         WaveFormat format = bitsPerSample == 32
-            ? new WaveFormatExtensible(sampleRate, bitsPerSample, 1)
+            ? new WaveFormatExtensible(sampleRate, bitsPerSample, 1, AudioMediaSubtypes.MEDIASUBTYPE_PCM, bitsPerSample, 0)
             : new WaveFormat(sampleRate, bitsPerSample, 1);
         var ms = new MemoryStream();
         using (var writer = new AiffFileWriter(ms, format))

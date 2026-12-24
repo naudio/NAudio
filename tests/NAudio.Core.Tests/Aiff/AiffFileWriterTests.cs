@@ -60,14 +60,66 @@ public class AiffFileWriterTests
     }
 
     [Test]
-    public void WriteSample32BitExtensibleShouldNotWriteSilenceForNonZeroSample()
+    public void WriteSample32BitExtensiblePcmShouldWriteIntegerSample()
     {
-        var format = new WaveFormatExtensible(44100, 32, 1);
+        var format = CreateExtensiblePcm32(1);
 
         var roundTripped = WriteAndRead(format, writer => writer.WriteSample(0.5f));
 
-        Assert.That(roundTripped, Has.Some.Not.EqualTo((byte)0));
+        Assert.That(BitConverter.ToInt32(roundTripped), Is.EqualTo(int.MaxValue / 2));
     }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    public void ExtensibleFloatIsWrittenAsFloatByEveryWriteMethod(int channels)
+    {
+        var format = new WaveFormatExtensible(44100, 32, channels); // 32 bit defaults to an IEEE float SubFormat
+        float[] samples = [0f, 0.25f, -0.25f, -1f];
+        short[] shorts = [0, 8192, -8192, -32768]; // the same values as 16 bit samples
+        var bytes = new byte[samples.Length * 4];
+        Buffer.BlockCopy(samples, 0, bytes, 0, bytes.Length);
+
+        Action<AiffFileWriter>[] writeActions =
+        [
+            writer => writer.Write(bytes, 0, bytes.Length),
+            writer => writer.WriteSamples(samples, 0, samples.Length),
+            writer => writer.WriteSamples(shorts, 0, shorts.Length)
+        ];
+        foreach (var writeAction in writeActions)
+        {
+            var ms = new MemoryStream();
+            using (var writer = new AiffFileWriter(ms, format))
+            {
+                writeAction(writer);
+                Assert.That(writer.Length, Is.EqualTo(bytes.Length));
+            }
+
+            ms.Position = 0;
+            using var reader = new AiffFileReader(ms);
+            Assert.That(reader.WaveFormat, Is.EqualTo(WaveFormat.CreateIeeeFloatWaveFormat(44100, channels)));
+            var readBack = new byte[bytes.Length];
+            Assert.That(reader.Read(readBack, 0, readBack.Length), Is.EqualTo(bytes.Length));
+            Assert.That(readBack, Is.EqualTo(bytes));
+        }
+    }
+
+    [Test]
+    public void ExtensiblePcm32IsWrittenAsPlainAiff()
+    {
+        var ms = new MemoryStream();
+        using (var writer = new AiffFileWriter(ms, CreateExtensiblePcm32(2)))
+        {
+            writer.Write(new byte[8], 0, 8);
+        }
+
+        Assert.That(ms.ToArray().AsSpan(8, 4).ToArray(), Is.EqualTo("AIFF"u8.ToArray()));
+        ms.Position = 0;
+        using var reader = new AiffFileReader(ms);
+        Assert.That(reader.WaveFormat.Encoding, Is.EqualTo(WaveFormatEncoding.Pcm));
+    }
+
+    private static WaveFormatExtensible CreateExtensiblePcm32(int channels) =>
+        new(44100, 32, channels, AudioMediaSubtypes.MEDIASUBTYPE_PCM, 32, 0);
 
     [Test]
     public void WriteSampleShouldSupportIeeeFloatFormat()
@@ -122,7 +174,7 @@ public class AiffFileWriterTests
     [Test]
     public void WriteSamplesShortTo32BitShouldScaleTo32BitRange()
     {
-        var format = new WaveFormatExtensible(44100, 32, 1);
+        var format = CreateExtensiblePcm32(1);
         var samples = new short[] { 1 };
 
         var roundTripped = WriteAndRead(format, writer => writer.WriteSamples(samples, 0, samples.Length));

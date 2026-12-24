@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using NAudio.Wave;
@@ -227,6 +228,38 @@ public class AiffFileWriterTests
         });
 
         Assert.That(roundTripped, Is.EqualTo(large.Concat(small).ToArray()));
+    }
+
+    [TestCase(8, 101, true)]
+    [TestCase(8, 100, false)]
+    [TestCase(24, 101, true)]
+    [TestCase(24, 100, false)]
+    public void OddLengthSoundDataIsFollowedByPadByte(int bitsPerSample, int frames, bool expectPadByte)
+    {
+        var format = new WaveFormat(44100, bitsPerSample, 1);
+        var sourceData = Enumerable.Repeat((byte)0x11, frames * format.BlockAlign).ToArray();
+        var ms = new MemoryStream();
+        using (var writer = new AiffFileWriter(ms, format))
+        {
+            writer.Write(sourceData, 0, sourceData.Length);
+        }
+
+        const int headerLength = 54; // up to the start of the sound data
+        var aiff = ms.ToArray();
+        Assert.That(aiff, Has.Length.EqualTo(headerLength + sourceData.Length + (expectPadByte ? 1 : 0)));
+        if (expectPadByte)
+        {
+            Assert.That(aiff[^1], Is.Zero);
+        }
+        // The FORM size includes the pad byte, but the SSND size does not
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(aiff.AsSpan(4)), Is.EqualTo(aiff.Length - 8));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(aiff.AsSpan(42)), Is.EqualTo(sourceData.Length + 8));
+
+        ms.Position = 0;
+        using var reader = new AiffFileReader(ms);
+        var roundTripped = new byte[sourceData.Length + format.BlockAlign];
+        Assert.That(reader.Read(roundTripped, 0, roundTripped.Length), Is.EqualTo(sourceData.Length));
+        Assert.That(roundTripped.Take(sourceData.Length), Is.EqualTo(sourceData));
     }
 
     private static byte[] ExtractSsndSoundData(byte[] aiff)

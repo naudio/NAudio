@@ -9,14 +9,17 @@ namespace NAudio.Wave;
 /// <summary>
 /// This class writes audio data to a .aif file on disk
 /// </summary>
+/// <remarks>32 bit IEEE float audio is written as AIFF-C with the "fl32" compression type.</remarks>
 public class AiffFileWriter : Stream
 {
+    private const uint AifcVersion1 = 0xA2805140; // the only version of AIFF-C
     private readonly Stream outStream;
     private readonly BinaryWriter writer;
     private long dataSizePos;
     private long commSampleCountPos;
     private long dataChunkSize; // audio bytes only, without the SSND offset and block size fields
     private readonly WaveFormat format;
+    private readonly bool isFloat;
     private readonly string? filename;
     private readonly bool ownsStream;
     private bool streamDisposed = false;
@@ -72,7 +75,15 @@ public class AiffFileWriter : Stream
         this.writer = new BinaryWriter(outStream, System.Text.Encoding.UTF8);
         this.writer.Write("FORM"u8);
         this.writer.Write(0); // placeholder
-        this.writer.Write("AIFF"u8);
+        // Plain AIFF can only hold integer samples, so floating point ones need AIFF-C
+        isFloat = format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32;
+        this.writer.Write(isFloat ? "AIFC"u8 : "AIFF"u8);
+        if (isFloat)
+        {
+            this.writer.Write("FVER"u8);
+            this.writer.Write(BinaryPrimitives.ReverseEndianness(4));
+            this.writer.Write(BinaryPrimitives.ReverseEndianness(AifcVersion1));
+        }
 
         CreateCommChunk();
         WriteSsndChunkHeader();
@@ -101,12 +112,17 @@ public class AiffFileWriter : Stream
     private void CreateCommChunk()
     {
         this.writer.Write("COMM"u8);
-        this.writer.Write(BinaryPrimitives.ReverseEndianness(18));
+        this.writer.Write(BinaryPrimitives.ReverseEndianness(isFloat ? 24 : 18));
         this.writer.Write(BinaryPrimitives.ReverseEndianness((short)format.Channels));
         commSampleCountPos = this.outStream.Position;
         this.writer.Write(0);  // placeholder for total number of samples
         this.writer.Write(BinaryPrimitives.ReverseEndianness((short)format.BitsPerSample));
         this.writer.Write(IEEE.ConvertToIeeeExtended(format.SampleRate));
+        if (isFloat)
+        {
+            this.writer.Write("fl32"u8);
+            this.writer.Write((short)0); // empty compression name, padded to an even length
+        }
     }
 
     /// <summary>

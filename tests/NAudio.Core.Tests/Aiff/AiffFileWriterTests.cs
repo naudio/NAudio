@@ -79,6 +79,35 @@ public class AiffFileWriterTests
         Assert.That(roundTripped, Is.EqualTo(BitConverter.GetBytes(0.5f)));
     }
 
+    [TestCase(1)]
+    [TestCase(2)]
+    public void IeeeFloatIsWrittenAsAifcAndReadBackAsFloat(int channels)
+    {
+        var format = WaveFormat.CreateIeeeFloatWaveFormat(44100, channels);
+        float[] samples = [0f, 0.25f, -0.25f, 1f, -1f, 1.5f];
+        var ms = new MemoryStream();
+        using (var writer = new AiffFileWriter(ms, format))
+        {
+            writer.WriteSamples(samples, 0, samples.Length);
+        }
+
+        // FORM header (12 bytes), FVER (12), then COMM: id, size, channels (2), frames (4), bits (2), rate (10), type (4), name (2)
+        var file = ms.ToArray();
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(4)), Is.EqualTo(file.Length - 8));
+        Assert.That(file.AsSpan(8, 8).ToArray(), Is.EqualTo("AIFCFVER"u8.ToArray()));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(28)), Is.EqualTo(24));
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(34)), Is.EqualTo(samples.Length / channels));
+        Assert.That(file.AsSpan(50, 4).ToArray(), Is.EqualTo("fl32"u8.ToArray()));
+        Assert.That(file.AsSpan(56, 4).ToArray(), Is.EqualTo("SSND"u8.ToArray()));
+
+        ms.Position = 0;
+        using var reader = new AiffFileReader(ms);
+        Assert.That(reader.WaveFormat, Is.EqualTo(format));
+        var readBack = new float[samples.Length];
+        Assert.That(reader.ToSampleProvider().Read(readBack), Is.EqualTo(samples.Length));
+        Assert.That(readBack, Is.EqualTo(samples));
+    }
+
     [Test]
     public void WriteSamplesShortTo24BitShouldScaleTo24BitRange()
     {

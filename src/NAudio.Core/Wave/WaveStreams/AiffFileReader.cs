@@ -29,7 +29,7 @@ public class AiffFileReader : WaveStream
     /// <summary>Supports opening a AIF file</summary>
     /// <remarks>The AIF is of similar nastiness to the WAV format.
     /// This supports basic reading of uncompressed PCM AIF files,
-    /// with 8, 16, 24 and 32 bit PCM data.
+    /// with 8, 16, 24 and 32 bit PCM data, and AIFF-C files with 32 bit IEEE float data.
     /// </remarks>
     public AiffFileReader(string aiffFile) :
         this(File.OpenRead(aiffFile))
@@ -106,7 +106,14 @@ public class AiffFileReader : WaveStream
                 {
                     // In an AIFC file, the compression format is tacked on to the COMM chunk
                     ChunkName compress = ReadChunkName(stream);
-                    if (!compress.EqualsIgnoreCase("none"u8)) throw new FormatException("Compressed AIFC is not supported.");
+                    if (compress.EqualsIgnoreCase("fl32"u8) && sampleSize == 32)
+                    {
+                        formatFound = WaveFormat.CreateIeeeFloatWaveFormat((int)sampleRate, numChannels);
+                    }
+                    else if (!compress.EqualsIgnoreCase("none"u8))
+                    {
+                        throw new FormatException("Compressed AIFC is not supported.");
+                    }
                     stream.Position += (nextChunk.ChunkLength - 22);
                 }
                 else

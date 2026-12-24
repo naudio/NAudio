@@ -41,7 +41,7 @@ public static class MuLawEncoder
     {
         int sign = (sample >> 8) & 0x80;
         if (sign != 0)
-            sample = (short)-sample;
+            sample = sample == short.MinValue ? short.MaxValue : (short)-sample; // -(-32768) doesn't fit in a short
         if (sample > cClip)
             sample = cClip;
         sample = (short)(sample + cBias);

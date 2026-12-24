@@ -46,6 +46,19 @@ public class ALawDecoderTests
     }
 
     [Test]
+    public void EverySampleDecodesToANearbyValue()
+    {
+        // The widest quantisation step is 1024, so nothing should end up further away than that.
+        for (int sample = short.MinValue; sample <= short.MaxValue; sample++)
+        {
+            byte encoded = ALawEncoder.LinearToALawSample((short)sample);
+            int decoded = ALawDecoder.ALawToLinearSample(encoded);
+            if (Math.Abs(decoded - sample) > 1024)
+                Assert.Fail($"{sample} was encoded as {encoded:x2}, which decodes to {decoded}");
+        }
+    }
+
+    [Test]
     public void DestinationShorterThanSourceThrows()
     {
         var source = new byte[100];

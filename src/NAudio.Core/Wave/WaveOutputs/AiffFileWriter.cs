@@ -262,6 +262,11 @@ public class AiffFileWriter : Stream
             outStream.WriteIntBigEndian(AudioUtils.ConvertFloatTo32BitPcm(sample));
             dataChunkSize += 4;
         }
+        else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
+        {
+            outStream.WriteFloatBigEndian(sample);
+            dataChunkSize += 4;
+        }
         else
         {
             throw new InvalidOperationException("Only 16, 24 or 32 bit PCM or IEEE float audio data supported");

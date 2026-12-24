@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using NAudio.Midi;
 using NUnit.Framework;
 
@@ -49,6 +50,61 @@ public class NoteOnEventTests
         Assert.That(noteOn.NoteNumber, Is.EqualTo(60));
         Assert.That(noteOn.Channel, Is.EqualTo(2));
         Assert.That(noteOn.NoteLength, Is.EqualTo(25));
+    }
+
+    [Test]
+    public void CanCloneEveryEventOfFileThatEndsNotesWithZeroVelocityNoteOns()
+    {
+        var file = ReadMidiFile(
+            0x00, 0x90, 60, 100,
+            0x60, 0x90, 60, 0, // note off, written as a note on with zero velocity
+            0x00, 0xFF, 0x2F, 0x00);
+
+        var clones = file.Events[0].Select(e => e.Clone()).ToList();
+
+        Assert.That(clones.Select(e => e.ToString()), Is.EqualTo(file.Events[0].Select(e => e.ToString())));
+        Assert.That(((NoteOnEvent)clones[0]).NoteLength, Is.EqualTo(0x60));
+        Assert.That(((NoteOnEvent)clones[1]).OffEvent, Is.Null);
+    }
+
+    [Test]
+    public void CanCloneNoteOnWithoutOffEvent()
+    {
+        var file = ReadMidiFile(
+            0x00, 0x90, 60, 100,
+            0x00, 0xFF, 0x2F, 0x00);
+
+        var clone = (NoteOnEvent)file.Events[0][0].Clone();
+
+        Assert.That(clone.NoteNumber, Is.EqualTo(60));
+        Assert.That(clone.Velocity, Is.EqualTo(100));
+        Assert.That(clone.OffEvent, Is.Null);
+    }
+
+    [Test]
+    public void CloneKeepsReleaseVelocity()
+    {
+        var noteOn = new NoteOnEvent(10, 2, 60, 100, 25)
+        {
+            OffEvent = new NoteEvent(35, 2, MidiCommandCode.NoteOff, 60, 64)
+        };
+
+        var clone = (NoteOnEvent)noteOn.Clone();
+
+        Assert.That(clone.OffEvent, Is.Not.SameAs(noteOn.OffEvent));
+        Assert.That(clone.OffEvent.AbsoluteTime, Is.EqualTo(35));
+        Assert.That(clone.OffEvent.Velocity, Is.EqualTo(64));
+    }
+
+    private static MidiFile ReadMidiFile(params byte[] track)
+    {
+        byte[] header =
+        [
+            (byte)'M', (byte)'T', (byte)'h', (byte)'d', 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+            (byte)'M', (byte)'T', (byte)'r', (byte)'k', 0, 0, 0, (byte)track.Length
+        ];
+        using var stream = new MemoryStream([.. header, .. track]);
+        return new MidiFile(stream, strictChecking: false);
     }
 
     [Test]

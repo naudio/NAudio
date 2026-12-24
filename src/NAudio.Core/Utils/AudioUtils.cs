@@ -56,9 +56,9 @@ public static class AudioUtils
     public static int ConvertFloatTo24BitPcm(float sample)
         => sample switch
         {
-            >= 1.0f => 16777215,
-            <= -1.0f => -16777215,
-            _ => (int)(sample * 16777215f)
+            >= 1.0f => 16777087,
+            <= -1.0f => -16777088,
+            _ => (int)(sample * 16777087f)
         };
 
     /// <summary>
@@ -86,7 +86,7 @@ public static class AudioUtils
     /// <param name="sample">The sample to convert.</param>
     /// <returns>The converted sample as a 32-bit floating-point value.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float ConvertPcm24BitTo32BitFloat(int sample) => sample / 16777215f;
+    public static float ConvertPcm24BitTo32BitFloat(int sample) => sample / 16777087f;
 
     /// <summary>
     /// Writes a 24-bit PCM sample to the stream in big-endian format.
@@ -98,8 +98,12 @@ public static class AudioUtils
         Span<byte> bytes = stackalloc byte[4];
         Unsafe.WriteUnaligned(ref bytes[0], sample);
 
-        if (BitConverter.IsLittleEndian) { bytes.Reverse(); }
-        stream.Write(bytes.Slice(1, 3));
+        if (BitConverter.IsLittleEndian)
+        {
+            bytes.Slice(0, 3).Reverse();
+        }
+
+        stream.Write(bytes.Slice(BitConverter.IsLittleEndian ? 0 : 1, 3));
     }
 
     /// <summary>
@@ -128,8 +132,9 @@ public static class AudioUtils
         Span<byte> bytes = stackalloc byte[4];
         Unsafe.WriteUnaligned(ref bytes[0], sample);
 
-        if (!BitConverter.IsLittleEndian) { bytes.Reverse(); }
-        stream.Write(bytes.Slice(0, 3));
+        if (BitConverter.IsLittleEndian) { bytes.Reverse(); }
+        System.Console.WriteLine(BitConverter.ToString(bytes.ToArray()));
+        stream.Write(bytes.Slice(1, 3));
     }
 
     /// <summary>

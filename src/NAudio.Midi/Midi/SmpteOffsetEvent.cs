@@ -18,6 +18,7 @@ public class SmpteOffsetEvent : MetaEvent
     /// Creates a new time signature event
     /// </summary>
     public SmpteOffsetEvent(byte hours, byte minutes, byte seconds, byte frames, byte subFrames)
+        : base(MetaEventType.SmpteOffset, 5, 0)
     {
         this.hours = hours;
         this.minutes = minutes;

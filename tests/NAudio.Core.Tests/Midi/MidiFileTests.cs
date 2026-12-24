@@ -376,6 +376,28 @@ public class MidiFileTests
     }
 
     [Test]
+    public void ExportRoundTripsCreatedSmpteOffsetAndTrackSequenceNumber()
+    {
+        var events = new MidiEventCollection(1, 480);
+        events.AddTrack();
+        events[0].Add(new TrackSequenceNumberEvent(0x1234));
+        events[0].Add(new SmpteOffsetEvent(1, 2, 3, 4, 5));
+        events[0].Add(new TempoEvent(500000, 0));
+        events[0].Add(new MetaEvent(MetaEventType.EndTrack, 0, 0));
+
+        using var stream = new MemoryStream();
+        MidiFile.Export(stream, events);
+        stream.Position = 0;
+        var loaded = new MidiFile(stream, true).Events[0];
+
+        Assert.That(loaded.Cast<MetaEvent>().Select(e => e.MetaEventType), Is.EqualTo(new[]
+        {
+            MetaEventType.TrackSequenceNumber, MetaEventType.SmpteOffset, MetaEventType.SetTempo, MetaEventType.EndTrack
+        }));
+        Assert.That(loaded.Select(e => e.ToString()), Is.EqualTo(events[0].Select(e => e.ToString())));
+    }
+
+    [Test]
     public void ExportRoundTripsType1FileViaStream()
     {
         var events = new MidiEventCollection(1, 480);

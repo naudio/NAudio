@@ -29,6 +29,7 @@ limit and fails the release build if exceeded.
  * Fixed `AiffFileWriter` labelling 32-bit IEEE float audio as integer samples, so it played back as noise: it is now written as AIFF-C (`fl32`), which `AiffFileReader` now also reads
  * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files (#1540)
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
+ * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
 
 ### 3.4.0 (17 Dec 2026)
 

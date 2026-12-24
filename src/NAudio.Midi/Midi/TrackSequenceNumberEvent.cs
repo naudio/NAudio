@@ -14,6 +14,7 @@ public class TrackSequenceNumberEvent : MetaEvent
     /// Creates a new track sequence number event
     /// </summary>
     public TrackSequenceNumberEvent(ushort sequenceNumber)
+        : base(MetaEventType.TrackSequenceNumber, 2, 0)
     {
         this.sequenceNumber = sequenceNumber;
     }

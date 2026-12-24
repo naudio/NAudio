@@ -15,7 +15,7 @@ public class AiffFileWriter : Stream
     private readonly BinaryWriter writer;
     private long dataSizePos;
     private long commSampleCountPos;
-    private long dataChunkSize = 8;
+    private long dataChunkSize; // audio bytes only, without the SSND offset and block size fields
     private readonly WaveFormat format;
     private readonly string? filename;
     private readonly bool ownsStream;
@@ -432,7 +432,7 @@ public class AiffFileWriter : Stream
     private void UpdateSsndChunk(BinaryWriter writer)
     {
         writer.Seek((int)dataSizePos, SeekOrigin.Begin);
-        writer.Write(BinaryPrimitives.ReverseEndianness((int)dataChunkSize));
+        writer.Write(BinaryPrimitives.ReverseEndianness((int)(dataChunkSize + 8))); // plus the offset and block size fields
     }
 
     /// <summary>

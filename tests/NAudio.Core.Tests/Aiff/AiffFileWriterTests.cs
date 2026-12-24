@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using NAudio.Wave;
@@ -121,6 +122,31 @@ public class AiffFileWriterTests
         {
             File.Delete(tempFile);
         }
+    }
+
+    [TestCase(8, 1)]
+    [TestCase(16, 2)]
+    [TestCase(24, 1)]
+    [TestCase(32, 2)]
+    public void HeaderAndLengthCountOnlyTheAudioData(int bitsPerSample, int channels)
+    {
+        const int frames = 100;
+        var format = new WaveFormat(44100, bitsPerSample, channels);
+        var sourceData = new byte[frames * format.BlockAlign];
+        var ms = new MemoryStream();
+        using (var writer = new AiffFileWriter(ms, format))
+        {
+            Assert.That(writer.Length, Is.Zero);
+            writer.Write(sourceData, 0, sourceData.Length);
+            Assert.That(writer.Length, Is.EqualTo(sourceData.Length));
+            Assert.That(writer.Position, Is.EqualTo(sourceData.Length));
+        }
+
+        // FORM header (12 bytes), then COMM: id, size, channels (2), number of sample frames (4)
+        var header = ms.ToArray();
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(22)), Is.EqualTo(frames));
+        // SSND follows the 18 byte COMM chunk; its size includes the offset and block size fields
+        Assert.That(BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(42)), Is.EqualTo(sourceData.Length + 8));
     }
 
     [Test]

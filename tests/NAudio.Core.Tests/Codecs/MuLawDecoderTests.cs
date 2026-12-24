@@ -43,6 +43,19 @@ public class MuLawDecoderTests
     }
 
     [Test]
+    public void EverySampleDecodesToANearbyValue()
+    {
+        // The widest quantisation step is 1024, so nothing should end up further away than that.
+        for (int sample = short.MinValue; sample <= short.MaxValue; sample++)
+        {
+            byte encoded = MuLawEncoder.LinearToMuLawSample((short)sample);
+            int decoded = MuLawDecoder.MuLawToLinearSample(encoded);
+            if (Math.Abs(decoded - sample) > 1024)
+                Assert.Fail($"{sample} was encoded as {encoded:x2}, which decodes to {decoded}");
+        }
+    }
+
+    [Test]
     public void DestinationShorterThanSourceThrows()
     {
         var source = new byte[100];

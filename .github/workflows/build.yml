@@ -10,6 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The jobs only need the token to check out the code.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest

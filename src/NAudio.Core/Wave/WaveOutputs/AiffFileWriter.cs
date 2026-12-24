@@ -417,6 +417,15 @@ public class AiffFileWriter : Stream
     protected virtual void UpdateHeader(BinaryWriter writer)
     {
         this.Flush();
+
+        // Pad the SSND chunk to an even length. The pad byte is not counted in the chunk's own size,
+        // but is part of the FORM size written below.
+        if ((dataChunkSize & 1) == 1)
+        {
+            writer.Write((byte)0);
+            writer.Flush();
+        }
+
         writer.Seek(4, SeekOrigin.Begin);
         writer.Write(BinaryPrimitives.ReverseEndianness((int)(outStream.Length - 8)));
         UpdateCommChunk(writer);

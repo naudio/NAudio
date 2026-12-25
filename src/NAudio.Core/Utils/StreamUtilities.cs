@@ -175,7 +175,7 @@ internal static partial class StreamUtilities
     {
         if ((align & 1) == 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(align), "The align parameter must always be multiples of 2.");
+            throw new ArgumentOutOfRangeException(nameof(align), "The align parameter must always be a multiple of 2.");
         }
         else
         {
@@ -196,7 +196,7 @@ internal static partial class StreamUtilities
     {
         if ((align & 1L) == 1L)
         {
-            throw new ArgumentOutOfRangeException(nameof(align), "The align parameter must always be multiples of 2.");
+            throw new ArgumentOutOfRangeException(nameof(align), "The align parameter must always be a multiple of 2.");
         }
         else
         {

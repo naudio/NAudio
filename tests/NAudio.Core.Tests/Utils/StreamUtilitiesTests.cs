@@ -395,4 +395,63 @@ public class StreamUtilitiesTests
             writtenBytes -= discardRun;
         }
     }
+
+    // The below tests verify whether the PadAlignment methods, given the 
+    // alignment, length and expected padding bytes, return correct results.
+    [TestCase(4, 4, 0)]
+    [TestCase(8, 8, 0)]
+    [TestCase(4, 6, 2)]
+    [TestCase(8, 16, 0)]
+    [TestCase(8, 10, 6)]
+    [TestCase(16, 16, 0)]
+    [TestCase(16, 14, 2)]
+    [TestCase(16, 24, 8)]
+    [TestCase(32, 53, 11)]
+    public void PadAlignmentDoesReturnCorrectPaddingValue(int align, int length, int expectedPadding)
+    {
+        Assert.That(
+            StreamUtilities.PadAlignment(align, length),
+            Is.EqualTo(expectedPadding),
+            "Expected padding in bytes does not match with what PadAlignment returned."
+        );
+    }
+
+    [TestCase(4, 4, 0)]
+    [TestCase(8, 8, 0)]
+    [TestCase(4, 6, 2)]
+    [TestCase(8, 16, 0)]
+    [TestCase(8, 10, 6)]
+    [TestCase(16, 16, 0)]
+    [TestCase(16, 14, 2)]
+    [TestCase(16, 24, 8)]
+    [TestCase(32, 53, 11)]
+    public void PadAlignmentDoesReturnCorrectPaddingValueLongOverload(long align, long length, long expectedPadding)
+    {
+        Assert.That(
+            StreamUtilities.PadAlignment(align, length),
+            Is.EqualTo(expectedPadding),
+            "Expected padding in bytes does not match with what PadAlignment returned."
+        );
+    }
+
+    // Verifies that odd alignment values are rejected by PadAlignment.
+    [TestCase(1)]
+    [TestCase(3)]
+    [TestCase(7)]
+    [TestCase(9)]
+    [TestCase(11)]
+    public void PadAlignmentDoesThrowOnInvalidAlignValue(int align)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => StreamUtilities.PadAlignment(align, 68));
+    }
+
+    [TestCase(1)]
+    [TestCase(3)]
+    [TestCase(7)]
+    [TestCase(9)]
+    [TestCase(11)]
+    public void PadAlignmentDoesThrowOnInvalidAlignValueLongOverload(long align)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => StreamUtilities.PadAlignment(align, 68L));
+    }
 }

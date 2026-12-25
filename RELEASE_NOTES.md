@@ -30,6 +30,7 @@ limit and fails the release build if exceeded.
  * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files (#1540)
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
+ * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
 
 ### 3.4.0 (17 Dec 2026)
 

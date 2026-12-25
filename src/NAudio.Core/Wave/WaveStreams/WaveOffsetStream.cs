@@ -188,12 +188,16 @@ public class WaveOffsetStream : WaveStream
             }
             if (bytesWritten < numBytes)
             {
-                // don't read too far into source stream
+                // don't read too far into source stream. After a reposition past our end,
+                // the source is already beyond the part we play, so there is nothing to read
                 int sourceBytesRequired = (int)Math.Min(
                     numBytes - bytesWritten,
                     sourceLengthBytes + sourceOffsetBytes - sourceStream.Position);
-                int read = sourceStream.Read(destBuffer.Slice(bytesWritten, sourceBytesRequired));
-                bytesWritten += read;
+                if (sourceBytesRequired > 0)
+                {
+                    int read = sourceStream.Read(destBuffer.Slice(bytesWritten, sourceBytesRequired));
+                    bytesWritten += read;
+                }
             }
             // 3. Fill out with zeroes
             if (bytesWritten < numBytes)

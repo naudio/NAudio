@@ -165,45 +165,6 @@ public class AiffFileReader : WaveStream
     }
 
     /// <summary>
-    /// Cleans up the resources associated with this AiffFileReader
-    /// </summary>
-    protected override void Dispose(bool disposing)
-    {
-        try
-        {
-            if (disposing)
-            {
-                // Release managed resources.
-                if (!disposed)
-                {
-                    // only dispose our source if we created it
-                    if (ownInput)
-                    {
-                        waveStream.Dispose();
-                    }
-                }
-            }
-            else
-            {
-                // Assert with condition = false is the same as Fail.
-                System.Diagnostics.Debug.Fail("AiffFileReader was not disposed");
-            }
-        }
-        finally
-        {
-            // The older code did diposed = true after the base stream 
-            // dispose call, but if that dispose call throws,
-            // the flag remains false, leaving the object into a bogus state.
-            // So we set it to true here to avoid that.
-            disposed = true;
-            // Release unmanaged resources.
-            // Set large fields to null.
-            // Call Dispose on your base class.
-            base.Dispose(disposing);
-        }
-    }
-
-    /// <summary>
     /// <see cref="WaveStream.WaveFormat"/>
     /// </summary>
     public override WaveFormat WaveFormat => waveFormat;
@@ -218,8 +179,8 @@ public class AiffFileReader : WaveStream
     /// </summary>
     public long SampleCount
     {
-        // Checking for other encodings other than PCM is not required,
-        // because the AIFF reader only supports PCM, so that check is redundant.
+        // Checking for other encodings other than PCM/IEEE floating-point is not required,
+        // because the AIFF reader only supports those, so that check is redundant.
         get => dataChunkLength / BlockAlign;
     }
 
@@ -422,6 +383,12 @@ public class AiffFileReader : WaveStream
         return new AiffChunk(start, name, chunkSize);
     }
 
+    // Keep the below methods as-is; our new stream utilities throw
+    // end-of-stream exception instead of InvalidDataException 
+    // (end-of-stream makes more sense because the stream was
+    // ended before reading the value, but we have to keep these
+    // as-is due to compatibility reasons)
+
     private static double ReadIeeeExtended(Stream stream)
     {
         Span<byte> buffer = stackalloc byte[10];
@@ -462,4 +429,43 @@ public class AiffFileReader : WaveStream
         return name;
     }
     #endregion
+
+    /// <summary>
+    /// Cleans up the resources associated with this AiffFileReader
+    /// </summary>
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            if (disposing)
+            {
+                // Release managed resources.
+                if (!disposed)
+                {
+                    // only dispose our source if we created it
+                    if (ownInput)
+                    {
+                        waveStream.Dispose();
+                    }
+                }
+            }
+            else
+            {
+                // Assert with condition = false is the same as Fail.
+                System.Diagnostics.Debug.Fail("AiffFileReader was not disposed");
+            }
+        }
+        finally
+        {
+            // The older code did diposed = true after the base stream 
+            // dispose call, but if that dispose call throws,
+            // the flag remains false, leaving the object into a bogus state.
+            // So we set it to true here to avoid that.
+            disposed = true;
+            // Release unmanaged resources.
+            // Set large fields to null.
+            // Call Dispose on your base class.
+            base.Dispose(disposing);
+        }
+    }
 }

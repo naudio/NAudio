@@ -72,9 +72,10 @@ public class AiffFileWriter : Stream
         this.outStream = outStream;
         this.ownsStream = ownsStream;
         this.format = format;
+
         outStream.Write("FORM"u8);
         outStream.WriteIntBigEndian(0); // Placeholder.
-        outStream.Write("AIFF"u8);
+
         // Plain AIFF can only hold integer samples, so floating point ones need AIFF-C
         // (AsStandardWaveFormat resolves the SubFormat of an extensible format)
         isFloat = format.BitsPerSample == 32 && format.AsStandardWaveFormat().Encoding == WaveFormatEncoding.IeeeFloat;
@@ -262,11 +263,6 @@ public class AiffFileWriter : Stream
             outStream.WriteIntBigEndian(AudioUtils.ConvertFloatTo32BitPcm(sample));
             dataChunkSize += 4;
         }
-        else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
-        {
-            outStream.WriteFloatBigEndian(sample);
-            dataChunkSize += 4;
-        }
         else
         {
             throw new InvalidOperationException("Only 16, 24 or 32 bit PCM or IEEE float audio data supported");
@@ -313,14 +309,9 @@ public class AiffFileWriter : Stream
         }
         else if (WaveFormat.BitsPerSample == 24) // 24 bit PCM data
         {
-            Span<byte> value24 = stackalloc byte[3];
             for (int i = 0; i < samples.Length; i++)
             {
-                int value = samples[i] << 8;
-                value24[0] = (byte)((value >> 16) & 0xFF);
-                value24[1] = (byte)((value >> 8) & 0xFF);
-                value24[2] = (byte)(value & 0xFF);
-                outStream.Write(value24);
+                AudioUtils.Write24BitPcmSampleBigEndian(outStream, AudioUtils.ConvertPcm16BitTo24BitPcm(samples[i]));
             }
             dataChunkSize += samples.Length * 3;
         }
@@ -328,17 +319,17 @@ public class AiffFileWriter : Stream
         {
             for (int i = 0; i < samples.Length; i++)
             {
-                outStream.WriteFloatBigEndian(samples[i] / 32768f);
+                outStream.WriteFloatBigEndian(AudioUtils.ConvertPcm16BitTo32BitFloat(samples[i]));
             }
-            dataChunkSize += (samples.Length * 4);
+            dataChunkSize += samples.Length * 4;
         }
         else if (isFloat) // 32 bit IEEE float data
         {
             for (int i = 0; i < samples.Length; i++)
             {
-                outStream.WriteFloatBigEndian(samples[i] / 32768f);
+                outStream.WriteFloatBigEndian(AudioUtils.ConvertPcm16BitTo32BitFloat(samples[i]));
             }
-            dataChunkSize += (samples.Length * 4);
+            dataChunkSize += samples.Length * 4;
         }
         else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding == WaveFormatEncoding.Extensible) // 32 bit PCM data
         {
@@ -426,7 +417,7 @@ public class AiffFileWriter : Stream
         }
 
         writer.Seek(4, SeekOrigin.Begin);
-        writer.Write(BinaryPrimitives.ReverseEndianness((int)(outStream.Length - 8)));
+        writer.Write(BinaryPrimitives.ReverseEndianness((int)(outStream.Length - 8L)));
         UpdateCommChunk(writer);
         UpdateSsndChunk(writer);
     }
@@ -434,13 +425,13 @@ public class AiffFileWriter : Stream
     private void UpdateCommChunk(BinaryWriter writer)
     {
         writer.Seek((int)commSampleCountPos, SeekOrigin.Begin);
-        writer.Write(BinaryPrimitives.ReverseEndianness((int)(dataChunkSize * 8 / format.BitsPerSample / format.Channels)));
+        writer.Write(BinaryPrimitives.ReverseEndianness((int)(dataChunkSize * 8L / format.BitsPerSample / format.Channels)));
     }
 
     private void UpdateSsndChunk(BinaryWriter writer)
     {
         writer.Seek((int)dataSizePos, SeekOrigin.Begin);
-        writer.Write(BinaryPrimitives.ReverseEndianness((int)(dataChunkSize + 8))); // plus the offset and block size fields
+        writer.Write(BinaryPrimitives.ReverseEndianness((int)(dataChunkSize + 8L))); // plus the offset and block size fields
     }
 
     /// <summary>

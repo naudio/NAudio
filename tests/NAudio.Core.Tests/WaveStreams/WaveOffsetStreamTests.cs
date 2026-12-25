@@ -413,6 +413,42 @@ public class WaveOffsetStreamTests
         }
     }
 
+    [Test]
+    public void ReadAfterSeekingPastTrimmedEndReturnsSilence()
+    {
+        using var source = CreateSourceStream(2.0);
+        using var offset = new WaveOffsetStream(source, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(0.25), TimeSpan.FromSeconds(1));
+
+        offset.Position = offset.Length + 100;
+
+        AssertReadsSilence(offset);
+        Assert.That(offset.Position, Is.EqualTo(offset.Length + 200));
+
+        // and seeking back still gives the audio
+        offset.Position = BytesPerSecond / 2;
+        Assert.That(offset.ReadByte(), Is.EqualTo((BytesPerSecond / 4) % 255 + 1));
+    }
+
+    [Test]
+    public void ReadAfterShorteningSourceLengthPastCurrentPositionReturnsSilence()
+    {
+        using var source = CreateSourceStream(2.0);
+        using var offset = new WaveOffsetStream(source, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        offset.Position = BytesPerSecond;
+
+        offset.SourceLength = TimeSpan.FromSeconds(0.5);
+
+        AssertReadsSilence(offset);
+    }
+
+    private static void AssertReadsSilence(WaveOffsetStream offset)
+    {
+        var buffer = new byte[100];
+        Array.Fill(buffer, (byte)0xFF);
+        Assert.That(offset.Read(buffer, 0, buffer.Length), Is.EqualTo(buffer.Length));
+        Assert.That(buffer, Is.All.Zero);
+    }
+
     #endregion
 
     #region Read Method Tests

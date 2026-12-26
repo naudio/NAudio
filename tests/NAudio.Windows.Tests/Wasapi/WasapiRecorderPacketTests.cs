@@ -152,9 +152,9 @@ public partial class WasapiRecorderPacketTests
     {
         // Use the routing constructor to supply an in-process audio client without audio hardware.
         var constructor = typeof(WasapiRecorder).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            [typeof(AudioClient), typeof(bool), typeof(int), typeof(WaveFormat), typeof(string), typeof(bool), typeof(bool)], null);
+            [typeof(AudioClient), typeof(bool), typeof(int), typeof(WaveFormat), typeof(string), typeof(bool), typeof(bool), typeof(bool)], null);
         return (WasapiRecorder)constructor.Invoke(
-            [new AudioClient(new FakeAudioClient(captureClient)), eventSync, 10, new WaveFormat(48000, 16, 2), null, true, false]);
+            [new AudioClient(new FakeAudioClient(captureClient)), eventSync, 10, new WaveFormat(48000, 16, 2), null, true, false, false]);
     }
 
     private sealed class FakeAudioClient(FakeCaptureClient captureClient) : IAudioClient

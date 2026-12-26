@@ -28,22 +28,24 @@ internal static class AudioClientInitializer
     /// <param name="waveFormat">Stream format.</param>
     /// <param name="createClient">Creates a replacement client for the same endpoint.</param>
     /// <param name="applyClientProperties">Reapplies client properties to a replacement client, if any are in use.</param>
+    /// <param name="sessionGuid">Audio session to join or create. The default is the process's default session.</param>
     /// <returns>The buffer duration the client was initialized with, in 100-nanosecond units.</returns>
     public static long Initialize(ref AudioClient? audioClient, AudioClientShareMode shareMode,
         AudioClientStreamFlags flags, long bufferDuration, WaveFormat waveFormat,
-        Func<AudioClient> createClient, Action<AudioClient>? applyClientProperties = null)
+        Func<AudioClient> createClient, Action<AudioClient>? applyClientProperties = null,
+        Guid sessionGuid = default)
     {
         var client = audioClient ?? throw new ObjectDisposedException(nameof(AudioClient));
 
         if (shareMode != AudioClientShareMode.Exclusive || (flags & AudioClientStreamFlags.EventCallback) == 0)
         {
-            client.Initialize(shareMode, flags, bufferDuration, 0, waveFormat, Guid.Empty);
+            client.Initialize(shareMode, flags, bufferDuration, 0, waveFormat, sessionGuid);
             return bufferDuration;
         }
 
         try
         {
-            client.Initialize(shareMode, flags, bufferDuration, bufferDuration, waveFormat, Guid.Empty);
+            client.Initialize(shareMode, flags, bufferDuration, bufferDuration, waveFormat, sessionGuid);
             return bufferDuration;
         }
         catch (COMException ex) when (ex.ErrorCode == AudioClientErrorCode.BufferSizeNotAligned)
@@ -60,7 +62,7 @@ internal static class AudioClientInitializer
         client.Dispose();
 
         applyClientProperties?.Invoke(replacement);
-        replacement.Initialize(shareMode, flags, alignedDuration, alignedDuration, waveFormat, Guid.Empty);
+        replacement.Initialize(shareMode, flags, alignedDuration, alignedDuration, waveFormat, sessionGuid);
         return alignedDuration;
     }
 }

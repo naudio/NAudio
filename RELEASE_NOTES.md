@@ -31,6 +31,7 @@ limit and fails the release build if exceeded.
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
+ * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)
 
 ### 3.4.0 (17 Dec 2026)
 

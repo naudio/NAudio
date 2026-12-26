@@ -80,6 +80,23 @@ public class AudioClientInitializerTests
         Assert.That(optionsAtInitialize, Is.EqualTo(AudioClientStreamOptions.Raw));
     }
 
+    [Test]
+    public void SessionIsUsedForBothTheFirstAttemptAndTheRetry()
+    {
+        var session = Guid.NewGuid();
+        var originalFake = new FakeAudioClient(AudioClientErrorCode.BufferSizeNotAligned);
+        var replacementFake = new FakeAudioClient();
+        var client = new AudioClient(originalFake);
+        const AudioClientStreamFlags flags = EventFlags | AudioClientStreamFlags.SessionDisplayHide;
+
+        AudioClientInitializer.Initialize(ref client, AudioClientShareMode.Exclusive, flags, RequestedDuration,
+            Format, () => new AudioClient(replacementFake), sessionGuid: session);
+
+        Assert.That(originalFake.SessionGuids, Is.EqualTo(new[] { session }));
+        Assert.That(replacementFake.SessionGuids, Is.EqualTo(new[] { session }));
+        Assert.That(replacementFake.InitializeCalls[0].Flags, Is.EqualTo(flags));
+    }
+
     [TestCase(AudioClientErrorCode.DeviceInUse)]
     [TestCase(AudioClientErrorCode.UnsupportedFormat)]
     [TestCase(AudioClientErrorCode.BufferDurationPeriodNotEqual)]
@@ -240,6 +257,7 @@ public class AudioClientInitializerTests
     private sealed class FakeAudioClient(int initializeResult = 0) : IAudioClient, IAudioClient2
     {
         public List<InitializeCall> InitializeCalls { get; } = new();
+        public List<Guid> SessionGuids { get; } = new();
         public Action OnInitialize { get; set; }
         public AudioClientStreamOptions? Options { get; private set; }
 
@@ -247,6 +265,7 @@ public class AudioClientInitializerTests
             long hnsBufferDuration, long hnsPeriodicity, IntPtr pFormat, in Guid audioSessionGuid)
         {
             InitializeCalls.Add(new InitializeCall(shareMode, streamFlags, hnsBufferDuration, hnsPeriodicity));
+            SessionGuids.Add(audioSessionGuid);
             OnInitialize?.Invoke();
             return initializeResult;
         }

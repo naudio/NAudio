@@ -1,8 +1,11 @@
-﻿using System;
-using System.Collections;
-using System.Collections.Generic;
+﻿
+using System;
 using System.IO;
 using System.Text;
+using System.Collections;
+using System.Collections.Generic;
+
+using NAudio.Utils;
 
 // ReSharper disable once CheckNamespace
 namespace NAudio.Wave;
@@ -120,19 +123,18 @@ public sealed class InfoMetadata : IEnumerable<KeyValuePair<string, string>>
     internal byte[] ToInfoListChunkData()
     {
         using var ms = new MemoryStream();
-        using var w = new BinaryWriter(ms);
-        w.Write("INFO"u8);
+        ms.Write("INFO"u8);
         foreach (var kv in entries)
         {
             var idBytes = Encoding.ASCII.GetBytes(kv.Key);
             if (idBytes.Length != 4) continue; // defensive; Set() already validates
             var valueBytes = Encoding.UTF8.GetBytes(kv.Value ?? string.Empty);
             int size = valueBytes.Length + 1; // null terminator
-            w.Write(idBytes);
-            w.Write(size);
-            w.Write(valueBytes);
-            w.Write((byte)0);
-            if ((size & 1) == 1) w.Write((byte)0); // word-align
+            ms.Write(idBytes);
+            ms.WriteIntLittleEndian(size);
+            ms.Write(valueBytes);
+            ms.WriteByte(0);
+            if ((size & 1) == 1) ms.WriteByte(0); // word-align
         }
         return ms.ToArray();
     }

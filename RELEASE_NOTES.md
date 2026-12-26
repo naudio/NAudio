@@ -13,6 +13,7 @@ the NuGet `PackageReleaseNotes` field, which has a hard 35,000-character
 limit and fails the release build if exceeded.
 -->
 
+ * Removed `BinaryReader`/`BinaryWriter` usage for the Core library whereever possible. Public APIs still exposing `BinaryReader`/`BinaryWriter` instances do still work and are compatible with user code. The AIFF writer `Filename` property was renamed to `FileName` and fixed dispose reliability issues on AIFF reader/writer.
  * Fixed `MidiFile` loading a MIDI file whose text or sequencer-specific meta event declares more data bytes than the track still holds: the declared length is now checked against the bytes actually read, so such a file throws `FormatException` under strict checking instead of loading with the event data and its reported length out of sync
  * Fixed `MidiFile` throwing `ArgumentOutOfRangeException` on a note-on, note-off or aftertouch event whose note number byte has the status bit set: like the sibling channel-voice events, the note reader now throws `FormatException`, so in non-strict mode the corrupt event is skipped and loading continues, instead of the file always failing (#1533)
  * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.

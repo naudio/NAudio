@@ -47,6 +47,22 @@ public enum AudioClientStreamFlags : uint
     /// </summary>
     SrcDefaultQuality = 0x08000000,
     /// <summary>
+    /// AUDCLNT_SESSIONFLAGS_EXPIREWHENUNOWNED
+    /// The audio session expires when it has no streams and nothing holds a reference to its session control.
+    /// </summary>
+    SessionExpireWhenUnowned = 0x10000000,
+    /// <summary>
+    /// AUDCLNT_SESSIONFLAGS_DISPLAY_HIDE
+    /// The audio session is hidden in the volume mixer. This only takes effect if the stream creates the
+    /// session: it is ignored if the session already exists, and it also hides any stream that joins later.
+    /// </summary>
+    SessionDisplayHide = 0x20000000,
+    /// <summary>
+    /// AUDCLNT_SESSIONFLAGS_DISPLAY_HIDEWHENEXPIRED
+    /// The audio session is hidden in the volume mixer once it has expired.
+    /// </summary>
+    SessionDisplayHideWhenExpired = 0x40000000,
+    /// <summary>
     /// AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
     /// A channel matrixer and a sample rate converter are inserted as necessary to convert between the uncompressed format supplied to IAudioClient::Initialize and the audio engine mix format.
     /// </summary>

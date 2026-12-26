@@ -112,6 +112,21 @@ var recorder = new WasapiRecorderBuilder()
 
 As with the legacy loopback class, the `DataAvailable` event only fires while audio is actually playing through the device. If you need to capture continuous silence, play silence through the device for the duration.
 
+## Hiding the recorder from the volume mixer
+
+A recorder has an audio session, so Windows can show a volume slider for your app even though it isn't playing anything. The classic volume mixer does this for loopback capture, and the Windows 11 Settings mixer does it for microphone capture too. Call `WithHiddenFromVolumeMixer()` to prevent it:
+
+```c#
+var recorder = new WasapiRecorderBuilder()
+    .WithLoopbackCapture()
+    .WithHiddenFromVolumeMixer()
+    .Build();
+```
+
+The recorder is given a session of its own, so anything your app *plays* keeps its slider. That includes silence played to keep loopback capture running, because it is a separate playback stream.
+
+The option has no effect with `WithProcessLoopback()`, which never appears in the volume mixer.
+
 ## Async capture with CaptureAsync
 
 For async pipelines you can consume audio as an `IAsyncEnumerable<AudioBuffer>`. Unlike the `DataAvailable` span, each `AudioBuffer` contains a heap-allocated **copy** of the data, so it is safe to store or process asynchronously. It also carries the device and QPC positions for the captured packet.
@@ -167,7 +182,7 @@ recorder.DataAvailable += (buffer, flags, _, _) => { /* buffer is the process's 
 recorder.StartRecording();
 ```
 
-The virtual loopback device does not expose a mix format, so the recorder captures at the format you request via `WithFormat(...)`, defaulting to 44.1 kHz stereo IEEE float. Use `ProcessLoopbackMode.ExcludeTargetProcessTree` to capture everything *except* the target process. As with all WASAPI loopback, no buffers are delivered while the target renders no audio.
+The virtual loopback device does not expose a mix format, so the recorder captures at the format you request via `WithFormat(...)`, defaulting to 44.1 kHz stereo IEEE float. Use `ProcessLoopbackMode.ExcludeTargetProcessTree` to capture everything *except* the target process. Unlike `WithLoopbackCapture()`, process loopback may keep delivering buffers of silence while nothing is playing (it does on Windows 11), but don't rely on this for every Windows version.
 
 For system-wide loopback (everything the device is playing) use `WithLoopbackCapture()` instead.
 

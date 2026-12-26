@@ -27,6 +27,7 @@ public class WasapiRecorderBuilder
     private bool preferLowLatency;
     private bool requireLowLatency;
     private bool useDefaultDeviceRouting;
+    private bool hideFromVolumeMixer;
 
     /// <summary>
     /// Use the specified audio device for capture.
@@ -222,6 +223,21 @@ public class WasapiRecorderBuilder
     }
 
     /// <summary>
+    /// Hide the recorder from the Windows volume mixer. Without this, an app that is only
+    /// recording can get a volume slider there even though it isn't playing anything.
+    /// </summary>
+    /// <remarks>
+    /// The recorder is placed in an audio session of its own, so any audio the app plays keeps its slider.
+    /// That includes silence played to keep loopback capture running, which is a separate playback stream.
+    /// This has no effect with <see cref="WithProcessLoopback"/>, which never appears in the volume mixer.
+    /// </remarks>
+    public WasapiRecorderBuilder WithHiddenFromVolumeMixer()
+    {
+        hideFromVolumeMixer = true;
+        return this;
+    }
+
+    /// <summary>
     /// Capture audio from a specific process (and optionally its child processes).
     /// Requires Windows 10 2004 (build 19041) or later.
     /// This uses ActivateAudioInterfaceAsync with AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS.
@@ -264,7 +280,7 @@ public class WasapiRecorderBuilder
         return new WasapiRecorder(actualDevice, shareMode, useEventSync,
             bufferMilliseconds, requestedFormat, mmcssTaskName, useLoopback,
             configureEchoCancellationReference, echoCancellationReferenceEndpointId, useCommunicationsMode,
-            preferLowLatency, requireLowLatency, useRawMode);
+            preferLowLatency, requireLowLatency, useRawMode, hideFromVolumeMixer);
     }
 
     /// <summary>
@@ -333,7 +349,7 @@ public class WasapiRecorderBuilder
             ValidateRawMode();
 
             return WasapiRecorder.CreateDefaultDeviceRoutingAsync(
-                useEventSync, bufferMilliseconds, requestedFormat, mmcssTaskName, useRawMode);
+                useEventSync, bufferMilliseconds, requestedFormat, mmcssTaskName, useRawMode, hideFromVolumeMixer);
         }
 
         return Task.FromResult(Build());

@@ -31,6 +31,13 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
     private readonly bool useRawMode;
     private readonly bool preferLowLatency;
     private readonly bool requireLowLatency;
+
+    // Windows only honours the hide flag on the stream that creates a session, and hides the whole session.
+    // A hidden recorder therefore gets a session of its own: in the process's default session (Guid.Empty) the
+    // flag would be ignored if the app were already playing audio, or would hide the app's playback as well.
+    private readonly AudioClientStreamFlags sessionFlags;
+    private readonly Guid sessionGuid;
+
     private readonly MMDevice? mmDevice;
     private readonly string? deviceId;
     private readonly string? deviceFriendlyName;
@@ -155,7 +162,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         int bufferMilliseconds, WaveFormat? requestedFormat, string? mmcssTaskName, bool useLoopback = false,
         bool configureEchoCancellationReference = false, string? echoCancellationReferenceEndpointId = null,
         bool useCommunicationsMode = false, bool preferLowLatency = false, bool requireLowLatency = false,
-        bool useRawMode = false)
+        bool useRawMode = false, bool hideFromVolumeMixer = false)
     {
         syncContext = SynchronizationContext.Current;
         this.shareMode = shareMode;
@@ -169,6 +176,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         this.useRawMode = useRawMode;
         this.preferLowLatency = preferLowLatency;
         this.requireLowLatency = requireLowLatency;
+        (sessionFlags, sessionGuid) = GetSession(hideFromVolumeMixer);
 
         audioClientInitialized = false;
 
@@ -213,7 +221,8 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
     // client (GetMixFormat and AutoConvertPcm work), so this uses the standard shared path — not the
     // loopback flag. Low latency is rejected by the builder, keeping CreateAudioClient() recovery out.
     private WasapiRecorder(AudioClient audioClient, bool useEventSync, int bufferMilliseconds,
-        WaveFormat? requestedFormat, string? mmcssTaskName, bool isDefaultDeviceRouting, bool useRawMode)
+        WaveFormat? requestedFormat, string? mmcssTaskName, bool isDefaultDeviceRouting, bool useRawMode,
+        bool hideFromVolumeMixer)
     {
         syncContext = SynchronizationContext.Current;
         shareMode = AudioClientShareMode.Shared;
@@ -225,18 +234,25 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         this.mmcssTaskName = mmcssTaskName;
         this.audioClient = audioClient;
         this.useRawMode = useRawMode;
+        (sessionFlags, sessionGuid) = GetSession(hideFromVolumeMixer);
         waveFormat = requestedFormat ?? Client.MixFormat;
     }
 
     internal static async Task<WasapiRecorder> CreateDefaultDeviceRoutingAsync(
-        bool useEventSync, int bufferMilliseconds, WaveFormat? requestedFormat, string? mmcssTaskName, bool useRawMode)
+        bool useEventSync, int bufferMilliseconds, WaveFormat? requestedFormat, string? mmcssTaskName, bool useRawMode,
+        bool hideFromVolumeMixer)
     {
         // Automatic stream routing follows the default capture device, re-routing transparently when
         // the default changes. Activation is asynchronous, hence the async factory.
         var audioClient = await AudioClient.ActivateDefaultDeviceAsync(DataFlow.Capture).ConfigureAwait(false);
         return new WasapiRecorder(audioClient, useEventSync, bufferMilliseconds, requestedFormat, mmcssTaskName,
-            isDefaultDeviceRouting: true, useRawMode: useRawMode);
+            isDefaultDeviceRouting: true, useRawMode: useRawMode, hideFromVolumeMixer: hideFromVolumeMixer);
     }
+
+    private static (AudioClientStreamFlags Flags, Guid Guid) GetSession(bool hideFromVolumeMixer) =>
+        hideFromVolumeMixer
+            ? (AudioClientStreamFlags.SessionDisplayHide, Guid.NewGuid())
+            : (AudioClientStreamFlags.None, Guid.Empty);
 
     /// <summary>
     /// Start recording.
@@ -466,7 +482,8 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
         if (isProcessLoopback)
         {
             // The process-loopback virtual device only accepts LOOPBACK (+ EVENTCALLBACK below)
-            // with an explicit PCM format; AutoConvertPcm/SrcDefaultQuality are not supported.
+            // with an explicit PCM format; AutoConvertPcm/SrcDefaultQuality and the session flags are
+            // not supported. It has no session in the volume mixer, so there is nothing to hide.
             flags = AudioClientStreamFlags.Loopback;
         }
         else
@@ -477,6 +494,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
 
             if (useLoopback)
                 flags |= AudioClientStreamFlags.Loopback;
+            flags |= sessionFlags;
         }
 
         if (isUsingEventSync)
@@ -492,7 +510,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
             ThrowIfFormatNotSupportedInExclusiveMode();
 
         long actualDuration = AudioClientInitializer.Initialize(ref audioClient, shareMode, flags, bufferDuration,
-            waveFormat, RecreateAudioClient, ApplyClientProperties);
+            waveFormat, RecreateAudioClient, ApplyClientProperties, sessionGuid);
         LatencyMilliseconds = (int)Math.Round(actualDuration / (double)ReftimesPerMillisec);
 
         if (isUsingEventSync)
@@ -577,9 +595,9 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
 
         try
         {
-            // InitializeSharedAudioStream's only supported flag is EventCallback.
+            // EventCallback is the only stream flag InitializeSharedAudioStream supports; session flags are allowed.
             Client.InitializeSharedAudioStream(
-                AudioClientStreamFlags.EventCallback, periodInFrames, waveFormat, Guid.Empty);
+                AudioClientStreamFlags.EventCallback | sessionFlags, periodInFrames, waveFormat, sessionGuid);
         }
         catch (COMException)
         {

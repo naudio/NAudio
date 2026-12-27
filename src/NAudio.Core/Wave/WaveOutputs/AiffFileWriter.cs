@@ -130,13 +130,7 @@ public class AiffFileWriter : Stream
     /// <summary>
     /// The aiff file name or null if not applicable
     /// </summary>
-    [Obsolete("Use the FileName property instead.", false)]
     public string? Filename => filename;
-
-    /// <summary>
-    /// The name/path to the AIFF file that was opened or null if not applicable
-    /// </summary>
-    public string? FileName => filename;
 
     /// <summary>
     /// Number of bytes of audio in the data chunk

@@ -18,6 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\NAudio.MacOS\NAudio.MacOS.csproj" />
+    <ProjectReference Include="..\..\src\NAudio.Alsa\NAudio.Alsa.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Asio\NAudio.Asio.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Dmo\NAudio.Dmo.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Vst3\NAudio.Vst3.csproj" />

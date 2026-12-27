@@ -1,4 +1,5 @@
-﻿using Spectre.Console;
+﻿using System.Collections.Immutable;
+using Spectre.Console;
 using Spectre.Console.Rendering;
 
 namespace NAudioConsoleTest.Shared;
@@ -13,9 +14,15 @@ internal static class Menu
     public sealed class Group
     {
         public string Title { get; }
-        public string[] Items { get; }
+        public ImmutableArray<string> Items { get; }
 
         public Group(string title, params string[] items)
+        {
+            Title = title;
+            Items = items.ToImmutableArray();
+        }
+
+        public Group(string title, ImmutableArray<string> items)
         {
             Title = title;
             Items = items;

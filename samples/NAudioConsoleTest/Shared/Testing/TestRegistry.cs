@@ -1,23 +1,53 @@
-﻿namespace NAudioConsoleTest.Shared.Testing;
+﻿
+namespace NAudioConsoleTest.Shared.Testing;
 
 /// <summary>
-/// Central registry of every <see cref="IConsoleTest"/> in the harness. Tests are hand-registered
+/// Central registry of every <see cref="TestRegister"/> in the harness. Tests are hand-registered
 /// here (no reflection scan) so the list stays explicit and trim-friendly. Both the menu builder
 /// and the CLI dispatch read from <see cref="All"/>.
 /// </summary>
 public static class TestRegistry
 {
-    private static readonly Dictionary<string, IConsoleTest> tests = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, TestRegister> tests = new(StringComparer.OrdinalIgnoreCase);
 
-    public static void Register(IConsoleTest test)
+    public static void Register(TestRegister register)
     {
-        if (tests.ContainsKey(test.Id))
-            throw new InvalidOperationException($"Duplicate test id: {test.Id}");
-        tests[test.Id] = test;
+        ArgumentNullException.ThrowIfNull(register);
+        if (!tests.TryAdd(register.CategoryId, register))
+        {
+            throw new InvalidOperationException($"Duplicate test register id: {register.CategoryId}");
+        }
     }
 
-    public static bool TryGet(string id, out IConsoleTest test)
-        => tests.TryGetValue(id, out test!);
+    public static bool TryGet(string id, out IConsoleTest test, out TestRegister register)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        int index = id.IndexOf('.');
+        if (index > -1 && tests.TryGetValue(id.Remove(index), out register!) && register.TryGetTest(id.Substring(index + 1), out test!))
+        {
+            return true;
+        }
+        else
+        {
+            test = null!;
+            register = null!;
+            return false;
+        }
+    }
 
-    public static IReadOnlyCollection<IConsoleTest> All => tests.Values;
+    public static IEnumerable<IConsoleTest> All
+    {
+        get
+        {
+            foreach (var tr in tests.Values)
+            {
+                foreach (var test in tr.Tests)
+                {
+                    yield return test;
+                }
+            }
+        }
+    }
+
+    public static IReadOnlyCollection<TestRegister> AllRegisters => tests.Values;
 }

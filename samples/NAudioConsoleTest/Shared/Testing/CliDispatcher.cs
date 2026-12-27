@@ -86,17 +86,17 @@ internal static class CliDispatcher
             Console.Error.WriteLine("usage: describe <id>");
             return 2;
         }
-        if (!TestRegistry.TryGet(args[1], out var test))
+        if (!TestRegistry.TryGet(args[1], out var test, out var list))
         {
             Console.Error.WriteLine($"Unknown test: {args[1]}");
             return 3;
         }
 
-        Console.WriteLine($"Id:          {test.Id}");
+        Console.WriteLine($"Id:          {list.CategoryId}.{test.Id}");
         Console.WriteLine($"Description: {test.Description}");
         if (test.MenuLocation is { } m)
         {
-            var path = m.Group is null ? $"{m.Category} / {m.Label}" : $"{m.Category} / {m.Group} / {m.Label}";
+            var path = m.Group is null ? $"{list.CategoryId} / {m.Label}" : $"{list.CategoryId} / {m.Group} / {m.Label}";
             Console.WriteLine($"Menu:        {path}");
         }
         else
@@ -129,7 +129,7 @@ internal static class CliDispatcher
             Console.Error.WriteLine("usage: run <id> [--key=value ...]");
             return 2;
         }
-        if (!TestRegistry.TryGet(args[1], out var test))
+        if (!TestRegistry.TryGet(args[1], out var test, out var list))
         {
             Console.Error.WriteLine($"Unknown test: {args[1]}");
             return 3;
@@ -153,7 +153,7 @@ internal static class CliDispatcher
             _ => "??  ",
         };
         Console.WriteLine();
-        Console.WriteLine($"{prefix} {test.Id}{(result.Message is null ? "" : $"  -- {result.Message}")}");
+        Console.WriteLine($"{prefix} {list.CategoryId}.{test.Id}{(result.Message is null ? "" : $"  -- {result.Message}")}");
         if (result.Diagnostics is { } d)
         {
             foreach (var kv in d) Console.WriteLine($"     {kv.Key}={kv.Value}");

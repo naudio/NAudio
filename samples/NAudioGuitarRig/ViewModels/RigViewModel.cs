@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -18,6 +19,8 @@ public sealed record BufferChoice(string Label, int? Frames);
 /// <summary>Drives the main window: owns the rig, and the ASIO or recording playback behind it.</summary>
 public sealed class RigViewModel : ObservableObject, IDisposable
 {
+    private const int PedalsPerSide = 4;
+    private const int PedalsOnOnePage = 4;
     private static readonly RigFile NoCabinet = new("No cabinet", "");
 
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
@@ -27,6 +30,14 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private WasapiPlayer? player;
     private RecordingSource? recording;
     private string recordingPath = AmpCatalog.DemoRecording;
+
+    private readonly string settingsPath;
+    private readonly PresetStore presetStore;
+    private RigSettings settings;
+    private RigPreset? selectedPreset;
+    private RigPreset? loadingPreset;
+    private string presetName = "";
+    private bool isAfterPage;
 
     private RigFile selectedAmp;
     private RigFile selectedCabinet;
@@ -42,36 +53,21 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private string status = "";
     private int meterTicks;
 
-    public RigViewModel()
+    /// <param name="dataFolder">Where the settings and the user's presets are kept.</param>
+    public RigViewModel(string dataFolder)
     {
-        var drive = RigPedal.CreateDrive();
-        var delay = RigPedal.CreateDelay();
-        var reverb = RigPedal.CreateReverb();
-        chain = new RigChain([drive], [delay, reverb]);
+        settingsPath = Path.Combine(dataFolder, "settings.json");
+        settings = RigSettings.Load(settingsPath);
+        presetStore = new PresetStore(Path.Combine(dataFolder, "presets.json"));
+
+        chain = new RigChain([], []);
+        chain.InputGain.Value = settings.InputGainDb;
+        chain.MasterGain.Value = settings.MasterGainDb;
         InputKnob = new KnobViewModel(chain.InputGain);
         MasterKnob = new KnobViewModel(chain.MasterGain);
-
-        PedalsBeforeAmp =
-        [
-            new PedalViewModel(drive, new PedalStyle(Color.FromRgb(0x5F, 0xC4, 0x8A), Color.FromRgb(0x14, 0x6B, 0x45),
-                Color.FromRgb(0xFB, 0xF6, 0xDF), "OVERDRIVE",
-                // Mountains with a rising sun.
-                "M0,40 L18,16 L28,28 L44,4 L62,30 L72,20 L90,40 M8,40 L20,26 L28,34 M34,40 L45,18 L58,38 M66,12 A8,8 0 1 1 82,12 A8,8 0 1 1 66,12"),
-                isOn: false),
-        ];
-        PedalsAfterAmp =
-        [
-            new PedalViewModel(delay, new PedalStyle(Color.FromRgb(0x5B, 0x9B, 0xE0), Color.FromRgb(0x1B, 0x3F, 0x8C),
-                Color.FromRgb(0xF2, 0xF6, 0xFF), "DIGITAL DELAY",
-                // A note and its fading repeats.
-                "M6,4 L6,40 M22,10 L22,38 M37,15 L37,36 M51,19 L51,34 M64,23 L64,32 M76,26 L76,31 M87,28 L87,30"),
-                isOn: false),
-            new PedalViewModel(reverb, new PedalStyle(Color.FromRgb(0xA5, 0x86, 0xD6), Color.FromRgb(0x4A, 0x2C, 0x7E),
-                Color.FromRgb(0xFB, 0xF3, 0xFF), "REVERB",
-                // Arches receding down a hall.
-                "M4,40 L4,24 A41,24 0 0 1 86,24 L86,40 M18,40 L18,27 A27,17 0 0 1 72,27 L72,40 M31,40 L31,30 A14,11 0 0 1 59,30 L59,40"),
-                isOn: true),
-        ];
+        Tuner = new TunerViewModel(chain.Tuner) { IsOn = settings.TunerOn };
+        ChoicesBeforeAmp = [.. PedalCatalog.Names.Select(name => MakeChoice(name, PedalsBeforeAmp))];
+        ChoicesAfterAmp = [.. PedalCatalog.Names.Select(name => MakeChoice(name, PedalsAfterAmp))];
 
         Amps = new ObservableCollection<RigFile>(AmpCatalog.Amps);
         Cabinets = new ObservableCollection<RigFile>([.. AmpCatalog.Cabinets, NoCabinet]);
@@ -82,7 +78,6 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             new("Driver default", null),
             .. new[] { 32, 64, 128, 256, 512 }.Select(n => new BufferChoice($"{n} samples", n)),
         ];
-        var settings = RigSettings.Load(RigSettings.DefaultPath);
         inputNumber = Math.Max(1, settings.InputNumber);
         selectedBuffer = BufferChoices.FirstOrDefault(b => b.Frames == settings.BufferFrames) ?? BufferChoices[0];
 
@@ -96,21 +91,63 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         LoadAmpCommand = new Command(BrowseForAmp);
         LoadCabinetCommand = new Command(BrowseForCabinet);
         ChooseRecordingCommand = new Command(BrowseForRecording);
+        SavePresetCommand = new Command(SavePreset);
+        ReloadPresetCommand = new Command(ReloadPreset);
+        DeletePresetCommand = new Command(DeletePreset);
 
         Status = Drivers.Count == 0 ? "No ASIO driver found. You can still play the demo recording."
             : selectedDriver == null ? "Choose the ASIO device your guitar is plugged into, or play the demo recording."
             : "Press Play live, or play the demo recording.";
-        _ = LoadAmpAsync(selectedAmp);
-        LoadCabinet(selectedCabinet);
+        RestoreRig();
 
         timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
         timer.Tick += (_, _) => UpdateMeters();
         timer.Start();
     }
 
-    public IReadOnlyList<PedalViewModel> PedalsBeforeAmp { get; }
+    public ObservableCollection<PedalViewModel> PedalsBeforeAmp { get; } = [];
 
-    public IReadOnlyList<PedalViewModel> PedalsAfterAmp { get; }
+    public ObservableCollection<PedalViewModel> PedalsAfterAmp { get; } = [];
+
+    public IReadOnlyList<PedalChoice> ChoicesBeforeAmp { get; }
+
+    public IReadOnlyList<PedalChoice> ChoicesAfterAmp { get; }
+
+    public bool HasRoomBeforeAmp => PedalsBeforeAmp.Count < PedalsPerSide;
+
+    public bool HasRoomAfterAmp => PedalsAfterAmp.Count < PedalsPerSide;
+
+    /// <summary>
+    /// A long chain is split in two, so that the pedals stay large enough to read: one page
+    /// for each side of the amp, with the amp on both.
+    /// </summary>
+    public bool IsPaged => PedalsBeforeAmp.Count + PedalsAfterAmp.Count > PedalsOnOnePage;
+
+    public bool IsBeforePage
+    {
+        get => !isAfterPage;
+        set => IsAfterPage = !value;
+    }
+
+    public bool IsAfterPage
+    {
+        get => isAfterPage;
+        set
+        {
+            if (Set(ref isAfterPage, value))
+                NotifyPages();
+        }
+    }
+
+    public bool ShowBeforeAmp => !IsPaged || !isAfterPage;
+
+    public bool ShowAfterAmp => !IsPaged || isAfterPage;
+
+    public bool CanAddBeforeAmp => ShowBeforeAmp && HasRoomBeforeAmp;
+
+    public bool CanAddAfterAmp => ShowAfterAmp && HasRoomAfterAmp;
+
+    public TunerViewModel Tuner { get; }
 
     public KnobViewModel InputKnob { get; }
 
@@ -121,6 +158,34 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public Command LoadCabinetCommand { get; }
 
     public Command ChooseRecordingCommand { get; }
+
+    // ---- Presets ----
+
+    public ObservableCollection<RigPreset> Presets { get; } = [];
+
+    /// <summary>Choosing a preset loads it. Null while a new name is being typed.</summary>
+    public RigPreset? SelectedPreset
+    {
+        get => selectedPreset;
+        set
+        {
+            if (Set(ref selectedPreset, value) && value != null)
+                LoadPreset(value);
+        }
+    }
+
+    /// <summary>The name of the selected preset, or a new one to save as.</summary>
+    public string PresetName
+    {
+        get => presetName;
+        set => Set(ref presetName, value);
+    }
+
+    public Command SavePresetCommand { get; }
+
+    public Command ReloadPresetCommand { get; }
+
+    public Command DeletePresetCommand { get; }
 
     // ---- Amp and cabinet ----
 
@@ -156,6 +221,8 @@ public sealed class RigViewModel : ObservableObject, IDisposable
 
     /// <summary>False when the capture already includes a speaker, so a second one isn't added.</summary>
     public bool CanChooseCabinet => !ampIncludesCabinet;
+
+    public bool IsCabinetBuiltIn => ampIncludesCabinet;
 
     // ---- Audio ----
 
@@ -250,9 +317,260 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        SaveSettings();
         StopAudio();
         asio.Dispose();
     }
+
+    // ---- The board ----
+
+    private PedalChoice MakeChoice(string name, ObservableCollection<PedalViewModel> side)
+    {
+        var style = PedalStyle.For(name);
+        var swatch = new LinearGradientBrush(style.Light, style.Dark, 65);
+        swatch.Freeze();
+        return new PedalChoice(name, style.Tagline, swatch, new Command(() =>
+        {
+            if (side.Count >= PedalsPerSide)
+                return;
+            side.Add(MakePedal(PedalCatalog.Create(name)));
+            IsAfterPage = side == PedalsAfterAmp;
+            UpdateBoard();
+        }));
+    }
+
+    private PedalViewModel MakePedal(RigPedal pedal) => new(pedal, MovePedal, RemovePedal);
+
+    private void MovePedal(PedalViewModel pedal, int direction)
+    {
+        var isBefore = PedalsBeforeAmp.Contains(pedal);
+        var side = isBefore ? PedalsBeforeAmp : PedalsAfterAmp;
+        var from = side.IndexOf(pedal);
+        var to = from + direction;
+        if (from < 0)
+            return;
+        if (to >= 0 && to < side.Count)
+        {
+            side.Move(from, to);
+        }
+        else if (isBefore == direction > 0 && (isBefore ? HasRoomAfterAmp : HasRoomBeforeAmp))
+        {
+            // Across the amp, where it runs in stereo rather than mono, so it takes a copy.
+            var copy = MakePedal(PedalCatalog.Create(pedal.Pedal.GetState())!);
+            side.RemoveAt(from);
+            if (isBefore)
+                PedalsAfterAmp.Insert(0, copy);
+            else
+                PedalsBeforeAmp.Add(copy);
+            IsAfterPage = isBefore; // follow it
+        }
+        UpdateBoard();
+    }
+
+    private void RemovePedal(PedalViewModel pedal)
+    {
+        if (PedalsBeforeAmp.Remove(pedal) || PedalsAfterAmp.Remove(pedal))
+            UpdateBoard();
+    }
+
+    /// <summary>Tells the engine and the buttons that the pedals have changed.</summary>
+    private void UpdateBoard()
+    {
+        chain.SetPedals([.. PedalsBeforeAmp.Select(p => p.Pedal)], [.. PedalsAfterAmp.Select(p => p.Pedal)]);
+        for (var i = 0; i < PedalsBeforeAmp.Count; i++)
+        {
+            PedalsBeforeAmp[i].CanMoveLeft = i > 0;
+            PedalsBeforeAmp[i].CanMoveRight = i < PedalsBeforeAmp.Count - 1 || HasRoomAfterAmp;
+        }
+        for (var i = 0; i < PedalsAfterAmp.Count; i++)
+        {
+            PedalsAfterAmp[i].CanMoveLeft = i > 0 || HasRoomBeforeAmp;
+            PedalsAfterAmp[i].CanMoveRight = i < PedalsAfterAmp.Count - 1;
+        }
+        NotifyPages();
+    }
+
+    private void NotifyPages()
+    {
+        Notify(nameof(IsPaged));
+        Notify(nameof(IsBeforePage));
+        Notify(nameof(ShowBeforeAmp));
+        Notify(nameof(ShowAfterAmp));
+        Notify(nameof(CanAddBeforeAmp));
+        Notify(nameof(CanAddAfterAmp));
+    }
+
+    // ---- Presets ----
+
+    private void RestoreRig()
+    {
+        foreach (var preset in RigPreset.BuiltIn)
+            Presets.Add(preset);
+        try
+        {
+            foreach (var preset in presetStore.Load())
+                Presets.Add(preset);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = "Could not read your presets: " + ex.Message;
+        }
+        var rig = settings.Rig ?? RigPreset.BuiltIn[0];
+        selectedPreset = FindPreset(rig.Name);
+        presetName = rig.Name ?? "";
+        SetPedals(rig); // now rather than when the amp has loaded, so the board isn't empty at first
+        LoadPreset(rig);
+    }
+
+    /// <summary>
+    /// Loads a preset. The old sound carries on until the new amp is ready, and then
+    /// everything changes together.
+    /// </summary>
+    private void LoadPreset(RigPreset preset)
+    {
+        loadingPreset = preset;
+        var amp = FindFile(Amps, preset.Amp, Amps.Count);
+        if (amp == null)
+            Status = $"This preset's amp was not found, so the current one is still in use: {preset.Amp}";
+        selectedAmp = amp ?? selectedAmp;
+        Notify(nameof(SelectedAmp));
+        _ = LoadAmpAsync(selectedAmp);
+    }
+
+    /// <summary>Changes the rest of the rig, now that the preset's amp has loaded.</summary>
+    private void FinishPreset()
+    {
+        if (loadingPreset is not { } preset)
+            return;
+        loadingPreset = null;
+        var cabinet = FindFile(Cabinets, preset.Cabinet, Cabinets.Count - 1);
+        if (cabinet == null)
+            Status = $"This preset's cabinet was not found, so the current one is still in use: {preset.Cabinet}";
+        selectedCabinet = cabinet ?? selectedCabinet;
+        Notify(nameof(SelectedCabinet));
+        LoadCabinet(selectedCabinet);
+        if (!SamePedals(PedalsBeforeAmp, preset.BeforeAmp) || !SamePedals(PedalsAfterAmp, preset.AfterAmp))
+            SetPedals(preset);
+
+        static bool SamePedals(IEnumerable<PedalViewModel> pedals, IReadOnlyList<PedalState>? states) =>
+            JsonSerializer.Serialize(pedals.Select(p => p.Pedal.GetState())) == JsonSerializer.Serialize(states);
+    }
+
+    private void SetPedals(RigPreset preset)
+    {
+        Fill(PedalsBeforeAmp, preset.BeforeAmp);
+        Fill(PedalsAfterAmp, preset.AfterAmp);
+        UpdateBoard();
+
+        void Fill(ObservableCollection<PedalViewModel> side, IReadOnlyList<PedalState>? states)
+        {
+            side.Clear();
+            foreach (var pedal in (states ?? []).Select(PedalCatalog.Create).OfType<RigPedal>().Take(PedalsPerSide))
+                side.Add(MakePedal(pedal));
+        }
+    }
+
+    private RigPreset GetRig(string name) => loadingPreset is { } preset
+        ? preset with { Name = name }
+        : new RigPreset(name, [.. PedalsBeforeAmp.Select(p => p.Pedal.GetState())], [.. PedalsAfterAmp.Select(p => p.Pedal.GetState())],
+            selectedAmp.Key, selectedCabinet.Key);
+
+    private RigPreset? FindPreset(string? name) => Presets.FirstOrDefault(p => PresetStore.SameName(p.Name, name?.Trim() ?? ""));
+
+    /// <summary>Finds an amp or cabinet in the list, adding it if it is a file that isn't listed yet.</summary>
+    private static RigFile? FindFile(ObservableCollection<RigFile> files, string? key, int insertAt)
+    {
+        var file = files.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (file == null && Path.IsPathFullyQualified(key ?? "") && File.Exists(key))
+        {
+            file = new RigFile(Path.GetFileNameWithoutExtension(key), key);
+            files.Insert(insertAt, file);
+        }
+        return file;
+    }
+
+    private void SavePreset()
+    {
+        var name = presetName.Trim();
+        var existing = FindPreset(name);
+        if (name.Length == 0 || (existing != null && RigPreset.BuiltIn.Contains(existing)))
+        {
+            Status = "Type a new name in the preset box, then press Save. The built-in presets can't be changed.";
+            return;
+        }
+        var preset = GetRig(name);
+        if (!TryChangePresets(() => presetStore.Save(preset)))
+            return;
+        if (existing == null)
+            Presets.Add(preset);
+        else
+            Presets[Presets.IndexOf(existing)] = preset;
+        ShowPreset(preset);
+        Status = $"Saved {name}.";
+    }
+
+    private void ReloadPreset()
+    {
+        if (FindPreset(presetName) is not { } preset)
+        {
+            Status = "There is no preset with that name.";
+            return;
+        }
+        Status = $"Loaded {preset.Name}.";
+        ShowPreset(preset);
+        LoadPreset(preset);
+    }
+
+    private void DeletePreset()
+    {
+        if (FindPreset(presetName) is not { } preset || RigPreset.BuiltIn.Contains(preset))
+        {
+            Status = "Only presets you have saved can be deleted.";
+            return;
+        }
+        if (!TryChangePresets(() => presetStore.Delete(preset.Name)))
+            return;
+        Presets.Remove(preset);
+        ShowPreset(null);
+        PresetName = preset.Name;
+        Status = $"Deleted {preset.Name}. Press Save to put it back.";
+    }
+
+    private bool TryChangePresets(Action change)
+    {
+        try
+        {
+            change();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = "Could not save your presets: " + ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>Shows a preset as selected without loading it.</summary>
+    private void ShowPreset(RigPreset? preset)
+    {
+        selectedPreset = preset;
+        Notify(nameof(SelectedPreset));
+        PresetName = preset?.Name ?? "";
+    }
+
+    private void SaveSettings()
+    {
+        settings = settings with
+        {
+            InputGainDb = chain.InputGain.Value,
+            MasterGainDb = chain.MasterGain.Value,
+            Rig = GetRig(presetName.Trim()),
+            TunerOn = Tuner.IsOn,
+        };
+        settings.Save(settingsPath);
+    }
+
+    // ---- Loading ----
 
     private async Task LoadAmpAsync(RigFile file)
     {
@@ -268,14 +586,17 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             {
                 ampIncludesCabinet = amp.IncludesCabinet;
                 Notify(nameof(CanChooseCabinet));
+                Notify(nameof(IsCabinetBuiltIn));
                 LoadCabinet(selectedCabinet);
             }
         }
         catch (Exception ex)
         {
-            if (load == ampLoads)
-                Status = $"Could not load {file.Label}: {ex.Message}";
+            if (load != ampLoads)
+                return;
+            Status = $"Could not load {file.Label}: {ex.Message}";
         }
+        FinishPreset();
     }
 
     private void LoadCabinet(RigFile file)
@@ -339,7 +660,8 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             IsMuted = true;
             asio.Start(selectedDriver, inputNumber - 1, selectedBuffer.Frames);
             // Only now, so that a setup that doesn't work is never remembered.
-            new RigSettings(selectedDriver, inputNumber, selectedBuffer.Frames).Save(RigSettings.DefaultPath);
+            settings = settings with { Driver = selectedDriver, InputNumber = inputNumber, BufferFrames = selectedBuffer.Frames };
+            SaveSettings();
             Status = "Live, and muted for safety. Press Mute to hear it. Turn off direct monitoring on your interface.";
         }
         catch (Exception ex)
@@ -423,6 +745,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     {
         InputLevel = Fall(inputLevel, chain.TakeInputPeak());
         OutputLevel = Fall(outputLevel, chain.TakeOutputPeak());
+        Tuner.Update();
         if (asio.TakeFeedbackDetected())
         {
             Notify(nameof(IsMuted));

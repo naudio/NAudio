@@ -10,6 +10,8 @@
     <SolidColorBrush x:Key="Gold" Color="#FFD9B45F" />
     <SolidColorBrush x:Key="KnobBlack" Color="#FF242326" />
 
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
     <Style TargetType="TextBlock" x:Key="Caption">
         <Setter Property="Foreground" Value="{StaticResource DimText}" />
         <Setter Property="FontSize" Value="11" />
@@ -163,6 +165,219 @@
         </Setter>
     </Style>
 
+    <!-- The small buttons under a pedal. -->
+    <Style TargetType="Button" x:Key="PedalButton" BasedOn="{StaticResource ButtonLook}">
+        <Setter Property="Background" Value="#80201C1A" />
+        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+        <Setter Property="Width" Value="38" />
+        <Setter Property="Padding" Value="0,3" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="FontFamily" Value="Segoe UI Symbol" />
+    </Style>
+
+    <Style TargetType="Button" x:Key="AddPedalButton">
+        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="8,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Width="56" Height="200" Background="Transparent">
+                        <Rectangle x:Name="Outline" RadiusX="12" RadiusY="12" Stroke="#FF75695E" StrokeThickness="2" StrokeDashArray="4 3" Fill="#20FFFFFF" />
+                        <TextBlock Text="+" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,6" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Outline" Property="Stroke" Value="{StaticResource Gold}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Outline" Property="Stroke" Value="{StaticResource Gold}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ContextMenu x:Key="PedalMenu">
+        <ContextMenu.Template>
+            <ControlTemplate TargetType="ContextMenu">
+                <Border Background="{StaticResource Panel}" BorderBrush="#FF55505A" BorderThickness="1" Padding="4">
+                    <ItemsPresenter />
+                </Border>
+            </ControlTemplate>
+        </ContextMenu.Template>
+        <ContextMenu.ItemContainerStyle>
+            <Style TargetType="MenuItem">
+                <Setter Property="Command" Value="{Binding Add}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Border x:Name="Row" Background="Transparent" Padding="8,5" CornerRadius="3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="18" Height="24" CornerRadius="3" Background="{Binding Swatch}" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding Name}" Width="110" Foreground="{StaticResource Text}" FontSize="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Tagline}" Foreground="{StaticResource DimText}" FontSize="10" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="#FF3D3940" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ContextMenu.ItemContainerStyle>
+    </ContextMenu>
+
+    <!-- Just the word, dimmer when the tuner is off. -->
+    <Style TargetType="CheckBox" x:Key="TunerSwitch">
+        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="Turn the tuner on or off" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Border x:Name="Edge" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Padding="4,0">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="False">
+                            <Setter Property="Opacity" Value="0.6" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A page of the board. The chips are its pedals (from Tag), dimmed when they are off. -->
+    <Style TargetType="RadioButton" x:Key="PageTab">
+        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Face" Background="#60151314" BorderBrush="#FF55505A" BorderThickness="1" CornerRadius="6" Padding="14,6" Margin="5,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ItemsControl ItemsSource="{TemplateBinding Tag}" Focusable="False" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Chip" Width="13" Height="19" CornerRadius="2.5" Margin="2,0" Background="{Binding Enclosure}" ToolTip="{Binding Name}" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsOn}" Value="False">
+                                                <Setter TargetName="Chip" Property="Opacity" Value="0.3" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="#FF3D3940" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                            <Setter Property="Foreground" Value="{StaticResource Text}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Note name, a needle from 50 cents flat to 50 sharp, and the same in words. -->
+    <Style TargetType="ContentControl" x:Key="TunerDisplay">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <StackPanel Orientation="Horizontal" DataContext="{TemplateBinding Content}">
+                        <CheckBox Style="{StaticResource TunerSwitch}" Content="TUNER" IsChecked="{Binding IsOn}" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsOn, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding Note}" Width="46" FontSize="20" FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasNote}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource Gold}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsInTune}" Value="True">
+                                                <Setter Property="Foreground" Value="#FF59E08F" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Border Width="216" Height="28" Background="#FF0B0B0C" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="4">
+                                <Grid>
+                                    <!-- Two units per cent; a mark every 10 cents. -->
+                                    <Path Stroke="#FF6A645C" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Data="M0,8 V18 M20,10 V16 M40,10 V16 M60,10 V16 M80,10 V16 M120,10 V16 M140,10 V16 M160,10 V16 M180,10 V16 M200,8 V18" />
+                                    <Rectangle Width="12" Height="22" Fill="#3359E08F" />
+                                    <Slider Minimum="-50" Maximum="50" Value="{Binding Cents, Mode=OneWay}" Width="206" Focusable="False" IsHitTestVisible="False"
+                                            AutomationProperties.Name="Cents from the note">
+                                        <Slider.Template>
+                                            <ControlTemplate TargetType="Slider">
+                                                <Track x:Name="PART_Track">
+                                                    <Track.Thumb>
+                                                        <Thumb>
+                                                            <Thumb.Template>
+                                                                <ControlTemplate TargetType="Thumb">
+                                                                    <Rectangle x:Name="Needle" Width="4" Height="22" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Gold}" />
+                                                                    <ControlTemplate.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsInTune}" Value="True">
+                                                                            <Setter TargetName="Needle" Property="Fill" Value="#FF59E08F" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding HasNote}" Value="False">
+                                                                            <Setter TargetName="Needle" Property="Fill" Value="#FF45413C" />
+                                                                        </DataTrigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </Thumb.Template>
+                                                        </Thumb>
+                                                    </Track.Thumb>
+                                                </Track>
+                                            </ControlTemplate>
+                                        </Slider.Template>
+                                    </Slider>
+                                </Grid>
+                            </Border>
+                            <TextBlock Text="{Binding Detail}" Width="86" Margin="10,0,0,0" FontSize="12" Foreground="{StaticResource DimText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="Ellipse" x:Key="Screw">
         <Setter Property="Width" Value="8" />
         <Setter Property="Height" Value="8" />
@@ -181,86 +396,96 @@
     </Style>
 
     <DataTemplate DataType="{x:Type vm:PedalViewModel}">
-        <Grid Width="222" Height="356" Margin="12,0">
-            <!-- The shadow is on its own shape, so that moving knobs don't redraw it. -->
-            <Border CornerRadius="16" Background="#FF101010">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="22" ShadowDepth="8" Opacity="0.7" />
-                </Border.Effect>
-            </Border>
-            <Border CornerRadius="16" Background="{Binding Enclosure}" BorderThickness="1.5">
-                <Border.BorderBrush>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#A0FFFFFF" Offset="0" />
-                        <GradientStop Color="#90000000" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.BorderBrush>
-                <Grid>
-                    <Border CornerRadius="15,15,60,60" Height="120" VerticalAlignment="Top" IsHitTestVisible="False">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#38FFFFFF" Offset="0" />
-                                <GradientStop Color="#00FFFFFF" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                    </Border>
-                    <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                    <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Right" VerticalAlignment="Top" />
-                    <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
-                    <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+        <StackPanel VerticalAlignment="Center">
+            <Grid Width="222" Height="356" Margin="12,0">
+                <!-- The shadow is on its own shape, so that moving knobs don't redraw it. -->
+                <Border CornerRadius="16" Background="#FF101010">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="22" ShadowDepth="8" Opacity="0.7" />
+                    </Border.Effect>
+                </Border>
+                <Border CornerRadius="16" Background="{Binding Enclosure}" BorderThickness="1.5">
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#A0FFFFFF" Offset="0" />
+                            <GradientStop Color="#90000000" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <Grid>
+                        <Border CornerRadius="15,15,60,60" Height="120" VerticalAlignment="Top" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#38FFFFFF" Offset="0" />
+                                    <GradientStop Color="#00FFFFFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                        <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+                        <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
-                    <DockPanel Margin="10,20,10,18" LastChildFill="False">
-                        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Knobs}" Focusable="False" HorizontalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding}"
-                                                    Tag="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <DockPanel Margin="10,20,10,18" LastChildFill="False">
+                            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Knobs}" Focusable="False" HorizontalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding}"
+                                                        Tag="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                        <Path DockPanel.Dock="Top" Data="{Binding Artwork}" Stroke="{Binding Ink}" StrokeThickness="2.2"
-                              StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Height="50" Stretch="Uniform" Margin="0,18,0,8" Opacity="0.9" />
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding Name}" Foreground="{Binding Ink}" HorizontalAlignment="Center"
-                                   FontFamily="Segoe Script, Segoe UI" FontSize="23" FontWeight="Bold" />
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding Tagline}" Foreground="{Binding Ink}" HorizontalAlignment="Center"
-                                   FontSize="10" FontWeight="SemiBold" Opacity="0.85" />
+                            <Path DockPanel.Dock="Top" Data="{Binding Artwork}" Stroke="{Binding Ink}" StrokeThickness="2.2"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Height="50" Stretch="Uniform" Margin="0,18,0,8" Opacity="0.9" />
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding Name}" Foreground="{Binding Ink}" HorizontalAlignment="Center"
+                                       FontFamily="Segoe Script, Segoe UI" FontSize="23" FontWeight="Bold" />
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding Tagline}" Foreground="{Binding Ink}" HorizontalAlignment="Center"
+                                       FontSize="10" FontWeight="SemiBold" Opacity="0.85" />
 
-                        <ToggleButton DockPanel.Dock="Bottom" Style="{StaticResource Footswitch}" IsChecked="{Binding IsOn}"
-                                      AutomationProperties.Name="{Binding Name}" />
-                        <Ellipse DockPanel.Dock="Bottom" Width="13" Height="13" Margin="0,0,0,10" Stroke="#C0101010" StrokeThickness="1.5">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="#FF4A1513" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsOn}" Value="True">
-                                            <Setter Property="Fill">
-                                                <Setter.Value>
-                                                    <RadialGradientBrush>
-                                                        <GradientStop Color="#FFFFE3DC" Offset="0" />
-                                                        <GradientStop Color="#FFFF3B2B" Offset="0.6" />
-                                                    </RadialGradientBrush>
-                                                </Setter.Value>
-                                            </Setter>
-                                            <Setter Property="Effect">
-                                                <Setter.Value>
-                                                    <DropShadowEffect Color="#FFFF4433" BlurRadius="16" ShadowDepth="0" />
-                                                </Setter.Value>
-                                            </Setter>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                    </DockPanel>
-                </Grid>
-            </Border>
-        </Grid>
+                            <ToggleButton DockPanel.Dock="Bottom" Style="{StaticResource Footswitch}" IsChecked="{Binding IsOn}"
+                                          AutomationProperties.Name="{Binding Name}" />
+                            <Ellipse DockPanel.Dock="Bottom" Width="13" Height="13" Margin="0,0,0,10" Stroke="#C0101010" StrokeThickness="1.5">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#FF4A1513" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                                <Setter Property="Fill">
+                                                    <Setter.Value>
+                                                        <RadialGradientBrush>
+                                                            <GradientStop Color="#FFFFE3DC" Offset="0" />
+                                                            <GradientStop Color="#FFFF3B2B" Offset="0.6" />
+                                                        </RadialGradientBrush>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Setter Property="Effect">
+                                                    <Setter.Value>
+                                                        <DropShadowEffect Color="#FFFF4433" BlurRadius="16" ShadowDepth="0" />
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                <Button Style="{StaticResource PedalButton}" Content="◀" Command="{Binding MoveLeftCommand}" IsEnabled="{Binding CanMoveLeft}"
+                        ToolTip="Move left" AutomationProperties.Name="Move left" />
+                <Button Style="{StaticResource PedalButton}" Content="✕" Command="{Binding RemoveCommand}"
+                        ToolTip="Take off the board" AutomationProperties.Name="Take off the board" />
+                <Button Style="{StaticResource PedalButton}" Content="▶" Command="{Binding MoveRightCommand}" IsEnabled="{Binding CanMoveRight}"
+                        ToolTip="Move right" AutomationProperties.Name="Move right" />
+            </StackPanel>
+        </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

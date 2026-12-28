@@ -11,15 +11,15 @@ public class ScreamerEffectTests
     [Test]
     public void ClipperSolutionSatisfiesTheCircuitEquation()
     {
-        foreach (var resistance in new[] { 51e3, 200e3, 551e3 })
+        foreach (var resistance in new[] { 1e3, 51e3, 200e3, 551e3 })
         {
             for (var exponent = -9.0; exponent <= -2.0; exponent += 0.25)
             {
                 var current = Math.Pow(10, exponent);
-                var v = (double)ScreamerEffect.SolveClipper((float)current, (float)(1 / resistance));
+                var v = (double)DiodePair.Silicon.Solve((float)current, (float)(1 / resistance));
                 var result = v / resistance + 2 * 2.52e-9 * Math.Sinh(v / 0.0453);
                 Assert.That(result, Is.EqualTo(current).Within(1).Percent, $"R = {resistance}, I = {current}");
-                Assert.That(ScreamerEffect.SolveClipper((float)-current, (float)(1 / resistance)), Is.EqualTo((float)-v));
+                Assert.That(DiodePair.Silicon.Solve((float)-current, (float)(1 / resistance)), Is.EqualTo((float)-v));
             }
         }
     }

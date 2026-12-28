@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using NAudio.Dsp;
 using NAudio.Effects;
@@ -27,17 +28,20 @@ public sealed class RigChain
     private readonly GainEffect master = new() { GainDb = -6f }; // headroom for a boost from the pedals
     private readonly ParameterSmoother mute = new();
     private readonly float[] mono = new float[BlockFrames];
-    private readonly RigPedal[] beforeAmp;
-    private readonly RigPedal[] afterAmp;
+    private readonly FadingSlot beforeSlot = new();
+    private readonly FadingSlot afterSlot = new();
     private readonly RigPedal levels;
+    private PedalRow beforeAmp = new([]);
+    private PedalRow afterAmp = new([]);
+    private bool running;
     private volatile bool muted;
+    private uint noise = 1;
     private float inputPeak;
     private float outputPeak;
 
     public RigChain(IReadOnlyList<RigPedal> beforeAmp, IReadOnlyList<RigPedal> afterAmp)
     {
-        this.beforeAmp = [.. beforeAmp];
-        this.afterAmp = [.. afterAmp];
+        SetPedals(beforeAmp, afterAmp);
         InputGain = EffectParameter.Continuous("Input", "dB", -20f, 20f, () => input.GainDb, v => input.GainDb = v);
         MasterGain = EffectParameter.Continuous("Master", "dB", -40f, 20f, () => master.GainDb, v => master.GainDb = v);
         levels = new RigPedal("Levels", input, InputGain, MasterGain);
@@ -51,6 +55,9 @@ public sealed class RigChain
 
     public FadingSlot Cabinet { get; } = new();
 
+    /// <summary>Hears the guitar before anything else does, so it works while muted.</summary>
+    public Tuner Tuner { get; } = new();
+
     public int SampleRate { get; private set; }
 
     /// <summary>Silences the output, with a short fade.</summary>
@@ -58,6 +65,22 @@ public sealed class RigChain
     {
         get => muted;
         set => muted = value;
+    }
+
+    /// <summary>
+    /// Changes which pedals are on the board and their order, with a short fade on each
+    /// side of the amp that changes. Pedals already there carry on with their sound intact,
+    /// as long as they stay on the same side. Don't put back a pedal that was taken off or
+    /// move one to the other side: the audio thread may not have finished with it, so make
+    /// a copy.
+    /// </summary>
+    public void SetPedals(IReadOnlyList<RigPedal> before, IReadOnlyList<RigPedal> after)
+    {
+        if (before.Concat(after).Distinct().Count() != before.Count + after.Count
+            || before.Intersect(afterAmp.Pedals).Any() || after.Intersect(beforeAmp.Pedals).Any())
+            throw new ArgumentException("A pedal can only be in one place.");
+        beforeAmp = Replace(beforeSlot, beforeAmp, before, channels: 1);
+        afterAmp = Replace(afterSlot, afterAmp, after, channels: 2);
     }
 
     /// <summary>
@@ -72,21 +95,23 @@ public sealed class RigChain
         var monoFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1);
         var stereoFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
         FadingSlot.Prepare(input, monoFormat);
-        foreach (var pedal in beforeAmp)
-            FadingSlot.Prepare(pedal.Effect, monoFormat);
+        beforeSlot.Configure(monoFormat);
         Amp.Configure(monoFormat);
         Cabinet.Configure(monoFormat);
-        foreach (var pedal in afterAmp)
-            FadingSlot.Prepare(pedal.Effect, stereoFormat);
+        afterSlot.Configure(stereoFormat);
         FadingSlot.Prepare(master, stereoFormat);
         mute.Configure(sampleRate);
         mute.Reset(muted ? 0f : 1f);
+        Tuner.Begin(sampleRate);
         ForEachControl(queue.Attach);
+        running = true;
     }
 
     /// <summary>Applies any changes still queued, and lets later ones take effect directly.</summary>
     public void End()
     {
+        running = false;
+        Tuner.End();
         queue.Drain();
         ForEachControl(queue.Detach);
     }
@@ -97,6 +122,7 @@ public sealed class RigChain
         if (stereo.Length != guitar.Length * 2)
             throw new ArgumentException("The output must hold two samples for each input sample.", nameof(stereo));
         queue.Drain();
+        Tuner.Listen(guitar);
         while (!guitar.IsEmpty)
         {
             var frames = Math.Min(guitar.Length, BlockFrames);
@@ -115,18 +141,22 @@ public sealed class RigChain
     private void ProcessBlock(ReadOnlySpan<float> guitar, Span<float> stereo)
     {
         var block = mono.AsSpan(0, guitar.Length);
-        guitar.CopyTo(block);
+        // Filters fed with pure silence decay into the denormal range, where arithmetic is
+        // many times slower. Noise at -180 dB keeps every stage out of it.
+        for (var i = 0; i < block.Length; i++)
+        {
+            noise = noise * 1664525 + 1013904223;
+            block[i] = guitar[i] + (int)noise * (1e-9f / int.MaxValue);
+        }
         input.Process(block);
         inputPeak = MathF.Max(inputPeak, Peak(block));
-        foreach (var pedal in beforeAmp)
-            pedal.Effect.Process(block);
+        beforeSlot.Process(block);
         Amp.Process(block);
         Cabinet.Process(block);
 
         for (var i = 0; i < block.Length; i++)
             stereo[i * 2] = stereo[i * 2 + 1] = block[i];
-        foreach (var pedal in afterAmp)
-            pedal.Effect.Process(stereo);
+        afterSlot.Process(stereo);
         master.Process(stereo);
 
         mute.SetTarget(muted ? 0f : 1f);
@@ -151,21 +181,37 @@ public sealed class RigChain
     private void ResetEffects()
     {
         input.Reset();
-        foreach (var pedal in beforeAmp)
-            pedal.Effect.Reset();
+        beforeSlot.Reset();
         Amp.Reset();
         Cabinet.Reset();
-        foreach (var pedal in afterAmp)
-            pedal.Effect.Reset();
+        afterSlot.Reset();
         master.Reset();
+    }
+
+    private PedalRow Replace(FadingSlot slot, PedalRow old, IReadOnlyList<RigPedal> pedals, int channels)
+    {
+        if (old.Pedals.SequenceEqual(pedals))
+            return old;
+        if (running)
+        {
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, channels);
+            foreach (var pedal in pedals.Except(old.Pedals))
+            {
+                FadingSlot.Prepare(pedal, format);
+                queue.Attach(pedal);
+            }
+            foreach (var pedal in old.Pedals.Except(pedals))
+                queue.Detach(pedal);
+        }
+        var row = new PedalRow(pedals);
+        slot.LoadPrepared(row);
+        return row;
     }
 
     private void ForEachControl(Action<IParameterized> action)
     {
         action(levels);
-        foreach (var pedal in beforeAmp)
-            action(pedal);
-        foreach (var pedal in afterAmp)
+        foreach (var pedal in beforeAmp.Pedals.Concat(afterAmp.Pedals))
             action(pedal);
     }
 

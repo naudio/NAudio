@@ -4,12 +4,13 @@ using System.Text.Json;
 
 namespace NAudioGuitarRig.Engine;
 
-/// <summary>The audio setup that last worked, kept between runs.</summary>
-public sealed record RigSettings(string? Driver = null, int InputNumber = 1, int? BufferFrames = null)
+/// <summary>
+/// What the app remembers between runs: the audio setup that last worked, the volumes, and
+/// the board as it was left. <paramref name="Rig"/> may differ from the preset it started as.
+/// </summary>
+public sealed record RigSettings(string? Driver = null, int InputNumber = 1, int? BufferFrames = null,
+    float InputGainDb = 0f, float MasterGainDb = -6f, RigPreset? Rig = null, bool TunerOn = true)
 {
-    public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioGuitarRig", "settings.json");
-
     /// <summary>Reads the settings, or gives the defaults if there are none or they can't be read.</summary>
     public static RigSettings Load(string path)
     {

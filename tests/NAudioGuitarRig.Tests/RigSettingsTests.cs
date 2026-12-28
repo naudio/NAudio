@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Text.Json;
 using NAudioGuitarRig.Engine;
 using NUnit.Framework;
 
@@ -27,6 +28,18 @@ public class RigSettingsTests
         var settings = new RigSettings("Some ASIO Driver", 2, 64);
         settings.Save(path);
         Assert.That(RigSettings.Load(path), Is.EqualTo(settings));
+    }
+
+    [Test]
+    public void TheBoardIsRememberedAndOlderFilesStillLoad()
+    {
+        var path = Path.Combine(folder, "settings.json");
+        var settings = new RigSettings("Some ASIO Driver", 2, 64, 3f, -12f, RigPreset.BuiltIn[2]);
+        settings.Save(path);
+        Assert.That(JsonSerializer.Serialize(RigSettings.Load(path)), Is.EqualTo(JsonSerializer.Serialize(settings)));
+
+        File.WriteAllText(path, """{"Driver":"Some ASIO Driver","InputNumber":2,"BufferFrames":64}""");
+        Assert.That(RigSettings.Load(path), Is.EqualTo(new RigSettings("Some ASIO Driver", 2, 64)));
     }
 
     [Test]

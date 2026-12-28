@@ -12,7 +12,14 @@ namespace NAudioGuitarRig.Engine;
 /// come out much louder than clean ones when playing softly.
 /// <paramref name="Description"/> replaces the one made from the capture's metadata.
 /// </summary>
-public sealed record RigFile(string Label, string Path, double TrimDb = 0, string? Description = null);
+public sealed record RigFile(string Label, string Path, double TrimDb = 0, string? Description = null)
+{
+    /// <summary>
+    /// What presets store. Files that come with the sample go by their label, so that
+    /// presets still work if the sample is moved.
+    /// </summary>
+    public string Key => Path.Length == 0 || Path.StartsWith(AmpCatalog.AssetFolder, StringComparison.OrdinalIgnoreCase) ? Label : Path;
+}
 
 /// <summary>A loaded amp, with the gain that brings it to a similar loudness to the others.</summary>
 public sealed record LoadedAmp(NamEffect Effect, float Gain, string Description, bool IncludesCabinet);

@@ -1,7 +1,7 @@
 <Window x:Class="NAudioGuitarRig.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NAudio Guitar Rig" Width="1280" Height="680" MinWidth="760" MinHeight="460"
+        Title="NAudio Guitar Rig" Width="1280" Height="680" MinWidth="840" MinHeight="460"
         WindowStartupLocation="CenterScreen" Foreground="{StaticResource Text}">
     <Window.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -47,15 +47,46 @@
             </DockPanel>
         </Border>
 
+        <Border DockPanel.Dock="Top" Background="#FF141315" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,0,0,1" Padding="14,6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Caption}" Text="Preset" />
+                    <!-- Text search is off because it would load presets while a new name is being typed. -->
+                    <ComboBox Width="160" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Presets}" DisplayMemberPath="Name"
+                              TextSearch.TextPath="Name" SelectedItem="{Binding SelectedPreset}"
+                              Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Preset"
+                              ToolTip="Choose a preset, or type a new name and press Save." />
+                    <Button Content="Save" Margin="6,0,0,0" Command="{Binding SavePresetCommand}" ToolTip="Save the pedals, amp and cabinet under this name" />
+                    <Button Content="Reload" Margin="6,0,0,0" Command="{Binding ReloadPresetCommand}" ToolTip="Undo your changes to this preset" />
+                    <Button Content="Delete" Margin="6,0,0,0" Command="{Binding DeletePresetCommand}" ToolTip="Delete this preset" />
+                </StackPanel>
+                <ContentControl Style="{StaticResource TunerDisplay}" Content="{Binding Tuner}" HorizontalAlignment="Right" Margin="16,0,0,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- Pages, once there are too many pedals to show at a readable size -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0"
+                    Visibility="{Binding IsPaged, Converter={StaticResource BoolToVisibility}}">
+                <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsBeforePage}" Content="Guitar to amp" Tag="{Binding PedalsBeforeAmp}"
+                             AutomationProperties.Name="Pedals before the amp" />
+                <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsAfterPage}" Content="Amp to speakers" Tag="{Binding PedalsAfterAmp}"
+                             AutomationProperties.Name="Pedals after the amp" />
+        </StackPanel>
+
         <Viewbox Stretch="Uniform" StretchDirection="Both" Margin="16" MaxHeight="760">
             <StackPanel Orientation="Horizontal" Margin="0,16,0,24">
-                <ItemsControl ItemsSource="{Binding PedalsBeforeAmp}" Focusable="False">
+                <ItemsControl ItemsSource="{Binding PedalsBeforeAmp}" Focusable="False"
+                              Visibility="{Binding ShowBeforeAmp, Converter={StaticResource BoolToVisibility}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+
+                <Button Style="{StaticResource AddPedalButton}" Click="OnAddPedal" Tag="{Binding ChoicesBeforeAmp}"
+                        Visibility="{Binding CanAddBeforeAmp, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Add a pedal before the amp" AutomationProperties.Name="Add a pedal before the amp" />
 
                 <!-- Amp head on its cabinet -->
                 <Grid Width="430" Height="430" Margin="14,0">
@@ -117,10 +148,13 @@
                                     <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#E0201F22" CornerRadius="4" Padding="8,6" Margin="0,0,0,10">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Style="{StaticResource Caption}" Text="CABINET" />
+                                            <TextBlock Text="Included in the capture" Foreground="{StaticResource Text}" FontSize="12" VerticalAlignment="Center" Margin="0,5"
+                                                       Visibility="{Binding IsCabinetBuiltIn, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="This capture was made with a speaker cabinet, so the rig doesn't add another." />
                                             <ComboBox Width="150" ItemsSource="{Binding Cabinets}" SelectedItem="{Binding SelectedCabinet}" DisplayMemberPath="Label"
-                                                      IsEnabled="{Binding CanChooseCabinet}" AutomationProperties.Name="Cabinet" ToolTipService.ShowOnDisabled="True"
-                                                      ToolTip="Disabled when the capture already includes a speaker cabinet." />
-                                            <Button Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadCabinetCommand}" IsEnabled="{Binding CanChooseCabinet}"
+                                                      Visibility="{Binding CanChooseCabinet, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Cabinet" />
+                                            <Button Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadCabinetCommand}"
+                                                    Visibility="{Binding CanChooseCabinet, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTip="Load a cabinet impulse response (.wav)" AutomationProperties.Name="Load a cabinet" />
                                         </StackPanel>
                                     </Border>
@@ -130,13 +164,18 @@
                     </DockPanel>
                 </Grid>
 
-                <ItemsControl ItemsSource="{Binding PedalsAfterAmp}" Focusable="False">
+                <ItemsControl ItemsSource="{Binding PedalsAfterAmp}" Focusable="False"
+                              Visibility="{Binding ShowAfterAmp, Converter={StaticResource BoolToVisibility}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+
+                <Button Style="{StaticResource AddPedalButton}" Click="OnAddPedal" Tag="{Binding ChoicesAfterAmp}"
+                        Visibility="{Binding CanAddAfterAmp, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Add a pedal after the amp" AutomationProperties.Name="Add a pedal after the amp" />
             </StackPanel>
         </Viewbox>
     </DockPanel>

@@ -38,7 +38,7 @@ public class RigChainTests
     [Test]
     public void KnobChangesWaitForTheAudioThread()
     {
-        var drive = RigPedal.CreateDrive();
+        var drive = PedalCatalog.CreateDrive();
         var effect = (ScreamerEffect)drive.Effect;
         var chain = new RigChain([drive], []);
         chain.Begin(Signals.SampleRate);
@@ -85,7 +85,7 @@ public class RigChainTests
     [Test]
     public void RecoversFromInvalidSamples()
     {
-        var chain = new RigChain([RigPedal.CreateDrive()], [RigPedal.CreateDelay(), RigPedal.CreateReverb()]);
+        var chain = new RigChain([PedalCatalog.CreateDrive()], [PedalCatalog.CreateDelay(), PedalCatalog.CreateReverb()]);
         chain.Begin(Signals.SampleRate);
         var input = Signals.Sine(440, 0.1, 48000);
         input[1000] = float.NaN;
@@ -191,7 +191,7 @@ public class RigChainTests
     private static RigChain LoadedChain(RigFile amp, bool pedals = true)
     {
         var chain = pedals
-            ? new RigChain([RigPedal.CreateDrive()], [RigPedal.CreateDelay(), RigPedal.CreateReverb()])
+            ? new RigChain([PedalCatalog.CreateDrive()], [PedalCatalog.CreateDelay(), PedalCatalog.CreateReverb()])
             : new RigChain([], []);
         var loaded = AmpCatalog.LoadAmp(amp);
         chain.Amp.Load(loaded.Effect, loaded.Gain);

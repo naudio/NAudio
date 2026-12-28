@@ -26,8 +26,14 @@ public sealed class FadingSlot
     {
         if (effect != null && format != null)
             Prepare(effect, format);
-        Volatile.Write(ref pending, new Content(effect, gain));
+        LoadPrepared(effect, gain);
     }
+
+    /// <summary>
+    /// Like <see cref="Load"/>, for an effect that is already prepared. It may share parts
+    /// with the one playing now, as only the audio thread runs either of them.
+    /// </summary>
+    internal void LoadPrepared(IAudioEffect? effect, float gain = 1f) => Volatile.Write(ref pending, new Content(effect, gain));
 
     /// <summary>Prepares the slot for a format. Only call while no audio is running.</summary>
     public void Configure(WaveFormat waveFormat)

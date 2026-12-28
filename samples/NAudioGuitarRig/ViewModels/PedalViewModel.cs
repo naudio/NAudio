@@ -1,22 +1,25 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
 using NAudioGuitarRig.Engine;
 
 namespace NAudioGuitarRig.ViewModels;
 
-/// <summary>A pedal's paint job: enclosure colours, lettering colour and artwork.</summary>
-public sealed record PedalStyle(Color Light, Color Dark, Color Ink, string Tagline, string Artwork);
-
 /// <summary>A pedal on the board.</summary>
 public sealed class PedalViewModel : ObservableObject
 {
-    private readonly RigPedal pedal;
+    private bool canMoveLeft;
+    private bool canMoveRight;
 
-    public PedalViewModel(RigPedal pedal, PedalStyle style, bool isOn)
+    /// <param name="pedal">The pedal to show.</param>
+    /// <param name="move">Moves this pedal one place left (-1) or right (1).</param>
+    /// <param name="remove">Takes this pedal off the board.</param>
+    public PedalViewModel(RigPedal pedal, Action<PedalViewModel, int> move, Action<PedalViewModel> remove)
     {
-        this.pedal = pedal;
+        Pedal = pedal;
         Knobs = [.. pedal.Parameters.Select(p => new KnobViewModel(p))];
+        var style = PedalStyle.For(pedal.Name);
         Tagline = style.Tagline;
         Enclosure = new LinearGradientBrush(style.Light, style.Dark, 65);
         Ink = new SolidColorBrush(style.Ink);
@@ -24,10 +27,14 @@ public sealed class PedalViewModel : ObservableObject
         Enclosure.Freeze();
         Ink.Freeze();
         Artwork.Freeze();
-        pedal.Effect.Bypass = !isOn;
+        MoveLeftCommand = new Command(() => move(this, -1));
+        MoveRightCommand = new Command(() => move(this, 1));
+        RemoveCommand = new Command(() => remove(this));
     }
 
-    public string Name => pedal.Name;
+    public RigPedal Pedal { get; }
+
+    public string Name => Pedal.Name;
 
     public string Tagline { get; }
 
@@ -39,12 +46,30 @@ public sealed class PedalViewModel : ObservableObject
 
     public Geometry Artwork { get; }
 
+    public Command MoveLeftCommand { get; }
+
+    public Command MoveRightCommand { get; }
+
+    public Command RemoveCommand { get; }
+
+    public bool CanMoveLeft
+    {
+        get => canMoveLeft;
+        set => Set(ref canMoveLeft, value);
+    }
+
+    public bool CanMoveRight
+    {
+        get => canMoveRight;
+        set => Set(ref canMoveRight, value);
+    }
+
     public bool IsOn
     {
-        get => !pedal.Effect.Bypass;
+        get => Pedal.IsOn;
         set
         {
-            pedal.Effect.Bypass = !value;
+            Pedal.IsOn = value;
             Notify();
         }
     }

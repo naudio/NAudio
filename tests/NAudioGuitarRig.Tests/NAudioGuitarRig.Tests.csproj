@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\samples\NAudioGuitarRig\Engine\*.cs" Link="Engine\%(Filename)%(Extension)" />
+    <Compile Include="..\..\samples\NAudioGuitarRig\Tone3000\*.cs" Link="Tone3000\%(Filename)%(Extension)" />
     <None Include="..\..\samples\NAudioGuitarRig\Assets\**\*.nam;..\..\samples\NAudioGuitarRig\Assets\**\*.wav"
           LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

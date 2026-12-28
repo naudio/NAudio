@@ -2,6 +2,9 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:NAudioGuitarRig.Controls"
                     xmlns:vm="clr-namespace:NAudioGuitarRig.ViewModels">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Tone3000/Logo.xaml" />
+    </ResourceDictionary.MergedDictionaries>
 
     <SolidColorBrush x:Key="Panel" Color="#FF1C1B1D" />
     <SolidColorBrush x:Key="PanelEdge" Color="#FF3A373A" />
@@ -50,6 +53,50 @@
         </Setter>
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource ButtonLook}" />
+    <!-- TONE3000: a button that opens their library, and a label for a tone from there -->
+    <Style TargetType="Button" x:Key="LogoButton" BasedOn="{StaticResource ButtonLook}">
+        <Setter Property="Padding" Value="6,5" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Image Source="{StaticResource Tone3000Logo}" Width="80" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Content" Value="TONE3000" />
+    </Style>
+    <Style TargetType="Button" x:Key="ToneBadgeButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ToolTip" Value="Show the details of this tone, and its other models" />
+        <Setter Property="AutomationProperties.Name" Value="Details of this tone" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Face" CornerRadius="4" Background="#30FFFFFF" Padding="3" DataContext="{TemplateBinding Content}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,6,0" Background="#FF101010">
+                                <Image Source="{Binding Picture}" Stretch="UniformToFill" />
+                            </Border>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Foreground="{StaticResource Text}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <DockPanel>
+                                <Image Source="{StaticResource T3kLogo}" Width="30" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Details}" Foreground="{StaticResource DimText}" FontSize="9.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="#50FFFFFF" />
+                        </Trigger>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="ToggleButton" x:Key="LitToggle" BasedOn="{StaticResource ButtonLook}">
         <Style.Triggers>
             <Trigger Property="IsChecked" Value="True">

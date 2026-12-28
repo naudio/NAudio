@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using NAudio.Effects;
 using NAudio.Nam;
+using NAudioGuitarRig.Tone3000;
 
 namespace NAudioGuitarRig.Engine;
 
@@ -11,8 +12,9 @@ namespace NAudioGuitarRig.Engine;
 /// where a capture's own loudness figure isn't enough: driven amps compress, so they
 /// come out much louder than clean ones when playing softly.
 /// <paramref name="Description"/> replaces the one made from the capture's metadata.
+/// <paramref name="Pack"/> is where the file came from, if that was TONE3000.
 /// </summary>
-public sealed record RigFile(string Label, string Path, double TrimDb = 0, string? Description = null)
+public sealed record RigFile(string Label, string Path, double TrimDb = 0, string? Description = null, TonePack? Pack = null)
 {
     /// <summary>
     /// What presets store. Files that come with the sample go by their label, so that
@@ -66,7 +68,15 @@ public static class AmpCatalog
             name = string.IsNullOrWhiteSpace(metadata.Name) ? Path.GetFileNameWithoutExtension(path) : metadata.Name;
         if (!string.IsNullOrWhiteSpace(metadata.ModeledBy))
             name += $", captured by {metadata.ModeledBy}";
-        return new LoadedAmp(new NamEffect(model), gain, file.Description ?? name, metadata.GearType is "amp_cab" or "amp_pedal_cab");
+        return new LoadedAmp(new NamEffect(model), gain, file.Description ?? name, IncludesCabinet());
+
+        // What the creator chose on TONE3000 is more reliable than the file, where it is often missing.
+        bool IncludesCabinet() => file.Pack?.Tone.Gear switch
+        {
+            "amp-cab" => true,
+            "amp" => false,
+            _ => metadata.GearType is "amp_cab" or "amp_pedal_cab",
+        };
     }
 
     public static CabinetEffect LoadCabinet(string path)

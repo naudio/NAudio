@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using NAudio.Wave;
 using NAudioGuitarRig.Engine;
+using NAudioGuitarRig.Tone3000;
 
 namespace NAudioGuitarRig.ViewModels;
 
@@ -33,6 +36,11 @@ public sealed class RigViewModel : ObservableObject, IDisposable
 
     private readonly string settingsPath;
     private readonly PresetStore presetStore;
+    private readonly ToneLibrary toneLibrary;
+    private readonly Tone3000Client tone3000;
+    private ToneWindow? toneWindow;
+    private ToneBadge? ampBadge;
+    private ToneBadge? cabinetBadge;
     private RigSettings settings;
     private RigPreset? selectedPreset;
     private RigPreset? loadingPreset;
@@ -54,12 +62,16 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private string status = "";
     private int meterTicks;
 
-    /// <param name="dataFolder">Where the settings and the user's presets are kept.</param>
-    public RigViewModel(string dataFolder)
+    /// <param name="dataFolder">Where the settings, the user's presets and downloaded tones are kept.</param>
+    /// <param name="http">Connects to TONE3000.</param>
+    /// <param name="openBrowser">Shows a web page.</param>
+    public RigViewModel(string dataFolder, HttpClient http, Action<Uri> openBrowser)
     {
         settingsPath = Path.Combine(dataFolder, "settings.json");
         settings = RigSettings.Load(settingsPath);
         presetStore = new PresetStore(Path.Combine(dataFolder, "presets.json"));
+        toneLibrary = new ToneLibrary(Path.Combine(dataFolder, "TONE3000"));
+        tone3000 = new Tone3000Client(http, toneLibrary, openBrowser);
 
         chain = new RigChain([], []);
         chain.InputGain.Value = settings.InputGainDb;
@@ -72,6 +84,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
 
         Amps = new ObservableCollection<RigFile>(AmpCatalog.Amps);
         Cabinets = new ObservableCollection<RigFile>([.. AmpCatalog.Cabinets, NoCabinet]);
+        ListDownloadedTones();
         selectedAmp = Amps[0];
         selectedCabinet = Cabinets[0];
         BufferChoices =
@@ -91,6 +104,10 @@ public sealed class RigViewModel : ObservableObject, IDisposable
 
         LoadAmpCommand = new Command(BrowseForAmp);
         LoadCabinetCommand = new Command(BrowseForCabinet);
+        BrowseAmpTonesCommand = new Command(() => OpenToneWindow(ToneKind.Amp, null));
+        BrowseCabinetTonesCommand = new Command(() => OpenToneWindow(ToneKind.Cabinet, null));
+        ShowAmpToneCommand = new Command(() => OpenToneWindow(ToneKind.Amp, selectedAmp));
+        ShowCabinetToneCommand = new Command(() => OpenToneWindow(ToneKind.Cabinet, selectedCabinet));
         ChooseRecordingCommand = new Command(BrowseForRecording);
         SavePresetCommand = new Command(SavePreset);
         ReloadPresetCommand = new Command(ReloadPreset);
@@ -157,6 +174,14 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public Command LoadAmpCommand { get; }
 
     public Command LoadCabinetCommand { get; }
+
+    public Command BrowseAmpTonesCommand { get; }
+
+    public Command BrowseCabinetTonesCommand { get; }
+
+    public Command ShowAmpToneCommand { get; }
+
+    public Command ShowCabinetToneCommand { get; }
 
     public Command ChooseRecordingCommand { get; }
 
@@ -229,6 +254,19 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     {
         get => ampDescription;
         private set => Set(ref ampDescription, value);
+    }
+
+    /// <summary>Where the amp came from, if that was TONE3000. It takes the place of the description.</summary>
+    public ToneBadge? AmpBadge
+    {
+        get => ampBadge;
+        private set => Set(ref ampBadge, value);
+    }
+
+    public ToneBadge? CabinetBadge
+    {
+        get => cabinetBadge;
+        private set => Set(ref cabinetBadge, value);
     }
 
     /// <summary>False when the capture already includes a speaker, so a second one isn't added.</summary>
@@ -329,6 +367,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        toneWindow?.Close();
         SaveSettings();
         StopAudio();
         asio.Dispose();
@@ -616,7 +655,8 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             if (load != ampLoads)
                 return; // another amp was chosen meanwhile
             chain.Amp.Load(amp.Effect, amp.Gain);
-            AmpDescription = amp.Description;
+            AmpBadge = file.Pack == null ? null : new ToneBadge(file.Pack, toneLibrary);
+            AmpDescription = AmpBadge == null ? amp.Description : "";
             if (ampIncludesCabinet != amp.IncludesCabinet)
             {
                 ampIncludesCabinet = amp.IncludesCabinet;
@@ -639,6 +679,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         try
         {
             chain.Cabinet.Load(ampIncludesCabinet || file == NoCabinet ? null : AmpCatalog.LoadCabinet(file.Path));
+            CabinetBadge = ampIncludesCabinet || file.Pack == null ? null : new ToneBadge(file.Pack, toneLibrary);
         }
         catch (Exception ex)
         {
@@ -664,6 +705,63 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             Cabinets.Insert(Cabinets.Count - 1, file);
             SelectedCabinet = file;
         }
+    }
+
+    private void ListDownloadedTones()
+    {
+        try
+        {
+            foreach (var pack in toneLibrary.Load())
+            {
+                foreach (var model in pack.Models.Where(m => toneLibrary.Has(pack.Tone, m)))
+                    AddTone(pack, model);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = "Could not read your downloaded tones: " + ex.Message;
+        }
+    }
+
+    /// <summary>Lists a downloaded model as an amp or cabinet, unless it is there already.</summary>
+    private RigFile AddTone(TonePack pack, ToneModel model)
+    {
+        var files = pack.Tone.IsImpulseResponse ? Cabinets : Amps;
+        var path = toneLibrary.PathOf(pack.Tone, model);
+        if (files.FirstOrDefault(f => f.Path == path) is { } listed)
+            return listed;
+        var title = pack.Tone.Title ?? "Untitled";
+        var file = new RigFile(pack.Models.Count > 1 ? $"{title} - {model.Name}" : title, path, Pack: pack);
+        files.Insert(pack.Tone.IsImpulseResponse ? files.Count - 1 : files.Count, file);
+        return file;
+    }
+
+    /// <summary>Opens the TONE3000 window, on the details of a tone if one is given.</summary>
+    private void OpenToneWindow(ToneKind kind, RigFile? file)
+    {
+        toneWindow?.Close();
+        var model = file?.Pack?.Models.FirstOrDefault(m => toneLibrary.PathOf(file.Pack.Tone, m) == file.Path);
+        var browser = new ToneBrowserViewModel(tone3000, toneLibrary, kind, file?.Pack, model, UseTone);
+        var window = new ToneWindow(browser) { Owner = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w.IsVisible) };
+        window.Closed += (_, _) =>
+        {
+            if (toneWindow == window)
+                toneWindow = null;
+        };
+        toneWindow = window;
+        window.Show();
+        if (file == null && tone3000.IsSignedIn)
+            browser.BrowseCommand.Execute(null); // the introduction has been seen
+    }
+
+    private void UseTone(TonePack pack, ToneModel model)
+    {
+        var file = AddTone(pack, model);
+        if (pack.Tone.IsImpulseResponse)
+            SelectedCabinet = file;
+        else
+            SelectedAmp = file;
+        Status = $"Loaded {file.Label}.";
     }
 
     private void BrowseForRecording()

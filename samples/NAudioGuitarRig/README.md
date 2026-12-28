@@ -28,6 +28,17 @@ its sound, or before it to change what drives it. Turn **Repeats** right up on t
 and the echoes keep going by themselves. For a slapback echo, use the tape one at about 115 ms with Repeats
 nearly off, as the Rockabilly preset does.
 
+## Amps and cabinets from TONE3000
+
+Press the **TONE3000** button on the amp or the cabinet to choose from [TONE3000](https://www.tone3000.com), a
+huge library of captures and impulse responses shared by musicians. You sign in and choose in your browser
+(a free account is needed), and the tone is downloaded and loaded into the rig. Click its picture to see who
+made it and to switch between its models. Downloads stay in the amp and cabinet lists and are kept in
+`%LocalAppData%\NAudioGuitarRig\TONE3000`. Each has a license chosen by its creator, so check it before you
+share a file or use it in a recording.
+
+## Presets
+
 To save a preset, type a new name in the preset box and press **Save**. Presets hold the pedals, amp and
 cabinet, but not the input and master volumes. They are kept in `%LocalAppData%\NAudioGuitarRig`.
 The rig comes back as you left it, and **Edited** next to the name means it differs from the saved preset.
@@ -36,8 +47,7 @@ Press **Reload** to undo your changes.
 The tuner listens to the guitar before anything else does, so you can tune while muted.
 Click the word **TUNER** to turn it off.
 
-The `...` buttons load your own `.nam` captures and cabinet impulse responses. There are thousands of
-captures on [TONE3000](https://www.tone3000.com/).
+The `...` buttons load your own `.nam` captures and cabinet impulse responses.
 
 If you hear crackles, watch **Late buffers** at the bottom right and choose a larger buffer.
 
@@ -48,7 +58,10 @@ If you hear crackles, watch **Late buffers** at the bottom right and choose a la
   the clipping stages of the originals.
   `VintageDelayEffect`, `RecordedReverbEffect` and `GraphicEqEffect` were written for this sample too. The
   other pedals use NAudio's own effects. `PedalCatalog` builds them all, and `Tuner` finds the pitch.
-  `tests/NAudioGuitarRig.Tests` compiles this folder directly.
+- `Tone3000/` signs in to TONE3000 and downloads tones. The publishable key in `Tone3000Client` belongs to this
+  sample. If you build your own app on it, get one from the settings page of your account, and read their
+  [rules for apps](https://www.tone3000.com/api).
+- `tests/NAudioGuitarRig.Tests` compiles `Engine/` and `Tone3000/` directly, without WPF.
 - `ViewModels/`, `Controls/` and `Theme.xaml` are the pedalboard.
 - `Assets/` has the amp captures, cabinets, reverbs and guitar recording. They were made by others and are MIT licensed:
   see [CREDITS.txt](Assets/CREDITS.txt).

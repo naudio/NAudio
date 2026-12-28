@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,7 +15,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = new RigViewModel(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioGuitarRig"));
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioGuitarRig"),
+            new HttpClient(), ToneBrowserViewModel.OpenInBrowser);
     }
 
     /// <summary>Opens the menu of pedals. The button's Tag holds the choices for its side of the amp.</summary>

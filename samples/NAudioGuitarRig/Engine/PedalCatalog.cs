@@ -18,12 +18,18 @@ public static class PedalCatalog
         ("Golden Steed", CreateSteed),
         ("Sky Blues", CreateBlues),
         ("Black Rodent", CreateRodent),
+        ("White Lines", CreateEqualizer),
         ("Amber Phase", CreatePhaser),
         ("Aqua Chorus", CreateChorus),
         ("Coral Vibrato", CreateVibrato),
         ("Crimson Trem", CreateTremolo),
         ("Blue Echo", CreateDelay),
+        ("Rust Tape", CreateTapeEcho),
+        ("Cocoa Bucket", CreateBucketBrigade),
+        ("Moss Room", CreateRoom),
         ("Violet Hall", CreateReverb),
+        ("Mint Spring", CreateSpring),
+        ("Pearl Plate", CreatePlate),
     ];
 
     public static IReadOnlyList<string> Names { get; } = [.. Pedals.Select(p => p.Name)];
@@ -120,11 +126,84 @@ public static class PedalCatalog
     public static RigPedal CreateDelay()
     {
         var effect = new DelayEffect { Feedback = 0.35f, Damping = 0.4f, Mix = 0.25f };
-        // Slow enough to bend the pitch of the echoes, as turning this knob on a tape or analogue delay does.
-        var time = new Glide(380f, 120, v => effect.DelayMs = v);
+        var time = SlowTime(380f, v => effect.DelayMs = v);
         return new RigPedal("Blue Echo", effect, [time],
             EffectParameter.Continuous("Time", "ms", 40f, 1000f, () => time.Target, v => time.Target = v),
             Dial("Repeats", () => effect.Feedback / MaxFeedback, v => effect.Feedback = v * MaxFeedback),
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+    }
+
+    /// <summary>Seven sliders and a level. After the amp, it does the job of the amp's tone controls.</summary>
+    public static RigPedal CreateEqualizer()
+    {
+        var effect = new GraphicEqEffect();
+        var glides = new Glide[GraphicEqEffect.Frequencies.Count + 1];
+        var sliders = new EffectParameter[glides.Length];
+        for (var i = 0; i < glides.Length; i++)
+        {
+            var band = i;
+            var isLevel = band == GraphicEqEffect.Frequencies.Count;
+            var glide = Smooth(0f, isLevel ? effect.SetLevel : v => effect.SetGain(band, v));
+            glides[i] = glide;
+            var name = isLevel ? "Level" : GraphicEqEffect.Frequencies[band] is >= 1000 and var hz ? $"{hz / 1000:0.0}k" : $"{GraphicEqEffect.Frequencies[band]:0}";
+            sliders[i] = EffectParameter.Continuous(name, "dB", -15f, 15f, () => glide.Target, v => glide.Target = v);
+        }
+        return new RigPedal("White Lines", effect, glides, sliders);
+    }
+
+    /// <summary>A tape machine. Age brings on the wobble of a worn transport.</summary>
+    public static RigPedal CreateTapeEcho()
+    {
+        var effect = new VintageDelayEffect { LowCutHz = 150f, HighCutHz = 4500f, WowHz = 0.6f, Mix = 0.28f };
+        var time = SlowTime(360f, effect);
+        var age = Smooth(0.35f, v => { effect.WowMs = 2.5f * v; effect.FlutterMs = 0.12f * v; });
+        return new RigPedal("Rust Tape", effect, [time, age],
+            DelayTime(time, 60f, 1000f),
+            Repeats(effect),
+            Dial("Age", age),
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+    }
+
+    /// <summary>An analogue delay, which gets duller as the time gets longer.</summary>
+    public static RigPedal CreateBucketBrigade()
+    {
+        var effect = new VintageDelayEffect { LowCutHz = 90f, HighCutHz = 4200f, DullsBeyondMs = 180f, WowHz = 1.1f, Mix = 0.35f };
+        var time = SlowTime(300f, effect);
+        var modulation = Smooth(0.2f, v => effect.WowMs = 1.5f * v);
+        return new RigPedal("Cocoa Bucket", effect, [time, modulation],
+            DelayTime(time, 30f, 600f),
+            Repeats(effect),
+            Dial("Mod", modulation),
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+    }
+
+    public static RigPedal CreateRoom()
+    {
+        var effect = new FdnReverbEffect { Size = 0.35f, DecaySeconds = 0.5f, Damping = 0.5f, PreDelayMs = 4f, ModulationDepthMs = 0.15f, Mix = 0.25f };
+        return new RigPedal("Moss Room", effect,
+            EffectParameter.Continuous("Decay", "s", 0.2f, 1.2f, () => effect.DecaySeconds, v => effect.DecaySeconds = v),
+            Dial("Tone", () => 1f - effect.Damping, v => effect.Damping = 1f - v),
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+    }
+
+    /// <summary>The knobs are those of a fifties reverb tank: Dwell is how hard the springs are driven.</summary>
+    public static RigPedal CreateSpring()
+    {
+        var effect = new RecordedReverbEffect(AmpCatalog.SpringReverb) { Mix = 0.25f };
+        var dwell = Smooth(0.3f, v => effect.Dwell = v);
+        return new RigPedal("Mint Spring", effect, [dwell],
+            Dial("Dwell", dwell),
+            Dial("Tone", () => effect.Tone, v => effect.Tone = v),
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+    }
+
+    public static RigPedal CreatePlate()
+    {
+        var effect = new RecordedReverbEffect(AmpCatalog.PlateReverb) { Tone = 0.8f, Mix = 0.22f };
+        var preDelay = new Glide(10f, 60, v => effect.PreDelayMs = v);
+        return new RigPedal("Pearl Plate", effect, [preDelay],
+            EffectParameter.Continuous("Pre-delay", "ms", 0f, 100f, () => preDelay.Target, v => preDelay.Target = v),
+            Dial("Tone", () => effect.Tone, v => effect.Tone = v),
             Dial("Mix", () => effect.Mix, v => effect.Mix = v));
     }
 
@@ -136,6 +215,21 @@ public static class PedalCatalog
             Dial("Tone", () => 1f - effect.Damping, v => effect.Damping = 1f - v),
             Dial("Mix", () => effect.Mix, v => effect.Mix = v));
     }
+
+    /// <summary>
+    /// Slow enough to bend the pitch of the echoes, as turning this knob on a tape or
+    /// analogue delay does.
+    /// </summary>
+    private static Glide SlowTime(float milliseconds, Action<float> apply) => new(milliseconds, 120, apply);
+
+    private static Glide SlowTime(float milliseconds, VintageDelayEffect effect) => SlowTime(milliseconds, v => effect.DelayMs = v);
+
+    private static EffectParameter DelayTime(Glide time, float shortest, float longest) =>
+        EffectParameter.Continuous("Time", "ms", shortest, longest, () => time.Target, v => time.Target = v);
+
+    /// <summary>Reaches the point where the echoes keep going by themselves, which these pedals are loved for.</summary>
+    private static EffectParameter Repeats(VintageDelayEffect effect) =>
+        Dial("Repeats", () => effect.Feedback / 1.1f, v => effect.Feedback = v * 1.1f);
 
     /// <summary>The knobs are named as they are on the pedal that inspired each one.</summary>
     private static RigPedal MakeDrive(string name, DriveEffect effect, string drive, string tone, string level) =>

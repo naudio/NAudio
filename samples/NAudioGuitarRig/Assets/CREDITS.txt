@@ -1,4 +1,4 @@
-The captures, cabinets and guitar recording that come with this sample were made
+The captures, cabinets, reverbs and guitar recording that come with this sample were made
 by others and are redistributed under the MIT License (below). The files are
 unchanged except for some file names. Please keep this file with them.
 
@@ -8,6 +8,8 @@ https://github.com/tone-3000/nam-wasm (library folder, commit 2e5c6e23)
   Amps/deluxe-a2.nam   Fender Deluxe Reverb
   Cabs/eminence.wav    Eminence speaker
   Cabs/celestion.wav   Celestion speaker
+  Reverbs/spring.wav   Spring reverb
+  Reverbs/plate.wav    Plate reverb
   DI/jazz-hop.wav      "Jazz Hop - Guitar", a dry guitar recording
 
 From the Neural Amp Modeler plugin, Copyright (c) 2022 Steven Atkinson

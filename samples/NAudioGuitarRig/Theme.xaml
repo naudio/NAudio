@@ -208,6 +208,11 @@
                 </Border>
             </ControlTemplate>
         </ContextMenu.Template>
+        <ContextMenu.ItemsPanel>
+            <ItemsPanelTemplate>
+                <WrapPanel Orientation="Vertical" MaxHeight="320" />
+            </ItemsPanelTemplate>
+        </ContextMenu.ItemsPanel>
         <ContextMenu.ItemContainerStyle>
             <Style TargetType="MenuItem">
                 <Setter Property="Command" Value="{Binding Add}" />
@@ -219,7 +224,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="18" Height="24" CornerRadius="3" Background="{Binding Swatch}" Margin="0,0,10,0" />
                                     <TextBlock Text="{Binding Name}" Width="110" Foreground="{StaticResource Text}" FontSize="13" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Tagline}" Foreground="{StaticResource DimText}" FontSize="10" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Tagline}" Foreground="{StaticResource DimText}" FontSize="10" Width="115" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -426,7 +431,25 @@
                         <Ellipse Style="{StaticResource Screw}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
                         <DockPanel Margin="10,20,10,18" LastChildFill="False">
-                            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Knobs}" Focusable="False" HorizontalAlignment="Center">
+                            <!-- Shrinks to fit when there are four -->
+                            <Viewbox DockPanel.Dock="Top" StretchDirection="DownOnly" HorizontalAlignment="Center" MaxHeight="96"
+                                     Visibility="{Binding HasKnobs, Converter={StaticResource BoolToVisibility}}">
+                                <ItemsControl ItemsSource="{Binding Knobs}" Focusable="False" HorizontalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding}"
+                                                            Tag="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Viewbox>
+                            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Knobs}" Focusable="False" HorizontalAlignment="Center" Margin="0,2,0,6"
+                                          Visibility="{Binding HasSliders, Converter={StaticResource BoolToVisibility}}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <StackPanel Orientation="Horizontal" />
@@ -434,15 +457,23 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding}"
-                                                        Tag="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        <StackPanel Width="24.5" ToolTip="{Binding Text}">
+                                            <controls:Fader Height="136" CapBrush="{StaticResource KnobBlack}"
+                                                            MarkBrush="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            Minimum="{Binding Minimum, Mode=OneTime}" Maximum="{Binding Maximum, Mode=OneTime}"
+                                                            DefaultValue="{Binding DefaultValue, Mode=OneTime}" Value="{Binding Value, Mode=TwoWay}"
+                                                            AutomationProperties.Name="{Binding Name}" />
+                                            <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="8.5" FontWeight="Bold" Margin="-4,3"
+                                                       Foreground="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
                             <Path DockPanel.Dock="Top" Data="{Binding Artwork}" Stroke="{Binding Ink}" StrokeThickness="2.2"
                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  Height="50" Stretch="Uniform" Margin="0,18,0,8" Opacity="0.9" />
+                                  Height="50" Stretch="Uniform" Margin="0,18,0,8" Opacity="0.9"
+                                  Visibility="{Binding HasKnobs, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock DockPanel.Dock="Top" Text="{Binding Name}" Foreground="{Binding Ink}" HorizontalAlignment="Center"
                                        FontFamily="Segoe Script, Segoe UI" FontSize="23" FontWeight="Bold" />
                             <TextBlock DockPanel.Dock="Top" Text="{Binding Tagline}" Foreground="{Binding Ink}" HorizontalAlignment="Center"

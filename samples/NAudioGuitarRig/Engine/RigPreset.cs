@@ -7,7 +7,15 @@ using System.Text.Json;
 namespace NAudioGuitarRig.Engine;
 
 /// <summary>A pedal's settings.</summary>
-public sealed record PedalState(string Name, bool IsOn, IReadOnlyDictionary<string, float>? Knobs = null);
+public sealed record PedalState(string Name, bool IsOn, IReadOnlyDictionary<string, float>? Knobs = null)
+{
+    /// <summary>Whether a pedal has these settings. Knobs that weren't saved should be at their defaults.</summary>
+    public bool Matches(RigPedal pedal) => pedal.Name == Name && pedal.IsOn == IsOn && pedal.Parameters.All(knob =>
+    {
+        var saved = Knobs != null && Knobs.TryGetValue(knob.Name, out var value) ? value : knob.DefaultValue;
+        return Math.Abs(knob.Value - saved) <= 0.001f * (knob.Maximum - knob.Minimum); // allows for rounding
+    });
+}
 
 /// <summary>
 /// A whole sound: the pedals in order, the amp and the cabinet. The input and master
@@ -33,11 +41,11 @@ public sealed record RigPreset(string Name, IReadOnlyList<PedalState> BeforeAmp,
             "Crystal Clean", "American speaker"),
         new("Tremolo Bar",
             [Off("Jade Drive", ("Drive", 2f))],
-            [On("Crimson Trem"), On("Violet Hall", ("Decay", 2.4f), ("Mix", 3f))],
+            [On("Crimson Trem"), On("Mint Spring", ("Mix", 3f))],
             "American Breakup", "American speaker"),
         new("Blues Push",
             [On("Jade Drive", ("Drive", 3f), ("Level", 7f))],
-            [On("Blue Echo", ("Time", 120f), ("Repeats", 1f), ("Mix", 1.8f)), On("Violet Hall", ("Mix", 1.5f))],
+            [On("Rust Tape", ("Time", 115f), ("Repeats", 0.5f), ("Mix", 2.2f)), On("Mint Spring", ("Mix", 1.8f))],
             "American Breakup", "British speaker"),
         new("Edge Lift",
             [On("Golden Steed", ("Gain", 2.5f), ("Output", 6.5f))],
@@ -45,8 +53,16 @@ public sealed record RigPreset(string Name, IReadOnlyList<PedalState> BeforeAmp,
             "American Breakup", "American speaker"),
         new("Garage Snarl",
             [On("Black Rodent", ("Distortion", 6f))],
-            [On("Blue Echo", ("Time", 95f), ("Repeats", 1f), ("Mix", 1.5f)), On("Violet Hall", ("Decay", 1f), ("Mix", 1.2f))],
+            [On("White Lines", ("400", -3f), ("1.6k", 3f)), On("Moss Room")],
             "Crystal Clean", "British speaker"),
+        new("Rockabilly",
+            [On("Silver Press", ("Sustain", 3f))],
+            [On("Rust Tape", ("Time", 115f), ("Repeats", 0.5f), ("Mix", 4f)), On("Mint Spring", ("Mix", 2f))],
+            "American Breakup", "American speaker"),
+        new("Tape Dreams",
+            [On("Silver Press"), On("Golden Steed", ("Gain", 2f))],
+            [On("Aqua Chorus", ("Mix", 3f)), On("Rust Tape", ("Time", 480f), ("Repeats", 5f), ("Mix", 3.2f)), On("Pearl Plate", ("Mix", 3f))],
+            "Crystal Clean", "American speaker"),
         new("Lead Stack",
             [On("Jade Drive", ("Drive", 1f), ("Level", 7f))],
             [On("Blue Echo", ("Time", 420f), ("Mix", 2.2f)), On("Violet Hall", ("Mix", 1.8f))],

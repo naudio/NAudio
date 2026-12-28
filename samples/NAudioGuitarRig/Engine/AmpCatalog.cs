@@ -47,6 +47,10 @@ public static class AmpCatalog
 
     public static string DemoRecording { get; } = Asset("DI", "jazz-hop.wav");
 
+    public static string SpringReverb { get; } = Asset("Reverbs", "spring.wav");
+
+    public static string PlateReverb { get; } = Asset("Reverbs", "plate.wav");
+
     public static LoadedAmp LoadAmp(RigFile file)
     {
         var path = file.Path;

@@ -40,6 +40,28 @@ public class PedalBoardTests
     }
 
     [Test]
+    public void PresetsNoticeWhenAPedalHasChanged([ValueSource(nameof(PresetNames))] string name)
+    {
+        var preset = RigPreset.BuiltIn.First(p => p.Name == name);
+        foreach (var state in preset.BeforeAmp.Concat(preset.AfterAmp))
+        {
+            var pedal = PedalCatalog.Create(state)!;
+            Assert.That(state.Matches(pedal), $"{state.Name} as loaded");
+            Assert.That(JsonSerializer.Deserialize<PedalState>(JsonSerializer.Serialize(pedal.GetState()))!.Matches(pedal), $"{state.Name} as saved");
+            foreach (var knob in pedal.Parameters)
+            {
+                var original = knob.Value;
+                var step = 0.02f * (knob.Maximum - knob.Minimum); // one arrow key press
+                knob.Value = original + (original + step > knob.Maximum ? -step : step);
+                Assert.That(state.Matches(pedal), Is.False, $"{state.Name} {knob.Name}");
+                knob.Value = original;
+            }
+            pedal.IsOn = !pedal.IsOn;
+            Assert.That(state.Matches(pedal), Is.False, $"{state.Name} switched");
+        }
+    }
+
+    [Test]
     public void SwitchingAPedalOnKeepsASimilarLevel([ValueSource(nameof(PedalNames))] string name)
     {
         var (recording, sampleRate) = RecordingSource.LoadWav(AmpCatalog.DemoRecording);

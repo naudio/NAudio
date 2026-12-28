@@ -15,7 +15,6 @@ namespace NAudioGuitarRig.Controls;
 public class Knob : RangeBase
 {
     private const double SweepDegrees = 270;
-    private const double DragPixels = 180; // to go from minimum to maximum
 
     public static readonly DependencyProperty DefaultValueProperty = DependencyProperty.Register(
         nameof(DefaultValue), typeof(double), typeof(Knob), new PropertyMetadata(0.0));
@@ -57,7 +56,10 @@ public class Knob : RangeBase
         set => SetValue(MarkBrushProperty, value);
     }
 
-    private double Position
+    /// <summary>How far to drag to go from minimum to maximum.</summary>
+    protected virtual double DragPixels => 180;
+
+    protected double Position
     {
         get => Maximum > Minimum ? (Value - Minimum) / (Maximum - Minimum) : 0;
         set => SetCurrentValue(ValueProperty, Minimum + Math.Clamp(value, 0, 1) * (Maximum - Minimum));

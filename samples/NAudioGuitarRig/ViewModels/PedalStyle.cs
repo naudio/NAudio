@@ -23,6 +23,23 @@ public sealed record PedalStyle(Color Light, Color Dark, Color Ink, string Tagli
         // Ears, eyes and whiskers.
         ["Black Rodent"] = Paint(0x4A4A4E, 0x121214, 0xF2F2F2, "DISTORTION",
             "M28,16 A9,9 0 1 1 42,8 M48,8 A9,9 0 1 1 62,16 M28,16 L45,42 L62,16 Q45,2 28,16 M38,20 L39,21 M51,20 L52,21 M40,34 L20,30 M41,37 L20,40 M50,34 L70,30 M49,37 L70,40"),
+        // The sliders take the place of the artwork.
+        ["White Lines"] = Paint(0xFBFBF8, 0xC9CCD0, 0x24282E, "GRAPHIC EQUALIZER", ""),
+        // Two reels and the tape between them.
+        ["Rust Tape"] = Paint(0xD98A54, 0x7A3514, 0xFFF1DF, "TAPE ECHO",
+            "M8,18 A12,12 0 1 1 32,18 A12,12 0 1 1 8,18 M17,18 A3,3 0 1 1 23,18 A3,3 0 1 1 17,18 M58,18 A12,12 0 1 1 82,18 A12,12 0 1 1 58,18 M67,18 A3,3 0 1 1 73,18 A3,3 0 1 1 67,18 M10,25 L34,40 L56,40 L80,25"),
+        // Buckets passing water along.
+        ["Cocoa Bucket"] = Paint(0xA98467, 0x4B3222, 0xFFF4E6, "ANALOG DELAY",
+            "M4,16 L24,16 L20,38 L8,38 Z M4,16 Q14,2 24,16 M35,16 L55,16 L51,38 L39,38 Z M35,16 Q45,2 55,16 M39,27 L51,27 M66,16 L86,16 L82,38 L70,38 Z M66,16 Q76,2 86,16 M69,32 L83,32"),
+        // The corner of a room.
+        ["Moss Room"] = Paint(0x9DB36B, 0x46581F, 0xFBFFEC, "ROOM REVERB",
+            "M6,4 L30,14 L30,34 L6,44 M84,4 L60,14 L60,34 L84,44 M30,14 L60,14 M30,34 L60,34 M40,34 L40,21 L50,21 L50,34"),
+        // A coiled spring.
+        ["Mint Spring"] = Paint(0xB5EBD3, 0x4FA586, 0x103A2C, "SPRING REVERB",
+            "M2,24 L12,24 C12,4 26,4 26,24 C26,42 18,42 18,24 C18,4 36,4 36,24 C36,42 28,42 28,24 C28,4 46,4 46,24 C46,42 38,42 38,24 C38,4 56,4 56,24 C56,42 48,42 48,24 C48,4 66,4 66,24 C66,42 58,42 58,24 C58,4 76,4 76,24 L88,24"),
+        // A steel sheet hung in a frame.
+        ["Pearl Plate"] = Paint(0xEDE6F2, 0xA79DB8, 0x352C45, "PLATE REVERB",
+            "M4,4 L86,4 L86,44 L4,44 Z M16,12 L74,12 L74,36 L16,36 Z M4,4 L16,12 M86,4 L74,12 M86,44 L74,36 M4,44 L16,36 M30,30 L42,18 M44,30 L56,18"),
         // A moon through its phases.
         ["Amber Phase"] = Paint(0xF7A93B, 0xC25A0C, 0x2B1605, "PHASER",
             "M4,24 A9,9 0 1 1 22,24 A9,9 0 1 1 4,24 M36,24 A9,9 0 1 1 54,24 A9,9 0 1 1 36,24 M45,15 Q38,24 45,33 M68,24 A9,9 0 1 1 86,24 A9,9 0 1 1 68,24 M77,15 Q90,24 77,33"),
@@ -39,7 +56,7 @@ public sealed record PedalStyle(Color Light, Color Dark, Color Ink, string Tagli
         ["Blue Echo"] = Paint(0x5B9BE0, 0x1B3F8C, 0xF2F6FF, "DIGITAL DELAY",
             "M6,4 L6,40 M22,10 L22,38 M37,15 L37,36 M51,19 L51,34 M64,23 L64,32 M76,26 L76,31 M87,28 L87,30"),
         // Arches receding down a hall.
-        ["Violet Hall"] = Paint(0xA586D6, 0x4A2C7E, 0xFBF3FF, "REVERB",
+        ["Violet Hall"] = Paint(0xA586D6, 0x4A2C7E, 0xFBF3FF, "HALL REVERB",
             "M4,40 L4,24 A41,24 0 0 1 86,24 L86,40 M18,40 L18,27 A27,17 0 0 1 72,27 L72,40 M31,40 L31,30 A14,11 0 0 1 59,30 L59,40"),
     };
 

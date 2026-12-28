@@ -38,6 +38,11 @@ public sealed class PedalViewModel : ObservableObject
 
     public string Tagline { get; }
 
+    /// <summary>Too many controls for knobs, so they are drawn as a row of sliders in place of the artwork.</summary>
+    public bool HasSliders => Knobs.Count > 4;
+
+    public bool HasKnobs => !HasSliders;
+
     public IReadOnlyList<KnobViewModel> Knobs { get; }
 
     public Brush Enclosure { get; }

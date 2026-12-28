@@ -37,6 +37,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private RigPreset? selectedPreset;
     private RigPreset? loadingPreset;
     private string presetName = "";
+    private string presetNote = "";
     private bool isAfterPage;
 
     private RigFile selectedAmp;
@@ -178,7 +179,18 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public string PresetName
     {
         get => presetName;
-        set => Set(ref presetName, value);
+        set
+        {
+            if (Set(ref presetName, value))
+                UpdatePresetNote();
+        }
+    }
+
+    /// <summary>Says if the rig is no longer what the preset name suggests. Otherwise empty.</summary>
+    public string PresetNote
+    {
+        get => presetNote;
+        private set => Set(ref presetNote, value);
     }
 
     public Command SavePresetCommand { get; }
@@ -451,9 +463,30 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         LoadCabinet(selectedCabinet);
         if (!SamePedals(PedalsBeforeAmp, preset.BeforeAmp) || !SamePedals(PedalsAfterAmp, preset.AfterAmp))
             SetPedals(preset);
+        UpdatePresetNote();
 
         static bool SamePedals(IEnumerable<PedalViewModel> pedals, IReadOnlyList<PedalState>? states) =>
             JsonSerializer.Serialize(pedals.Select(p => p.Pedal.GetState())) == JsonSerializer.Serialize(states);
+    }
+
+    private void UpdatePresetNote()
+    {
+        if (loadingPreset != null)
+            return; // half of the rig is still the old one
+        PresetNote = FindPreset(presetName) is not { } preset ? "Not saved"
+            : IsUnchanged(preset) ? ""
+            : "Edited";
+    }
+
+    private bool IsUnchanged(RigPreset preset)
+    {
+        return Same(selectedAmp.Key, preset.Amp) && Same(selectedCabinet.Key, preset.Cabinet)
+            && SameSide(PedalsBeforeAmp, preset.BeforeAmp) && SameSide(PedalsAfterAmp, preset.AfterAmp);
+
+        static bool Same(string key, string? saved) => string.Equals(key, saved, StringComparison.OrdinalIgnoreCase);
+
+        static bool SameSide(ObservableCollection<PedalViewModel> pedals, IReadOnlyList<PedalState>? states) =>
+            pedals.Count == (states?.Count ?? 0) && pedals.Select((pedal, i) => states![i].Matches(pedal.Pedal)).All(same => same);
     }
 
     private void SetPedals(RigPreset preset)
@@ -506,6 +539,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         else
             Presets[Presets.IndexOf(existing)] = preset;
         ShowPreset(preset);
+        UpdatePresetNote();
         Status = $"Saved {name}.";
     }
 
@@ -533,6 +567,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         Presets.Remove(preset);
         ShowPreset(null);
         PresetName = preset.Name;
+        UpdatePresetNote();
         Status = $"Deleted {preset.Name}. Press Save to put it back.";
     }
 
@@ -752,8 +787,12 @@ public sealed class RigViewModel : ObservableObject, IDisposable
             Status = "Muted: the output was stuck at full level, which usually means feedback.";
         }
 
+        // Checking now and then is simpler than having every knob, switch and list report changes.
+        if (++meterTicks % 4 == 0)
+            UpdatePresetNote();
+
         // Numbers are unreadable if they change as fast as the meters.
-        if (++meterTicks % 10 != 0)
+        if (meterTicks % 10 != 0)
             return;
         var meter = asio.IsRunning ? asio.Meter : recording?.Meter;
         if (meter == null)

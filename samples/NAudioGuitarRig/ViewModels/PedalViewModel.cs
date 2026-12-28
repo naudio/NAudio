@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
+using NAudio.Effects;
 using NAudioGuitarRig.Engine;
 
 namespace NAudioGuitarRig.ViewModels;
@@ -11,14 +12,17 @@ public sealed class PedalViewModel : ObservableObject
 {
     private bool canMoveLeft;
     private bool canMoveRight;
+    private readonly EffectParameter? stereoSwitch;
 
     /// <param name="pedal">The pedal to show.</param>
+    /// <param name="isStereo">Whether it is after the amp, where it can use both speakers.</param>
     /// <param name="move">Moves this pedal one place left (-1) or right (1).</param>
     /// <param name="remove">Takes this pedal off the board.</param>
-    public PedalViewModel(RigPedal pedal, Action<PedalViewModel, int> move, Action<PedalViewModel> remove)
+    public PedalViewModel(RigPedal pedal, bool isStereo, Action<PedalViewModel, int> move, Action<PedalViewModel> remove)
     {
         Pedal = pedal;
-        Knobs = [.. pedal.Parameters.Select(p => new KnobViewModel(p))];
+        Knobs = [.. pedal.Parameters.Where(p => p.Kind == EffectParameterKind.Continuous).Select(p => new KnobViewModel(p))];
+        stereoSwitch = isStereo ? pedal.Parameters.FirstOrDefault(p => p.Name == PedalCatalog.StereoName) : null;
         var style = PedalStyle.For(pedal.Name);
         Tagline = style.Tagline;
         Enclosure = new LinearGradientBrush(style.Light, style.Dark, 65);
@@ -44,6 +48,19 @@ public sealed class PedalViewModel : ObservableObject
     public bool HasKnobs => !HasSliders;
 
     public IReadOnlyList<KnobViewModel> Knobs { get; }
+
+    public bool HasStereoSwitch => stereoSwitch != null;
+
+    public bool IsWide
+    {
+        get => stereoSwitch?.Value > 0.5f;
+        set
+        {
+            if (stereoSwitch != null)
+                stereoSwitch.Value = value ? 1f : 0f;
+            Notify();
+        }
+    }
 
     public Brush Enclosure { get; }
 

@@ -470,6 +470,34 @@
         </Setter>
     </Style>
 
+    <!-- A small slide switch with its label underneath -->
+    <Style TargetType="ToggleButton" x:Key="SlideSwitch">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <StackPanel Background="Transparent">
+                        <Border x:Name="Slot" Width="32" Height="16" CornerRadius="4" Background="#FF17161A" BorderBrush="#90000000" BorderThickness="1">
+                            <Border x:Name="Slider" Width="14" Margin="1" CornerRadius="3" HorizontalAlignment="Left" Background="#FF8A8A92" />
+                        </Border>
+                        <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="9" FontWeight="Bold"
+                                   HorizontalAlignment="Center" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Slider" Property="HorizontalAlignment" Value="Right" />
+                            <Setter TargetName="Slider" Property="Background" Value="#FFF4F4F6" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Slot" Property="BorderBrush" Value="#FFFFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:PedalViewModel}">
         <StackPanel VerticalAlignment="Center">
             <Grid Width="222" Height="356" Margin="12,0">
@@ -576,6 +604,10 @@
                                 </Ellipse.Style>
                             </Ellipse>
                         </DockPanel>
+                        <ToggleButton Style="{StaticResource SlideSwitch}" Content="STEREO" Foreground="{Binding Ink}" IsChecked="{Binding IsWide}"
+                                      HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,34"
+                                      ToolTip="Spread this pedal between the speakers" AutomationProperties.Name="Stereo"
+                                      Visibility="{Binding HasStereoSwitch, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
                 </Border>
             </Grid>

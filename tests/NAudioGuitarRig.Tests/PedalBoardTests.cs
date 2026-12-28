@@ -51,7 +51,7 @@ public class PedalBoardTests
             foreach (var knob in pedal.Parameters)
             {
                 var original = knob.Value;
-                var step = 0.02f * (knob.Maximum - knob.Minimum); // one arrow key press
+                var step = knob.Kind == EffectParameterKind.Toggle ? 1f : 0.02f * (knob.Maximum - knob.Minimum); // one arrow key press
                 knob.Value = original + (original + step > knob.Maximum ? -step : step);
                 Assert.That(state.Matches(pedal), Is.False, $"{state.Name} {knob.Name}");
                 knob.Value = original;
@@ -79,7 +79,7 @@ public class PedalBoardTests
     [Test]
     public void TurningAKnobDoesNotClick([ValueSource(nameof(PedalNames))] string name)
     {
-        foreach (var knob in PedalCatalog.Create(name).Parameters.Select(p => p.Name))
+        foreach (var knob in PedalCatalog.Create(name).Parameters.Where(p => p.Kind == EffectParameterKind.Continuous).Select(p => p.Name))
         {
             // Some positions are rougher than others, as more drive makes sharper corners.
             var steady = Enumerable.Range(0, 5).Max(i => Roughness(name, knob, i / 4f, 0f));
@@ -114,6 +114,38 @@ public class PedalBoardTests
                 largest = Math.Max(largest, Math.Abs(signal[i] - 2 * signal[i - 1] + signal[i - 2]));
             return largest;
         }
+    }
+
+    [Test]
+    public void StereoSwitchSpreadsTheSoundWithoutAClick([Values("Amber Phase", "Aqua Chorus", "Crimson Trem", "Blue Echo")] string name)
+    {
+        var pedal = PedalCatalog.Create(name);
+        var stereo = pedal.Parameters.Single(p => p.Name == PedalCatalog.StereoName);
+        Assert.That(stereo.Value, Is.Zero);
+        pedal.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, 2));
+        const int second = Signals.SampleRate;
+        var signal = Signals.Sine(110, 0.1, second * 9).SelectMany(x => new[] { x, x }).ToArray();
+        for (var i = 0; i < signal.Length; i += 128)
+        {
+            if (i == (second * 3 + 128) / 64 * 128) // near a peak of the note, where a sudden change would show most
+                stereo.Value = 1f;
+            if (i == (second * 6 + 128) / 64 * 128)
+                stereo.Value = 0f;
+            pedal.Process(signal.AsSpan(i, 128));
+        }
+        // A steady note makes the echoes of either pattern similar in level, but not in timing.
+        var before = Difference(0, 3);
+        var during = Difference(3, 6);
+        TestContext.Out.WriteLine($"{name}: sides differ by {during:F4}, roughness {Bend(0, 3):F5} before and {Bend(3, 9):F5} after");
+        Assert.That(before, Is.Zero, "off is the same on both sides");
+        Assert.That(during, Is.GreaterThan(0.01));
+        Assert.That(Bend(3, 9), Is.LessThan(Math.Max(Bend(1, 3) * 1.5, 0.0004)), "it clicked");
+
+        double Difference(int from, int to) =>
+            Enumerable.Range(from * second, (to - from) * second).Max(i => Math.Abs(signal[i * 2] - signal[i * 2 + 1]));
+
+        double Bend(int from, int to) => Enumerable.Range(from * second * 2 + 4, (to - from) * second * 2 - 4)
+            .Max(i => Math.Abs(signal[i] - 2 * signal[i - 2] + signal[i - 4]));
     }
 
     [Test]

@@ -384,13 +384,13 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         {
             if (side.Count >= PedalsPerSide)
                 return;
-            side.Add(MakePedal(PedalCatalog.Create(name)));
+            side.Add(MakePedal(PedalCatalog.Create(name), side == PedalsAfterAmp));
             IsAfterPage = side == PedalsAfterAmp;
             UpdateBoard();
         }));
     }
 
-    private PedalViewModel MakePedal(RigPedal pedal) => new(pedal, MovePedal, RemovePedal);
+    private PedalViewModel MakePedal(RigPedal pedal, bool isAfterAmp) => new(pedal, isAfterAmp, MovePedal, RemovePedal);
 
     private void MovePedal(PedalViewModel pedal, int direction)
     {
@@ -407,7 +407,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         else if (isBefore == direction > 0 && (isBefore ? HasRoomAfterAmp : HasRoomBeforeAmp))
         {
             // Across the amp, where it runs in stereo rather than mono, so it takes a copy.
-            var copy = MakePedal(PedalCatalog.Create(pedal.Pedal.GetState())!);
+            var copy = MakePedal(PedalCatalog.Create(pedal.Pedal.GetState())!, isAfterAmp: isBefore);
             side.RemoveAt(from);
             if (isBefore)
                 PedalsAfterAmp.Insert(0, copy);
@@ -538,7 +538,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         {
             side.Clear();
             foreach (var pedal in (states ?? []).Select(PedalCatalog.Create).OfType<RigPedal>().Take(PedalsPerSide))
-                side.Add(MakePedal(pedal));
+                side.Add(MakePedal(pedal, side == PedalsAfterAmp));
         }
     }
 

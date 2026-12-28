@@ -11,6 +11,9 @@ public static class PedalCatalog
     /// <summary>Stops short of 1 so the repeats always die away.</summary>
     private const float MaxFeedback = 0.9f;
 
+    /// <summary>The switch that spreads a pedal between the speakers. It does nothing before the amp, which is mono.</summary>
+    public const string StereoName = "Stereo";
+
     private static readonly (string Name, Func<RigPedal> Create)[] Pedals =
     [
         ("Silver Press", CreateCompressor),
@@ -86,10 +89,12 @@ public static class PedalCatalog
     {
         var effect = new PhaserEffect { Stages = 4, MinFrequency = 200f, MaxFrequency = 1800f, RateHz = 0.6f };
         var resonance = Smooth(0.25f, v => effect.Feedback = v * 0.8f);
-        return new RigPedal("Amber Phase", effect, [resonance],
+        var width = StereoWidth(v => effect.StereoPhase = v);
+        return new RigPedal("Amber Phase", effect, [resonance, width],
             EffectParameter.Continuous("Rate", "Hz", 0.1f, 5f, () => effect.RateHz, v => effect.RateHz = v),
             Dial("Resonance", resonance),
-            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v),
+            StereoSwitch(width));
     }
 
     public static RigPedal CreateChorus()
@@ -98,10 +103,12 @@ public static class PedalCatalog
         // a depth of up to 5 ms always fits.
         var effect = new ChorusEffect { BaseDelayMs = 7f, RateHz = 0.8f };
         var depth = Smooth(0.5f, v => effect.DepthMs = v * 5f);
-        return new RigPedal("Aqua Chorus", effect, [depth],
+        var width = StereoWidth(v => effect.StereoPhase = v);
+        return new RigPedal("Aqua Chorus", effect, [depth, width],
             EffectParameter.Continuous("Rate", "Hz", 0.1f, 5f, () => effect.RateHz, v => effect.RateHz = v),
             Dial("Depth", depth),
-            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v),
+            StereoSwitch(width));
     }
 
     /// <summary>A chorus without the dry signal, which leaves only the pitch wobble.</summary>
@@ -118,9 +125,11 @@ public static class PedalCatalog
     {
         var effect = new TremoloEffect { RateHz = 5f };
         var depth = Smooth(0.6f, v => effect.Depth = v);
-        return new RigPedal("Crimson Trem", effect, [depth],
+        var width = StereoWidth(v => effect.StereoPhase = v);
+        return new RigPedal("Crimson Trem", effect, [depth, width],
             EffectParameter.Continuous("Rate", "Hz", 0.5f, 12f, () => effect.RateHz, v => effect.RateHz = v),
-            Dial("Depth", depth));
+            Dial("Depth", depth),
+            StereoSwitch(width));
     }
 
     public static RigPedal CreateDelay()
@@ -130,7 +139,8 @@ public static class PedalCatalog
         return new RigPedal("Blue Echo", effect, [time],
             EffectParameter.Continuous("Time", "ms", 40f, 1000f, () => time.Target, v => time.Target = v),
             Dial("Repeats", () => effect.Feedback / MaxFeedback, v => effect.Feedback = v * MaxFeedback),
-            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v),
+            EffectParameter.Toggle(StereoName, () => effect.PingPong, v => effect.PingPong = v));
     }
 
     /// <summary>Seven sliders and a level. After the amp, it does the job of the amp's tone controls.</summary>
@@ -241,6 +251,13 @@ public static class PedalCatalog
     private static Glide Smooth(float value, Action<float> apply) => new(value, 20, apply);
 
     private static EffectParameter Dial(string name, Glide glide) => Dial(name, () => glide.Target, v => glide.Target = v);
+
+    /// <summary>The angle between the sweeps of the two sides. It changes slowly, as it bends the pitch of a chorus.</summary>
+    private static Glide StereoWidth(Action<float> apply) => new(0f, 150, apply);
+
+    /// <summary>Makes one side sweep up as the other sweeps down.</summary>
+    private static EffectParameter StereoSwitch(Glide width) =>
+        EffectParameter.Toggle(StereoName, () => width.Target > 0f, on => width.Target = on ? 180f : 0f);
 
     /// <summary>A knob marked 0 to 10 for a property that runs from 0 to 1.</summary>
     private static EffectParameter Dial(string name, Func<float> get, Action<float> set) =>

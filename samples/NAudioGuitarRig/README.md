@@ -27,8 +27,9 @@ plate reverbs are always in stereo there.
 The drives are in the style of a Tube Screamer (Jade Drive), a Klon Centaur (Golden Steed), a BOSS Blues
 Driver (Sky Blues) and a RAT (Black Rodent). As on a RAT, the Rodent's filter knob takes treble away.
 
-The amp has no tone controls, as a capture is of one setting. Put the equalizer after the amp to shape
-its sound, or before it to change what drives it. Turn **Repeats** right up on the tape and analog delays
+A capture is of an amp at one setting, so **Bass**, **Middle** and **Treble** shape the sound that comes out of
+it, by up to 12 dB either way, rather than copying a particular amp's controls. At 5 they do nothing. For finer
+changes put the equalizer after the amp, or put it before the amp to change what drives it. Turn **Repeats** right up on the tape and analog delays
 and the echoes keep going by themselves. For a slapback echo, use the tape one at about 115 ms with Repeats
 nearly off, as the Rockabilly preset does.
 
@@ -46,8 +47,8 @@ Click one to load it, or press **Delete** to remove it from your computer.
 
 ## Presets
 
-To save a preset, type a new name in the preset box and press **Save**. Presets hold the pedals, amp and
-cabinet, but not the input and master volumes. They are kept in `%LocalAppData%\NAudioGuitarRig`.
+To save a preset, type a new name in the preset box and press **Save**. Presets hold the pedals, amp,
+tone controls and cabinet, but not the input and master volumes. They are kept in `%LocalAppData%\NAudioGuitarRig`.
 The rig comes back as you left it, and **Edited** next to the name means it differs from the saved preset.
 Press **Reload** to undo your changes.
 
@@ -63,7 +64,7 @@ If you hear crackles, watch **Late buffers** at the bottom right and choose a la
 - `Engine/` has the audio code and doesn't use WPF. `RigChain` is the signal path, `AsioRig` runs it live,
   `RecordingSource` runs it on a recording, and `DriveEffect` is the base of the four drives, which model
   the clipping stages of the originals.
-  `VintageDelayEffect`, `RecordedReverbEffect` and `GraphicEqEffect` were written for this sample too. The
+  `ToneStackEffect`, `VintageDelayEffect`, `RecordedReverbEffect` and `GraphicEqEffect` were written for this sample too. The
   other pedals use NAudio's own effects. `PedalCatalog` builds them all, and `Tuner` finds the pitch.
 - `Tone3000/` signs in to TONE3000 and downloads tones. The publishable key in `Tone3000Client` belongs to this
   sample. If you build your own app on it, get one from the settings page of your account, and read their

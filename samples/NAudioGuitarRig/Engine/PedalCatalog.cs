@@ -11,6 +11,8 @@ public static class PedalCatalog
     /// <summary>Stops short of 1 so the repeats always die away.</summary>
     private const float MaxFeedback = 0.9f;
 
+    public const string AmpToneName = "Amp Tone";
+
     /// <summary>The switch that spreads a pedal between the speakers. It does nothing before the amp, which is mono.</summary>
     public const string StereoName = "Stereo";
 
@@ -48,12 +50,7 @@ public static class PedalCatalog
         if (!Names.Contains(state.Name))
             return null;
         var pedal = Create(state.Name);
-        pedal.IsOn = state.IsOn;
-        foreach (var knob in pedal.Parameters)
-        {
-            if (state.Knobs?.TryGetValue(knob.Name, out var value) == true)
-                knob.Value = Math.Clamp(value, knob.Minimum, knob.Maximum);
-        }
+        pedal.SetState(state);
         return pedal;
     }
 
@@ -143,7 +140,23 @@ public static class PedalCatalog
             EffectParameter.Toggle(StereoName, () => effect.PingPong, v => effect.PingPong = v));
     }
 
-    /// <summary>Seven sliders and a level. After the amp, it does the job of the amp's tone controls.</summary>
+    /// <summary>
+    /// The amp's own knobs. They work just like a pedal's, but are always there, so they aren't
+    /// in the list of pedals.
+    /// </summary>
+    public static RigPedal CreateAmpTone()
+    {
+        var effect = new ToneStackEffect();
+        var glides = new Glide[3];
+        for (var i = 0; i < glides.Length; i++)
+        {
+            var band = i;
+            glides[i] = Smooth(0.5f, v => effect.SetGain(band, (v - 0.5f) * 2f * ToneStackEffect.RangeDb));
+        }
+        return new RigPedal(AmpToneName, effect, glides, Dial("Bass", glides[0]), Dial("Middle", glides[1]), Dial("Treble", glides[2]));
+    }
+
+    /// <summary>Seven sliders and a level, for finer changes than the amp's tone controls can make.</summary>
     public static RigPedal CreateEqualizer()
     {
         var effect = new GraphicEqEffect();

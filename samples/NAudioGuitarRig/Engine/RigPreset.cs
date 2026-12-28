@@ -18,12 +18,19 @@ public sealed record PedalState(string Name, bool IsOn, IReadOnlyDictionary<stri
 }
 
 /// <summary>
-/// A whole sound: the pedals in order, the amp and the cabinet. The input and master
+/// A whole sound: the pedals in order, the amp with its tone controls, and the cabinet. The input and master
 /// volumes aren't included, as they suit the guitar and the room rather than the sound.
 /// Amps and cabinets are stored as their <see cref="RigFile.Key"/>.
+/// <paramref name="AmpTone"/> is null in presets saved before the amp had tone controls.
 /// </summary>
-public sealed record RigPreset(string Name, IReadOnlyList<PedalState> BeforeAmp, IReadOnlyList<PedalState> AfterAmp, string Amp, string Cabinet)
+public sealed record RigPreset(string Name, IReadOnlyList<PedalState> BeforeAmp, IReadOnlyList<PedalState> AfterAmp, string Amp, string Cabinet,
+    PedalState? AmpTone = null)
 {
+    private static readonly PedalState FlatTone = new(PedalCatalog.AmpToneName, true);
+
+    /// <summary>The tone controls to use, which are flat if none were saved.</summary>
+    public PedalState GetAmpTone() => AmpTone ?? FlatTone;
+
     /// <summary>The presets that come with the sample. The first is the starting point.</summary>
     public static IReadOnlyList<RigPreset> BuiltIn { get; } =
     [

@@ -99,7 +99,7 @@
                         </Border.Effect>
                     </Border>
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Height="172" CornerRadius="12,12,3,3" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
+                        <Border DockPanel.Dock="Top" Height="212" CornerRadius="12,12,3,3" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
                             <Border BorderBrush="{StaticResource Gold}" BorderThickness="1.5" CornerRadius="4">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -108,25 +108,26 @@
                                     </LinearGradientBrush>
                                 </Border.Background>
                                 <DockPanel Margin="10,8">
-                                    <ContentControl DockPanel.Dock="Left" Style="{StaticResource LabelledKnob}" Content="{Binding InputKnob}" VerticalAlignment="Center" Width="74" />
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding MasterKnob}" VerticalAlignment="Center" Width="74" />
-                                    <StackPanel VerticalAlignment="Center" Margin="8,0">
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource LogoButton}" Command="{Binding BrowseAmpTonesCommand}"
-                                                    ToolTip="Choose an amp from TONE3000" AutomationProperties.Name="Choose an amp from TONE3000" />
-                                            <TextBlock Text="NEURAL AMP" Foreground="{StaticResource Gold}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" />
-                                        </DockPanel>
-                                        <DockPanel Margin="0,8,0,0">
-                                            <Button DockPanel.Dock="Right" Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadAmpCommand}"
-                                                    ToolTip="Load a Neural Amp Modeler capture (.nam)" AutomationProperties.Name="Load a capture" />
-                                            <ComboBox ItemsSource="{Binding Amps}" SelectedItem="{Binding SelectedAmp}" DisplayMemberPath="Label" AutomationProperties.Name="Amp" />
-                                        </DockPanel>
-                                        <Grid Margin="0,6,0,0" Height="36">
-                                            <TextBlock Text="{Binding AmpDescription}" Foreground="{StaticResource DimText}" FontSize="10.5" HorizontalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding AmpDescription}" />
-                                            <Button Style="{StaticResource ToneBadgeButton}" Content="{Binding AmpBadge}" Command="{Binding ShowAmpToneCommand}" />
-                                        </Grid>
-                                    </StackPanel>
+                                    <DockPanel DockPanel.Dock="Top">
+                                        <TextBlock Text="NEURAL AMP" Foreground="{StaticResource Gold}" VerticalAlignment="Center" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource LogoButton}" Margin="5,0,0,0" Command="{Binding BrowseAmpTonesCommand}"
+                                                ToolTip="Choose an amp from TONE3000" AutomationProperties.Name="Choose an amp from TONE3000" />
+                                        <Button DockPanel.Dock="Right" Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadAmpCommand}"
+                                                ToolTip="Load a Neural Amp Modeler capture (.nam)" AutomationProperties.Name="Load a capture" />
+                                        <ComboBox ItemsSource="{Binding Amps}" SelectedItem="{Binding SelectedAmp}" DisplayMemberPath="Label" AutomationProperties.Name="Amp" />
+                                    </DockPanel>
+                                    <UniformGrid DockPanel.Dock="Bottom" Rows="1">
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding InputKnob}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[0]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[1]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[2]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding MasterKnob}" />
+                                    </UniformGrid>
+                                    <Grid Height="36">
+                                        <TextBlock Text="{Binding AmpDescription}" Foreground="{StaticResource DimText}" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding AmpDescription}" />
+                                        <Button Style="{StaticResource ToneBadgeButton}" Content="{Binding AmpBadge}" Command="{Binding ShowAmpToneCommand}" />
+                                    </Grid>
                                 </DockPanel>
                             </Border>
                         </Border>
@@ -145,7 +146,7 @@
                                     </DrawingBrush>
                                 </Border.Background>
                                 <Grid>
-                                    <Ellipse Width="176" Height="176">
+                                    <Ellipse Width="150" Height="150">
                                         <Ellipse.Fill>
                                             <RadialGradientBrush>
                                                 <GradientStop Color="#90000000" Offset="0" />

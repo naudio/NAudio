@@ -351,6 +351,30 @@ public class PedalBoardTests
     }
 
     [Test]
+    public void PresetsKeepTheAmpTone()
+    {
+        var chain = new RigChain([], []);
+        chain.Begin(Signals.SampleRate);
+        chain.AmpTone.Parameters[2].Value = 8f;
+        var preset = RigPreset.BuiltIn[0] with { AmpTone = chain.AmpTone.GetState() };
+        var copy = JsonSerializer.Deserialize<RigPreset>(JsonSerializer.Serialize(preset))!;
+        Assert.That(copy.GetAmpTone().Matches(chain.AmpTone));
+
+        // Saved before there were tone controls, so it has nothing about them.
+        var old = JsonSerializer.Deserialize<RigPreset>("""{"Name":"Old","BeforeAmp":[],"AfterAmp":[],"Amp":"Crystal Clean","Cabinet":"No cabinet"}""")!;
+        Assert.That(old.GetAmpTone().Matches(chain.AmpTone), Is.False);
+        chain.AmpTone.SetState(old.GetAmpTone());
+        Assert.That(old.GetAmpTone().Matches(chain.AmpTone));
+
+        chain.AmpTone.Parameters[0].Value = 10f;
+        var input = Signals.Sine(50, 0.05, Signals.SampleRate * 2);
+        var output = new float[input.Length * 2];
+        chain.MasterGain.Value = 0f;
+        chain.Process(input, output);
+        Assert.That(output.AsSpan(input.Length).ToArray().Max(), Is.GreaterThan(0.15f), "the knob isn't connected to the rig");
+    }
+
+    [Test]
     public void PresetsAreStoredSafely()
     {
         var folder = Path.Combine(Path.GetTempPath(), "NAudioGuitarRig-" + Guid.NewGuid().ToString("N"));

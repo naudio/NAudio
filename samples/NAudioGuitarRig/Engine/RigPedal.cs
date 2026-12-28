@@ -71,6 +71,21 @@ public sealed class RigPedal : IParameterized, IAudioEffect
 
     public void Reset() => Effect.Reset();
 
+    /// <summary>
+    /// Moves the knobs and footswitch to saved positions. Knobs that weren't saved go back
+    /// to their defaults.
+    /// </summary>
+    public void SetState(PedalState state)
+    {
+        IsOn = state.IsOn;
+        foreach (var knob in Parameters)
+        {
+            knob.Value = state.Knobs?.TryGetValue(knob.Name, out var value) == true
+                ? Math.Clamp(value, knob.Minimum, knob.Maximum)
+                : knob.DefaultValue;
+        }
+    }
+
     /// <summary>The knob positions and footswitch, from which <see cref="PedalCatalog.Create(PedalState)"/> makes a copy.</summary>
     public PedalState GetState() => new(Name, IsOn, Parameters.ToDictionary(p => p.Name, p => p.Value));
 }

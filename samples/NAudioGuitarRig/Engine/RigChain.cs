@@ -9,7 +9,7 @@ using NAudio.Wave;
 namespace NAudioGuitarRig.Engine;
 
 /// <summary>
-/// The whole rig: input trim, pedals, amp and cabinet in mono, then pedals and master
+/// The whole rig: input trim, pedals, amp, tone controls and cabinet in mono, then pedals and master
 /// volume in stereo. It knows nothing about devices or the UI, so ASIO, file playback
 /// and the tests all run the same code.
 /// </summary>
@@ -52,6 +52,9 @@ public sealed class RigChain
     public EffectParameter MasterGain { get; }
 
     public FadingSlot Amp { get; } = new();
+
+    /// <summary>The amp's bass, middle and treble, which stay as they are when the amp is changed.</summary>
+    public RigPedal AmpTone { get; } = PedalCatalog.CreateAmpTone();
 
     public FadingSlot Cabinet { get; } = new();
 
@@ -97,6 +100,7 @@ public sealed class RigChain
         FadingSlot.Prepare(input, monoFormat);
         beforeSlot.Configure(monoFormat);
         Amp.Configure(monoFormat);
+        FadingSlot.Prepare(AmpTone, monoFormat);
         Cabinet.Configure(monoFormat);
         afterSlot.Configure(stereoFormat);
         FadingSlot.Prepare(master, stereoFormat);
@@ -152,6 +156,7 @@ public sealed class RigChain
         inputPeak = MathF.Max(inputPeak, Peak(block));
         beforeSlot.Process(block);
         Amp.Process(block);
+        AmpTone.Process(block);
         Cabinet.Process(block);
 
         for (var i = 0; i < block.Length; i++)
@@ -183,6 +188,7 @@ public sealed class RigChain
         input.Reset();
         beforeSlot.Reset();
         Amp.Reset();
+        AmpTone.Reset();
         Cabinet.Reset();
         afterSlot.Reset();
         master.Reset();
@@ -211,6 +217,7 @@ public sealed class RigChain
     private void ForEachControl(Action<IParameterized> action)
     {
         action(levels);
+        action(AmpTone);
         foreach (var pedal in beforeAmp.Pedals.Concat(afterAmp.Pedals))
             action(pedal);
     }

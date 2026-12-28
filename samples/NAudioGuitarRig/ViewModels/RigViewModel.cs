@@ -78,6 +78,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         chain.MasterGain.Value = settings.MasterGainDb;
         InputKnob = new KnobViewModel(chain.InputGain);
         MasterKnob = new KnobViewModel(chain.MasterGain);
+        ToneKnobs = [.. chain.AmpTone.Parameters.Select(p => new KnobViewModel(p))];
         Tuner = new TunerViewModel(chain.Tuner) { IsOn = settings.TunerOn };
         ChoicesBeforeAmp = [.. PedalCatalog.Names.Select(name => MakeChoice(name, PedalsBeforeAmp))];
         ChoicesAfterAmp = [.. PedalCatalog.Names.Select(name => MakeChoice(name, PedalsAfterAmp))];
@@ -170,6 +171,9 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     public KnobViewModel InputKnob { get; }
 
     public KnobViewModel MasterKnob { get; }
+
+    /// <summary>The amp's bass, middle and treble.</summary>
+    public IReadOnlyList<KnobViewModel> ToneKnobs { get; }
 
     public Command LoadAmpCommand { get; }
 
@@ -500,6 +504,9 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         selectedCabinet = cabinet ?? selectedCabinet;
         Notify(nameof(SelectedCabinet));
         LoadCabinet(selectedCabinet);
+        chain.AmpTone.SetState(preset.GetAmpTone());
+        foreach (var knob in ToneKnobs)
+            knob.Refresh();
         if (!SamePedals(PedalsBeforeAmp, preset.BeforeAmp) || !SamePedals(PedalsAfterAmp, preset.AfterAmp))
             SetPedals(preset);
         UpdatePresetNote();
@@ -520,6 +527,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private bool IsUnchanged(RigPreset preset)
     {
         return Same(selectedAmp.Key, preset.Amp) && Same(selectedCabinet.Key, preset.Cabinet)
+            && preset.GetAmpTone().Matches(chain.AmpTone)
             && SameSide(PedalsBeforeAmp, preset.BeforeAmp) && SameSide(PedalsAfterAmp, preset.AfterAmp);
 
         static bool Same(string key, string? saved) => string.Equals(key, saved, StringComparison.OrdinalIgnoreCase);
@@ -545,7 +553,7 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private RigPreset GetRig(string name) => loadingPreset is { } preset
         ? preset with { Name = name }
         : new RigPreset(name, [.. PedalsBeforeAmp.Select(p => p.Pedal.GetState())], [.. PedalsAfterAmp.Select(p => p.Pedal.GetState())],
-            selectedAmp.Key, selectedCabinet.Key);
+            selectedAmp.Key, selectedCabinet.Key, chain.AmpTone.GetState());
 
     private RigPreset? FindPreset(string? name) => Presets.FirstOrDefault(p => PresetStore.SameName(p.Name, name?.Trim() ?? ""));
 

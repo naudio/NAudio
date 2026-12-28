@@ -48,6 +48,46 @@ public class DelayReverbEqTests
         Assert.That(output.Max(Math.Abs), Is.InRange(1.5, 2.0));
     }
 
+    [TestCase("Bass", 50, 5000)]
+    [TestCase("Middle", 550, 12000)]
+    [TestCase("Treble", 12000, 80)]
+    public void AmpToneKnobsShapeTheirOwnArea(string name, double inside, double outside)
+    {
+        foreach (var (position, decibels) in new[] { (0f, -12), (5f, 0), (10f, 12) })
+        {
+            Assert.That(Gain(inside, position), Is.EqualTo(decibels).Within(1), $"{name} at {position}");
+            Assert.That(Gain(outside, position), Is.EqualTo(0).Within(1), $"{name} at {position}, far away");
+        }
+
+        double Gain(double frequency, float position)
+        {
+            var tone = PedalCatalog.CreateAmpTone();
+            tone.Parameters.First(p => p.Name == name).Value = position;
+            return Signals.Decibels(Signals.Amplitude(Run(tone, Signals.Sine(frequency, 0.1, 96000)), frequency) / 0.1);
+        }
+    }
+
+    [Test]
+    public void AmpToneChangesNothingAtFiveAndDoesNotClick()
+    {
+        var input = Signals.Sine(110, 0.5, 48000);
+        var tone = PedalCatalog.CreateAmpTone();
+        Assert.That(Run(tone, (float[])input.Clone()), Is.EqualTo(input));
+
+        var output = (float[])input.Clone();
+        for (var i = 0; i < output.Length; i += 64)
+        {
+            if (i == 24000) // near a peak of the note
+                tone.SetState(new PedalState(tone.Name, true, new System.Collections.Generic.Dictionary<string, float> { ["Bass"] = 10f, ["Middle"] = 0f, ["Treble"] = 10f }));
+            tone.Process(output.AsSpan(i, 64));
+        }
+        var bend = Enumerable.Range(2, output.Length - 2).Max(i => Math.Abs(output[i] - 2 * output[i - 1] + output[i - 2]));
+        Assert.That(output.AsSpan(36000).ToArray().Max(), Is.GreaterThan(0.6), "the knobs did nothing");
+        Assert.That(bend, Is.LessThan(0.002));
+        tone.SetState(new PedalState(tone.Name, true));
+        Assert.That(tone.Parameters.Select(p => p.Value), Is.All.EqualTo(5f), "knobs that weren't saved should be reset");
+    }
+
     [Test]
     public void DwellKeepsASimilarLevel()
     {
@@ -120,7 +160,7 @@ public class DelayReverbEqTests
             Signals.Decibels(Signals.Rms(signal.AsSpan((int)(from * sampleRate) * 2, (int)((to - from) * sampleRate) * 2)));
     }
 
-    private static float[] Run(AudioEffect effect, float[] signal)
+    private static float[] Run(IAudioEffect effect, float[] signal)
     {
         effect.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, 1));
         effect.Process(signal);

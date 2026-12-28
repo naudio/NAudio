@@ -26,9 +26,15 @@ public sealed class KnobViewModel : ObservableObject
         set
         {
             parameter.Value = (float)value;
-            Notify();
-            Notify(nameof(Text));
+            Refresh();
         }
+    }
+
+    /// <summary>Shows the present value, after something other than the knob has changed it.</summary>
+    public void Refresh()
+    {
+        Notify(nameof(Value));
+        Notify(nameof(Text));
     }
 
     public string Text => parameter.Unit switch

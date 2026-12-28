@@ -42,7 +42,7 @@ internal static class MenuRenderer
             return;
         }
 
-        var byLabel = new Dictionary<string, IConsoleTest>(StringComparer.Ordinal);
+        var byLabel = new Dictionary<string, IConsoleTest>(tests.Count, StringComparer.Ordinal);
         foreach (var t in tests)
         {
             if (!byLabel.TryAdd(t.MenuLocation!.Label, t))
@@ -66,7 +66,7 @@ internal static class MenuRenderer
 
             if (byLabel.TryGetValue(choice, out var picked))
             {
-                InteractiveTestLauncher.Launch(register.CategoryId + "." + picked.Id);
+                InteractiveTestLauncher.Launch(picked);
             }
         }
     }

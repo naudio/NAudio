@@ -1,6 +1,6 @@
 
-
 using NAudioConsoleTest.Shared.Testing;
+using NAudioConsoleTest.MacOS.AudioQueueServices.Tests;
 
 namespace NAudioConsoleTest.MacOS.AudioQueueServices;
 
@@ -10,5 +10,7 @@ public sealed class TestRegistration : TestRegister
     {
         SetCategoryId("MacOS-AudioQueue");
         SetCategoryMenuTitle("Audio Queue Services Tests (Audio Toolbox framework)");
+        RegisterConsoleTest(new PlayAudioFileTest());
+        RegisterConsoleTest(new PlaySineWaveTest());
     }
 }

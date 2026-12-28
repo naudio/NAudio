@@ -11,5 +11,7 @@ public sealed class TestRegistration : TestRegister
         SetCategoryId("MacOS-CoreAudio");
         SetCategoryMenuTitle("Core Audio Framework Tests");
         RegisterConsoleTest(new ListDevicesTest());
+        RegisterConsoleTest(new ListAudioClockDevicesTest());
+        RegisterConsoleTest(new ListHALProcessesTest());
     }
 }

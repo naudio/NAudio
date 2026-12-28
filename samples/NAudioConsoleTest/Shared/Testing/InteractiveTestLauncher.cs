@@ -20,6 +20,12 @@ internal static class InteractiveTestLauncher
             return;
         }
 
+        Launch(test, seed);
+    }
+
+    public static void Launch(IConsoleTest test, IReadOnlyDictionary<string, object?>? seed = null)
+    {
+        ArgumentNullException.ThrowIfNull(test);
         IReadOnlyDictionary<string, object?> values;
         try
         {

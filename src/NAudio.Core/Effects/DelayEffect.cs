@@ -40,6 +40,9 @@ public sealed class DelayEffect : AudioEffect, IParameterized
 
     private DelayLine[] lines = Array.Empty<DelayLine>();
     private float[] dampState = Array.Empty<float>();
+    // How far a change of PingPong has got, 0 (off) to 1 (on). Null until the first
+    // block, which starts in the chosen mode rather than fading to it.
+    private float? pingPongBlend;
 
     /// <summary>Delay time in milliseconds (used when <see cref="TempoSync"/> is false). Default 350 ms.</summary>
     public float DelayMs { get; set; } = 350f;
@@ -59,7 +62,10 @@ public sealed class DelayEffect : AudioEffect, IParameterized
     /// <summary>Note division, used when <see cref="TempoSync"/> is true. Default quarter note.</summary>
     public NoteDivision Division { get; set; } = NoteDivision.Quarter;
 
-    /// <summary>When true (and stereo), echoes alternate between left and right.</summary>
+    /// <summary>
+    /// When true (and stereo), echoes alternate between left and right. Can be
+    /// changed while playing: later echoes fade to the new pattern.
+    /// </summary>
     public bool PingPong { get; set; }
 
     /// <summary>
@@ -86,6 +92,7 @@ public sealed class DelayEffect : AudioEffect, IParameterized
         for (var ch = 0; ch < format.Channels; ch++)
             lines[ch] = new DelayLine(max);
         dampState = new float[format.Channels];
+        pingPongBlend = null;
     }
 
     /// <inheritdoc />
@@ -99,10 +106,28 @@ public sealed class DelayEffect : AudioEffect, IParameterized
         var dampCoeff = 1f - Math.Clamp(Damping, 0f, 1f) * 0.95f;
 
         var pingPong = PingPong && channels == 2;
+        var blendTarget = pingPong ? 1f : 0f;
+        var blend = pingPongBlend ?? blendTarget;
+        var blendStep = 1f / (0.02f * SampleRate); // 20 ms, so that switching doesn't click
 
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
-            if (pingPong)
+            if (blend != blendTarget)
+            {
+                blend = pingPong ? MathF.Min(1f, blend + blendStep) : MathF.Max(0f, blend - blendStep);
+                var dl = lines[0].Read(delaySamples);
+                var dr = lines[1].Read(delaySamples);
+                dampState[0] += dampCoeff * (dl - dampState[0]);
+                dampState[1] += dampCoeff * (dr - dampState[1]);
+                var mono = (buffer[i] + buffer[i + 1]) * 0.5f;
+                var straightL = buffer[i] + dampState[0] * feedback;
+                var straightR = buffer[i + 1] + dampState[1] * feedback;
+                lines[0].Write(straightL + blend * (mono + dampState[1] * feedback - straightL));
+                lines[1].Write(straightR + blend * (dampState[0] * feedback - straightR));
+                buffer[i] = dl;
+                buffer[i + 1] = dr;
+            }
+            else if (pingPong)
             {
                 var dl = lines[0].Read(delaySamples);
                 var dr = lines[1].Read(delaySamples);
@@ -128,6 +153,7 @@ public sealed class DelayEffect : AudioEffect, IParameterized
                 }
             }
         }
+        pingPongBlend = blend;
     }
 
     /// <inheritdoc />
@@ -137,5 +163,6 @@ public sealed class DelayEffect : AudioEffect, IParameterized
         foreach (var line in lines)
             line.Reset();
         Array.Clear(dampState);
+        pingPongBlend = null;
     }
 }

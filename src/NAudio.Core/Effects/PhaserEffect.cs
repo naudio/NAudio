@@ -22,7 +22,8 @@ public sealed class PhaserEffect : AudioEffect, IParameterized
         EffectParameter.Continuous("Min Freq", "Hz", 50f, 2000f, () => MinFrequency, v => MinFrequency = v),
         EffectParameter.Continuous("Max Freq", "Hz", 200f, 8000f, () => MaxFrequency, v => MaxFrequency = v),
         EffectParameter.Continuous("Rate", "Hz", 0.05f, 5f, () => RateHz, v => RateHz = v),
-        EffectParameter.Continuous("Feedback", "", -0.95f, 0.95f, () => Feedback, v => Feedback = v)
+        EffectParameter.Continuous("Feedback", "", -0.95f, 0.95f, () => Feedback, v => Feedback = v),
+        EffectParameter.Continuous("Stereo Phase", "°", 0f, 180f, () => StereoPhase, v => StereoPhase = v)
     ];
 
     private Lfo? lfo;
@@ -54,6 +55,13 @@ public sealed class PhaserEffect : AudioEffect, IParameterized
 
     /// <summary>Feedback amount, -0.99 to 0.99. Default 0.3.</summary>
     public float Feedback { get; set; } = 0.3f;
+
+    /// <summary>
+    /// How far the sweep of the right channel runs ahead of the left, in degrees.
+    /// 180 makes them move in opposite directions, for the widest sound. Default 0,
+    /// which treats every channel the same. No effect on mono.
+    /// </summary>
+    public float StereoPhase { get; set; }
 
     /// <summary>
     /// Creates a phaser with a 50/50 default mix.
@@ -91,17 +99,17 @@ public sealed class PhaserEffect : AudioEffect, IParameterized
         var nyquist = SampleRate * 0.5f;
         var lo = Math.Clamp(MathF.Min(MinFrequency, MaxFrequency), 20f, nyquist - 1f);
         var hi = Math.Clamp(MathF.Max(MinFrequency, MaxFrequency), 20f, nyquist - 1f);
+        var phaseOffset = StereoPhase / 360f;
 
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
-            var mod = 0.5f * (1f + lfo.Process());
-            var fc = lo + (hi - lo) * mod;
-            // First-order all-pass coefficient for this corner frequency.
-            var t = MathF.Tan(MathF.PI * fc / SampleRate);
-            var a1 = (t - 1f) / (t + 1f);
+            var rightLfo = phaseOffset == 0f ? 0f : lfo.Peek(phaseOffset);
+            var left = CoefficientFor(lfo.Process());
+            var right = phaseOffset == 0f ? left : CoefficientFor(rightLfo);
 
             for (var ch = 0; ch < channels; ch++)
             {
+                var a1 = (ch & 1) == 0 ? left : right;
                 var x = buffer[i + ch] + feedback * lastOut[ch];
                 for (var s = 0; s < stages; s++)
                 {
@@ -113,6 +121,15 @@ public sealed class PhaserEffect : AudioEffect, IParameterized
                 lastOut[ch] = x;
                 buffer[i + ch] = x;
             }
+        }
+
+        // First-order all-pass coefficient for the corner frequency at this point in the sweep.
+        float CoefficientFor(float lfoValue)
+        {
+            var mod = 0.5f * (1f + lfoValue);
+            var fc = lo + (hi - lo) * mod;
+            var t = MathF.Tan(MathF.PI * fc / SampleRate);
+            return (t - 1f) / (t + 1f);
         }
     }
 

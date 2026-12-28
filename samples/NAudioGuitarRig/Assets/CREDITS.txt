@@ -1,4 +1,4 @@
-The captures, cabinets, reverbs and guitar recording that come with this sample were made
+The captures, cabinets and reverbs that come with this sample were made
 by others and are redistributed under the MIT License (below). The files are
 unchanged except for some file names. Please keep this file with them.
 
@@ -10,11 +10,13 @@ https://github.com/tone-3000/nam-wasm (library folder, commit 2e5c6e23)
   Cabs/celestion.wav   Celestion speaker
   Reverbs/spring.wav   Spring reverb
   Reverbs/plate.wav    Plate reverb
-  DI/jazz-hop.wav      "Jazz Hop - Guitar", a dry guitar recording
 
 From the Neural Amp Modeler plugin, Copyright (c) 2022 Steven Atkinson
 https://github.com/sdatkinson/NeuralAmpModelerPlugin (REAPER/model.nam)
   Amps/obsidian.nam    Omega Ampworks Obsidian, captured by Steven Atkinson
+
+Recorded for this sample, Copyright (c) 2026 Mark Heath, under the same license
+  DI/guitar.wav        A dry guitar recording
 
 Product names are trademarks of their owners and only say what was captured.
 Their owners have no connection with NAudio and do not endorse it.

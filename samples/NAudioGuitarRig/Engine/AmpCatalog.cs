@@ -36,7 +36,7 @@ public static class AmpCatalog
     /// <summary>The first amp is the default: a very clean one, so pedals do the colouring.</summary>
     public static IReadOnlyList<RigFile> Amps { get; } =
     [
-        new("Crystal Clean", Asset("Amps", "jc.nam"), 0, "Roland JC-120, captured by TONE3000"),
+        new("Crystal Clean", Asset("Amps", "jc.nam"), 1.5, "Roland JC-120, captured by TONE3000"),
         new("American Breakup", Asset("Amps", "deluxe-a2.nam"), -7, "Fender Deluxe Reverb, captured by TONE3000"),
         new("Modern High Gain", Asset("Amps", "obsidian.nam"), -11, "Omega Ampworks Obsidian, captured by Steven Atkinson"),
     ];
@@ -47,7 +47,7 @@ public static class AmpCatalog
         new("British speaker", Asset("Cabs", "celestion.wav")),
     ];
 
-    public static string DemoRecording { get; } = Asset("DI", "jazz-hop.wav");
+    public static string DemoRecording { get; } = Asset("DI", "guitar.wav");
 
     public static string SpringReverb { get; } = Asset("Reverbs", "spring.wav");
 

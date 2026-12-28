@@ -71,5 +71,5 @@ If you hear crackles, watch **Late buffers** at the bottom right and choose a la
   [rules for apps](https://www.tone3000.com/api).
 - `tests/NAudioGuitarRig.Tests` compiles `Engine/` and `Tone3000/` directly, without WPF.
 - `ViewModels/`, `Controls/` and `Theme.xaml` are the pedalboard.
-- `Assets/` has the amp captures, cabinets, reverbs and guitar recording. They were made by others and are MIT licensed:
+- `Assets/` has the amp captures, cabinets, reverbs and guitar recording. All are MIT licensed, and most were made by others:
   see [CREDITS.txt](Assets/CREDITS.txt).

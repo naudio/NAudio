@@ -96,14 +96,13 @@ public class AsioDriverExt
 
         if (!driver.Init(IntPtr.Zero))
         {
-            // Many drivers (Realtek shims in particular) leave the error message buffer empty when
-            // Init fails, so fall back to a diagnostic hint that points at the most common causes.
+            // Many drivers leave the error message empty when Init fails, including for a device that
+            // is simply unplugged, so fall back to a hint that covers the most common causes.
             var driverMessage = driver.GetErrorMessage();
             var message = string.IsNullOrWhiteSpace(driverMessage)
-                ? "ASIO driver Init() returned false and the driver provided no error message. "
-                  + "Common causes: the driver is x86-only and the host process is x64; "
-                  + "the driver is already in use by another application; "
-                  + "or the device backing the driver is disabled. Try the same driver from a 32-bit host to confirm."
+                ? "The ASIO driver failed to initialize and gave no reason. Check that the device is connected "
+                  + "and switched on, that no other application is using it, and that the driver supports "
+                  + $"{RuntimeInformation.ProcessArchitecture} processes."
                 : driverMessage;
             throw new InvalidOperationException(message);
         }

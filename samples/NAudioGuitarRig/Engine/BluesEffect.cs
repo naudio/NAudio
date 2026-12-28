@@ -21,37 +21,38 @@ public sealed class BluesEffect : DriveEffect
     {
         private const float FirstVolts = 2.5f;
         private const float SecondVolts = 0.8f;
-        private const float Bias = 0.25f;
-        private static readonly float BiasOutput = MathF.Tanh(Bias);
+        private const float Bias = 0.03f;
+        private static readonly float BiasOutput = Round(Bias);
 
         private readonly float sampleRate;
         private readonly float inputCoefficient;
         private readonly float betweenCoefficient;
         private readonly float blockCoefficient;
-        private readonly float bassCoefficient;
+        private readonly ToneFilter body;
         private float firstGain;
         private float secondGain;
         private float toneCoefficient;
         private float input;
         private float between;
         private float block;
-        private float bass;
+        private (float, float) bodyState;
         private float treble;
 
         public Blues(float sampleRate, float highRate)
         {
             this.sampleRate = sampleRate;
-            inputCoefficient = OnePole(130f, highRate);
-            betweenCoefficient = OnePole(7000f, highRate);
+            inputCoefficient = OnePole(350f, highRate);
+            betweenCoefficient = OnePole(12000f, highRate);
             blockCoefficient = OnePole(15f, sampleRate);
-            bassCoefficient = OnePole(120f, sampleRate);
+            // The low-end weight that the original adds after its clipping.
+            body = ToneFilter.Peak(134f, 0.7f, 5f, (int)sampleRate);
         }
 
         public override void SetKnobs(float drive, float tone)
         {
-            firstGain = 2f + 28f * drive * drive;
-            secondGain = 1f + 9f * drive;
-            toneCoefficient = OnePole(1200f * MathF.Pow(10f, tone), sampleRate); // 1.2 to 12 kHz
+            firstGain = 2f + 58f * MathF.Pow(drive, 3.5f);
+            secondGain = 2.4f + 3f * drive;
+            toneCoefficient = OnePole(1300f * MathF.Pow(10f, tone), sampleRate); // 1.3 to 13 kHz
         }
 
         public override void Clip(Span<float> volts)
@@ -69,14 +70,21 @@ public sealed class BluesEffect : DriveEffect
         public override float Filter(float volts)
         {
             block += blockCoefficient * (volts - block);
-            var x = volts - block;
-            bass += bassCoefficient * (x - bass);
-            treble += toneCoefficient * (x + 0.6f * bass - treble);
+            Span<float> x = [volts - block];
+            body.Process(x, 0, 1, ref bodyState);
+            treble += toneCoefficient * (x[0] - treble);
             return 1.25f * treble;
         }
 
-        public override void Reset() => input = between = block = bass = treble = 0f;
+        public override void Reset()
+        {
+            input = between = block = treble = 0f;
+            bodyState = default;
+        }
 
-        private static float Stage(float volts, float limit) => limit * (MathF.Tanh(volts / limit + Bias) - BiasOutput);
+        private static float Stage(float volts, float limit) => limit * (Round(volts / limit + Bias) - BiasOutput);
+
+        /// <summary>Stays clean for longer than a tanh curve does, then flattens off sooner.</summary>
+        private static float Round(float x) => x / MathF.Sqrt(MathF.Sqrt(1f + x * x * x * x));
     }
 }

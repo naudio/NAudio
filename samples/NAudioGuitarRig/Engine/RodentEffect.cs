@@ -24,6 +24,7 @@ public sealed class RodentEffect : DriveEffect
         private const float HighResistor = 47f;
         private const float HighCornerHz = 1540f;       // 47 ohms and 2.2 uF
         private const float DistortionPot = 100e3f;
+        private const float LowestFeedback = 700f;      // some distortion is left with the knob right down
         private const float FeedbackCapacitor = 100e-12f;
         private const float GainBandwidthHz = 1e6f;     // LM308
         private const float SlewVoltsPerSecond = 0.3e6f;
@@ -55,7 +56,7 @@ public sealed class RodentEffect : DriveEffect
 
         public override void SetKnobs(float drive, float tone)
         {
-            feedback = 100f + DistortionPot * drive * drive * drive;
+            feedback = LowestFeedback + DistortionPot * MathF.Pow(drive, 2.7f);
             var gain = 1f + feedback / LowResistor + feedback / HighResistor;
             var capacitorHz = 1f / (2f * MathF.PI * feedback * FeedbackCapacitor);
             var opAmpHz = GainBandwidthHz / gain;

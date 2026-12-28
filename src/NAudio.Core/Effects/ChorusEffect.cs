@@ -8,7 +8,8 @@ namespace NAudio.Effects;
 
 /// <summary>
 /// Chorus: a short LFO-modulated delay mixed with the dry signal to thicken and
-/// detune it. Classic single-LFO design applied to every channel.
+/// detune it. Classic single-LFO design applied to every channel, optionally with
+/// the sweep offset between left and right (<see cref="StereoPhase"/>).
 /// </summary>
 public sealed class ChorusEffect : AudioEffect, IParameterized
 {
@@ -20,7 +21,8 @@ public sealed class ChorusEffect : AudioEffect, IParameterized
         EffectParameter.Continuous("Base Delay", "ms", 1f, 50f, () => BaseDelayMs, v => BaseDelayMs = v),
         EffectParameter.Continuous("Depth", "ms", 0f, 30f, () => DepthMs, v => DepthMs = v),
         EffectParameter.Continuous("Rate", "Hz", 0.05f, 10f, () => RateHz, v => RateHz = v),
-        EffectParameter.Continuous("Feedback", "", 0f, 0.95f, () => Feedback, v => Feedback = v)
+        EffectParameter.Continuous("Feedback", "", 0f, 0.95f, () => Feedback, v => Feedback = v),
+        EffectParameter.Continuous("Stereo Phase", "°", 0f, 180f, () => StereoPhase, v => StereoPhase = v)
     ];
 
     private Lfo? lfo;
@@ -37,6 +39,13 @@ public sealed class ChorusEffect : AudioEffect, IParameterized
 
     /// <summary>Feedback amount, 0 to &lt; 1. Default 0.</summary>
     public float Feedback { get; set; }
+
+    /// <summary>
+    /// How far the sweep of the right channel runs ahead of the left, in degrees.
+    /// 180 makes them move in opposite directions, for the widest sound. Default 0,
+    /// which treats every channel the same. No effect on mono.
+    /// </summary>
+    public float StereoPhase { get; set; }
 
     /// <summary>
     /// Creates a chorus with a 50/50 default mix.
@@ -73,20 +82,29 @@ public sealed class ChorusEffect : AudioEffect, IParameterized
         var baseSamples = BaseDelayMs * 0.001f * SampleRate;
         var depthSamples = DepthMs * 0.001f * SampleRate;
         var maxSamples = lines[0].MaxDelaySamples;
+        var phaseOffset = StereoPhase / 360f;
 
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
-            var mod = 0.5f * (1f + lfo.Process());
-            var d = baseSamples + depthSamples * mod;
-            if (d < 1f) d = 1f;
-            else if (d > maxSamples - 1) d = maxSamples - 1;
+            var rightLfo = phaseOffset == 0f ? 0f : lfo.Peek(phaseOffset);
+            var left = DelayFor(lfo.Process());
+            var right = phaseOffset == 0f ? left : DelayFor(rightLfo);
 
             for (var ch = 0; ch < channels; ch++)
             {
-                var delayed = lines[ch].Read(d);
+                var delayed = lines[ch].Read((ch & 1) == 0 ? left : right);
                 lines[ch].Write(buffer[i + ch] + delayed * feedback);
                 buffer[i + ch] = delayed;
             }
+        }
+
+        float DelayFor(float lfoValue)
+        {
+            var mod = 0.5f * (1f + lfoValue);
+            var d = baseSamples + depthSamples * mod;
+            if (d < 1f) d = 1f;
+            else if (d > maxSamples - 1) d = maxSamples - 1;
+            return d;
         }
     }
 

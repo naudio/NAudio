@@ -175,6 +175,85 @@ public class DelayEffectTests
 
 [TestFixture]
 [Category("UnitTest")]
+public class StereoModulationTests
+{
+    private const int Rate = 48000;
+
+    private static AudioEffect Create(string name, float stereoPhase) => name switch
+    {
+        "Chorus" => new ChorusEffect { StereoPhase = stereoPhase, RateHz = 2f, Mix = 1f },
+        "Phaser" => new PhaserEffect { StereoPhase = stereoPhase, RateHz = 2f, Mix = 1f },
+        _ => new TremoloEffect { StereoPhase = stereoPhase, RateHz = 2f },
+    };
+
+    private static float[] Play(AudioEffect effect, int channels, int frames)
+    {
+        effect.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Rate, channels));
+        var buffer = new float[frames * channels];
+        for (var i = 0; i < buffer.Length; i++)
+            buffer[i] = MathF.Sin(i / channels * 0.05f);
+        effect.Process(buffer);
+        return buffer;
+    }
+
+    [Test]
+    public void StereoPhaseMovesOnlyTheRightChannel([Values("Chorus", "Phaser", "Tremolo")] string name)
+    {
+        var together = Play(Create(name, 0f), 2, Rate);
+        var apart = Play(Create(name, 180f), 2, Rate);
+        var mono = Play(Create(name, 180f), 1, Rate);
+        var largest = 0f;
+        for (var i = 0; i < Rate; i++)
+        {
+            Assert.That(together[i * 2 + 1], Is.EqualTo(together[i * 2]));
+            Assert.That(apart[i * 2], Is.EqualTo(together[i * 2]));
+            Assert.That(mono[i], Is.EqualTo(together[i * 2]));
+            largest = MathF.Max(largest, MathF.Abs(apart[i * 2] - apart[i * 2 + 1]));
+        }
+        Assert.That(largest, Is.GreaterThan(0.3f));
+    }
+
+    [Test]
+    public void TremoloSidesAreOppositeAt180Degrees([Values(LfoWaveform.Sine, LfoWaveform.Triangle, LfoWaveform.Square)] LfoWaveform waveform)
+    {
+        var effect = new TremoloEffect { StereoPhase = 180f, RateHz = 2f, Depth = 0.6f, Waveform = waveform };
+        effect.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2));
+        var buffer = new float[Rate * 2];
+        Array.Fill(buffer, 1f);
+        effect.Process(buffer);
+        for (var i = Rate / 10; i < Rate; i++)
+            Assert.That(buffer[i * 2] + buffer[i * 2 + 1], Is.EqualTo(1.4f).Within(1e-3f)); // (1 - 0.6) + 1
+    }
+
+    [Test]
+    public void ChangingPingPongWhilePlayingDoesNotClick()
+    {
+        var delay = new DelayEffect { DelayMs = 50f, Feedback = 0.5f, Mix = 1f };
+        delay.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2));
+        var largest = 0f;
+        var last = 0f;
+        var block = new float[960];
+        for (var n = 0; n < 200; n++)
+        {
+            delay.PingPong = n is >= 50 and < 125;
+            Array.Fill(block, 0.5f);
+            delay.Process(block);
+            if (n > 40)
+            {
+                for (var i = 0; i < block.Length; i += 2)
+                    largest = MathF.Max(largest, MathF.Abs(block[i + 1] - (i == 0 ? last : block[i - 1])));
+            }
+            last = block[^1];
+            if (n == 124)
+                Assert.That(block[0] - block[1], Is.GreaterThan(0.1f), "ping-pong starts on the left");
+        }
+        Assert.That(largest, Is.LessThan(0.005f));
+        Assert.That(block[0], Is.EqualTo(block[1]).Within(1e-3f), "back in the middle");
+    }
+}
+
+[TestFixture]
+[Category("UnitTest")]
 public class ModulationEffectsTests
 {
     private static WaveFormat Mono => WaveFormat.CreateIeeeFloatWaveFormat(48000, 1);

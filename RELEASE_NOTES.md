@@ -29,6 +29,8 @@ limit and fails the release build if exceeded.
  * Fixed `AiffFileWriter` labelling 32-bit IEEE float audio as integer samples, so it played back as noise: it is now written as AIFF-C (`fl32`), which `AiffFileReader` now also reads
  * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files (#1540)
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
+ * Added `StereoPhase` to `ChorusEffect`, `PhaserEffect` and `TremoloEffect`, to offset the modulation between left and right for a wider sound. The default of 0 sounds the same as before
+ * Fixed a click in the echoes when `DelayEffect.PingPong` is changed while playing
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)

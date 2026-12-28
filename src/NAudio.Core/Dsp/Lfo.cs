@@ -130,7 +130,7 @@ public sealed class Lfo
             delayCounter--;
             return 0f;
         }
-        float value = WaveformValue();
+        float value = WaveformValue(phase);
 
         phase += increment;
         if (phase >= 1f)
@@ -169,7 +169,7 @@ public sealed class Lfo
             samples -= delayCounter;
             delayCounter = 0;
         }
-        if (samples == 0) return WaveformValue();
+        if (samples == 0) return WaveformValue(phase);
 
         // advance to where the final Process call would evaluate, wrapping
         // (and re-rolling sample-and-hold) exactly as the per-sample path does
@@ -185,7 +185,7 @@ public sealed class Lfo
             }
         }
         phase = ph;
-        float value = WaveformValue();
+        float value = WaveformValue(phase);
         ph += inc;
         if (ph >= 1f)
         {
@@ -196,9 +196,22 @@ public sealed class Lfo
         return value;
     }
 
-    // the waveform evaluated at the current phase (shared by Process and Advance
-    // so the two paths cannot diverge)
-    private float WaveformValue()
+    /// <summary>
+    /// The value the next <see cref="Process"/> call would return if the phase were
+    /// further on by <paramref name="offset"/> cycles. Does not advance the
+    /// oscillator. The held sample-and-hold value has no phase, so it is unaffected.
+    /// </summary>
+    internal float Peek(float offset)
+    {
+        if (delayCounter > 0)
+            return 0f;
+        float shifted = phase + offset;
+        return WaveformValue(shifted - MathF.Floor(shifted));
+    }
+
+    // the waveform evaluated at a given phase (shared by Process, Advance and Peek
+    // so the paths cannot diverge)
+    private float WaveformValue(float phase)
     {
         switch (Waveform)
         {

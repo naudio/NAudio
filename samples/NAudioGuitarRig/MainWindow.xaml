@@ -1,0 +1,143 @@
+<Window x:Class="NAudioGuitarRig.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NAudio Guitar Rig" Width="1280" Height="680" MinWidth="760" MinHeight="460"
+        WindowStartupLocation="CenterScreen" Foreground="{StaticResource Text}">
+    <Window.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FF3B2A20" Offset="0" />
+            <GradientStop Color="#FF1B130F" Offset="1" />
+        </LinearGradientBrush>
+    </Window.Background>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,0,0,1" Padding="14,10">
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2,18,2">
+                    <TextBlock Style="{StaticResource Caption}" Text="ASIO device" />
+                    <ComboBox Width="190" ItemsSource="{Binding Drivers}" SelectedItem="{Binding SelectedDriver}" IsEnabled="{Binding CanChangeDevice}"
+                              AutomationProperties.Name="ASIO device" />
+                    <TextBlock Style="{StaticResource Caption}" Text="Guitar input" Margin="12,0,6,0" />
+                    <TextBox Width="34" Text="{Binding InputNumber}" IsEnabled="{Binding CanChangeDevice}" VerticalContentAlignment="Center"
+                             HorizontalContentAlignment="Center" AutomationProperties.Name="Guitar input" />
+                    <TextBlock Style="{StaticResource Caption}" Text="Buffer" Margin="12,0,6,0" />
+                    <ComboBox Width="115" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding SelectedBuffer}" DisplayMemberPath="Label"
+                              IsEnabled="{Binding CanChangeDevice}" AutomationProperties.Name="Buffer size" />
+                    <ToggleButton Style="{StaticResource LitToggle}" Content="Play live" Margin="12,0,0,0" IsChecked="{Binding IsLive}" IsEnabled="{Binding HasDrivers}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2,18,2">
+                    <ToggleButton Style="{StaticResource LitToggle}" Content="Play recording" IsChecked="{Binding IsPlayingRecording}"
+                                  ToolTip="Loops a dry guitar recording through the rig, using the default Windows output." />
+                    <Button Content="Choose…" Margin="6,0,0,0" Command="{Binding ChooseRecordingCommand}" />
+                </StackPanel>
+                <ToggleButton Style="{StaticResource MuteToggle}" Content="Mute" Margin="0,2" IsChecked="{Binding IsMuted}" />
+            </WrapPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,1,0,0" Padding="14,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Text="IN" />
+                    <ProgressBar Style="{StaticResource Meter}" Width="160" Value="{Binding InputLevel, Mode=OneWay}" AutomationProperties.Name="Input level" />
+                    <TextBlock Style="{StaticResource Caption}" Text="OUT" Margin="14,0,6,0" />
+                    <ProgressBar Style="{StaticResource Meter}" Width="160" Value="{Binding OutputLevel, Mode=OneWay}" AutomationProperties.Name="Output level" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Performance}" Foreground="{StaticResource Gold}" FontFamily="Consolas" FontSize="12"
+                           VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Text="{Binding Status}" Margin="18,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+            </DockPanel>
+        </Border>
+
+        <Viewbox Stretch="Uniform" StretchDirection="Both" Margin="16" MaxHeight="760">
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,24">
+                <ItemsControl ItemsSource="{Binding PedalsBeforeAmp}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!-- Amp head on its cabinet -->
+                <Grid Width="430" Height="430" Margin="14,0">
+                    <Border CornerRadius="12" Background="#FF101010">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="26" ShadowDepth="10" Opacity="0.75" />
+                        </Border.Effect>
+                    </Border>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Height="172" CornerRadius="12,12,3,3" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
+                            <Border BorderBrush="{StaticResource Gold}" BorderThickness="1.5" CornerRadius="4">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FF34363B" Offset="0" />
+                                        <GradientStop Color="#FF1F2024" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <DockPanel Margin="10,8">
+                                    <ContentControl DockPanel.Dock="Left" Style="{StaticResource LabelledKnob}" Content="{Binding InputKnob}" VerticalAlignment="Center" Width="74" />
+                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding MasterKnob}" VerticalAlignment="Center" Width="74" />
+                                    <StackPanel VerticalAlignment="Center" Margin="8,0">
+                                        <TextBlock Text="NEURAL AMP" Foreground="{StaticResource Gold}" HorizontalAlignment="Center" FontSize="16" FontWeight="Bold" />
+                                        <DockPanel Margin="0,8,0,0">
+                                            <Button DockPanel.Dock="Right" Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadAmpCommand}"
+                                                    ToolTip="Load a Neural Amp Modeler capture (.nam)" AutomationProperties.Name="Load a capture" />
+                                            <ComboBox ItemsSource="{Binding Amps}" SelectedItem="{Binding SelectedAmp}" DisplayMemberPath="Label" AutomationProperties.Name="Amp" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding AmpDescription}" Foreground="{StaticResource DimText}" FontSize="10.5" HorizontalAlignment="Center"
+                                                   Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding AmpDescription}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </Border>
+                        <Border Margin="0,4,0,0" CornerRadius="3,3,12,12" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
+                            <Border BorderBrush="{StaticResource Gold}" BorderThickness="1.5" CornerRadius="4">
+                                <Border.Background>
+                                    <!-- Woven grille cloth -->
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,8,8" ViewportUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <DrawingGroup>
+                                                <GeometryDrawing Brush="#FF6E665A" Geometry="M0,0 H8 V8 H0 Z" />
+                                                <GeometryDrawing Brush="#FF8A8070" Geometry="M0,0 H4 V4 H0 Z M4,4 H8 V8 H4 Z" />
+                                                <GeometryDrawing Brush="#FF4C463D" Geometry="M0,3 H4 V4 H0 Z M4,7 H8 V8 H4 Z" />
+                                            </DrawingGroup>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Border.Background>
+                                <Grid>
+                                    <Ellipse Width="176" Height="176">
+                                        <Ellipse.Fill>
+                                            <RadialGradientBrush>
+                                                <GradientStop Color="#90000000" Offset="0" />
+                                                <GradientStop Color="#38000000" Offset="0.32" />
+                                                <GradientStop Color="#70000000" Offset="0.92" />
+                                                <GradientStop Color="#00000000" Offset="1" />
+                                            </RadialGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#E0201F22" CornerRadius="4" Padding="8,6" Margin="0,0,0,10">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Caption}" Text="CABINET" />
+                                            <ComboBox Width="150" ItemsSource="{Binding Cabinets}" SelectedItem="{Binding SelectedCabinet}" DisplayMemberPath="Label"
+                                                      IsEnabled="{Binding CanChooseCabinet}" AutomationProperties.Name="Cabinet" ToolTipService.ShowOnDisabled="True"
+                                                      ToolTip="Disabled when the capture already includes a speaker cabinet." />
+                                            <Button Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadCabinetCommand}" IsEnabled="{Binding CanChooseCabinet}"
+                                                    ToolTip="Load a cabinet impulse response (.wav)" AutomationProperties.Name="Load a cabinet" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Border>
+                    </DockPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding PedalsAfterAmp}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </Viewbox>
+    </DockPanel>
+</Window>

@@ -55,6 +55,32 @@ public class Tone3000ClientTests
     }
 
     [Test]
+    public async Task DeletesAToneButNothingElse()
+    {
+        var library = new ToneLibrary(folder);
+        var client = MakeClient(new FakeSite(), library, q => $"code=abc&state={q["state"]}&tone_id=42");
+        var pack = (await client.ChooseAsync(ToneKind.Amp, Limit()))!;
+        await client.DownloadPicturesAsync(pack.Tone, Limit());
+        await client.DownloadAsync(pack, pack.Models[0], Limit());
+        var path = await client.DownloadAsync(pack, pack.Models[1], Limit());
+        var other = pack with { Tone = pack.Tone with { Id = 43 } };
+        library.SaveDetails(other);
+        ToneLibrary.SaveFile(library.PathOf(other.Tone, other.Models[0]), [1]);
+        Assert.That(library.CountModels(pack), Is.EqualTo(2));
+
+        library.Delete(pack);
+        Assert.That(Directory.Exists(Path.GetDirectoryName(path)), Is.False);
+        Assert.That(library.Load().Single().Tone.Id, Is.EqualTo(43));
+        Assert.DoesNotThrow(() => library.Delete(pack), "already gone");
+
+        var notes = Path.Combine(Path.GetDirectoryName(library.PathOf(other.Tone, other.Models[0]))!, "my notes.txt");
+        File.WriteAllText(notes, "mine");
+        library.Delete(other);
+        Assert.That(library.Load(), Is.Empty);
+        Assert.That(File.Exists(notes), "the user's own file");
+    }
+
+    [Test]
     public async Task SignsInAgainForAnotherModelAfterARestart()
     {
         var site = new FakeSite();

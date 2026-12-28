@@ -52,6 +52,27 @@ public sealed class ToneLibrary
 
     public void SaveDetails(TonePack pack) => SaveFile(Path.Combine(FolderOf(pack.Tone), "tone.json"), JsonSerializer.SerializeToUtf8Bytes(pack));
 
+    public int CountModels(TonePack pack) => pack.Models.Count(model => Has(pack.Tone, model));
+
+    /// <summary>
+    /// Deletes a tone and all of its models. Only files that the library made are deleted, so
+    /// anything else that the user has put in the folder is kept.
+    /// </summary>
+    public void Delete(TonePack pack)
+    {
+        var toneFolder = FolderOf(pack.Tone);
+        if (!Directory.Exists(toneFolder))
+            return;
+        // The details go last, so that a tone which can't be fully deleted is still listed.
+        foreach (var model in pack.Models)
+            File.Delete(PathOf(pack.Tone, model));
+        File.Delete(ImagePathOf(pack.Tone));
+        File.Delete(AvatarPathOf(pack.Tone));
+        File.Delete(Path.Combine(toneFolder, "tone.json"));
+        if (!Directory.EnumerateFileSystemEntries(toneFolder).Any())
+            Directory.Delete(toneFolder);
+    }
+
     /// <summary>Writes a copy first, so that a file is never left half finished.</summary>
     public static void SaveFile(string path, byte[] contents)
     {

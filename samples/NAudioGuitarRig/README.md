@@ -37,6 +37,9 @@ made it and to switch between its models. Downloads stay in the amp and cabinet 
 `%LocalAppData%\NAudioGuitarRig\TONE3000`. Each has a license chosen by its creator, so check it before you
 share a file or use it in a recording.
 
+Press **Downloads** in the TONE3000 window to see every tone you have downloaded and the presets that use it.
+Click one to load it, or press **Delete** to remove it from your computer.
+
 ## Presets
 
 To save a preset, type a new name in the preset box and press **Save**. Presets hold the pedals, amp and

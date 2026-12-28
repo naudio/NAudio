@@ -5,6 +5,11 @@
         WindowStartupLocation="CenterOwner" Background="{StaticResource Panel}" Foreground="{StaticResource Text}">
     <DockPanel Margin="22">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+            <Button DockPanel.Dock="Right" Content="Back" Margin="8,0,0,0" Command="{Binding HideDownloadsCommand}"
+                    Visibility="{Binding IsListing, Converter={StaticResource BoolToVisibility}}" />
+            <Button DockPanel.Dock="Right" Content="Downloads" Margin="8,0,0,0" Command="{Binding ShowDownloadsCommand}"
+                    ToolTip="Use a tone you have already downloaded, or delete any you don't need"
+                    Visibility="{Binding IsNotListing, Converter={StaticResource BoolToVisibility}}" />
             <Button DockPanel.Dock="Right" Content="Browse TONE3000" Command="{Binding BrowseCommand}"
                     Visibility="{Binding ShowTone, Converter={StaticResource BoolToVisibility}}" />
             <Image Source="{StaticResource Tone3000Logo}" Height="26" HorizontalAlignment="Left" AutomationProperties.Name="TONE3000" />
@@ -47,6 +52,40 @@
                     <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Foreground="{StaticResource DimText}" FontSize="12" />
                 </ScrollViewer>
             </DockPanel>
+
+            <TextBlock Text="You haven't downloaded any tones." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource DimText}"
+                       Visibility="{Binding HasNoDownloads, Converter={StaticResource BoolToVisibility}}" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsListing, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Downloads}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,0,8,4">
+                                <Button DockPanel.Dock="Right" Content="Delete" VerticalAlignment="Center" Margin="12,0,0,0" Command="{Binding DeleteCommand}"
+                                        ToolTip="Delete this tone and all of its models from your computer"
+                                        Visibility="{Binding IsNotConfirming, Converter={StaticResource BoolToVisibility}}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                            Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Content="Delete it" Foreground="{StaticResource Gold}" Command="{Binding ConfirmCommand}" />
+                                    <Button Content="Keep" Margin="6,0,0,0" Command="{Binding KeepCommand}" />
+                                </StackPanel>
+                                <Button Style="{StaticResource RowButton}" Command="{Binding ChooseCommand}" ToolTip="Load this tone into the rig"
+                                        AutomationProperties.Name="{Binding Badge.Title}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,12,0" CornerRadius="4" Background="#FF101010">
+                                            <Image Source="{Binding Badge.Picture}" Stretch="Uniform" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Badge.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Badge.Details}" Foreground="{StaticResource DimText}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Usage}" Foreground="{StaticResource DimText}" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Usage}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Button>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
         </Grid>
     </DockPanel>
 </Window>

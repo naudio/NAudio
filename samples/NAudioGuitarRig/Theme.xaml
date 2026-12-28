@@ -65,6 +65,29 @@
         </Setter>
         <Setter Property="Content" Value="TONE3000" />
     </Style>
+    <!-- A row of a list that does something when clicked. -->
+    <Style TargetType="Button" x:Key="RowButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Face" CornerRadius="4" Background="Transparent" Padding="6">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="#20FFFFFF" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="#20FFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="Button" x:Key="ToneBadgeButton">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="ToolTip" Value="Show the details of this tone, and its other models" />

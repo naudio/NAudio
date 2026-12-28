@@ -740,8 +740,8 @@ public sealed class RigViewModel : ObservableObject, IDisposable
     private void OpenToneWindow(ToneKind kind, RigFile? file)
     {
         toneWindow?.Close();
-        var model = file?.Pack?.Models.FirstOrDefault(m => toneLibrary.PathOf(file.Pack.Tone, m) == file.Path);
-        var browser = new ToneBrowserViewModel(tone3000, toneLibrary, kind, file?.Pack, model, UseTone);
+        var model = file?.Pack == null ? null : ModelInUse(file.Pack);
+        var browser = new ToneBrowserViewModel(tone3000, toneLibrary, kind, file?.Pack, model, UseTone, ModelInUse, PresetsUsing, DeleteTone);
         var window = new ToneWindow(browser) { Owner = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w.IsVisible) };
         window.Closed += (_, _) =>
         {
@@ -762,6 +762,43 @@ public sealed class RigViewModel : ObservableObject, IDisposable
         else
             SelectedAmp = file;
         Status = $"Loaded {file.Label}.";
+    }
+
+    private ToneModel? ModelInUse(TonePack pack)
+    {
+        var path = (pack.Tone.IsImpulseResponse ? selectedCabinet : selectedAmp).Path;
+        return pack.Models.FirstOrDefault(model => toneLibrary.PathOf(pack.Tone, model) == path);
+    }
+
+    private string PresetsUsing(TonePack pack)
+    {
+        var paths = pack.Models.Select(model => toneLibrary.PathOf(pack.Tone, model)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", Presets.Where(p => paths.Contains(p.Amp ?? "") || paths.Contains(p.Cabinet ?? "")).Select(p => p.Name));
+    }
+
+    /// <summary>Deletes a downloaded tone. If it is in use, the default amp or cabinet replaces it.</summary>
+    private void DeleteTone(TonePack pack)
+    {
+        try
+        {
+            toneLibrary.Delete(pack);
+        }
+        finally
+        {
+            // Even if that failed part of the way through, some of the models may have gone.
+            if (IsGone(selectedAmp))
+                SelectedAmp = Amps[0];
+            if (IsGone(selectedCabinet))
+                SelectedCabinet = Cabinets[0];
+            foreach (var files in new[] { Amps, Cabinets })
+            {
+                foreach (var file in files.Where(IsGone).ToList())
+                    files.Remove(file);
+            }
+        }
+        Status = $"Deleted {pack.Tone.Title}.";
+
+        bool IsGone(RigFile file) => file.Pack?.Tone.Id == pack.Tone.Id && !File.Exists(file.Path);
     }
 
     private void BrowseForRecording()

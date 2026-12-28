@@ -43,6 +43,13 @@ public sealed class VintageDelayEffect : AudioEffect
     /// </summary>
     public float? DullsBeyondMs { get; init; }
 
+    /// <summary>
+    /// At 1 the repeats bounce between left and right, as if the left machine fed the right
+    /// one and the right fed the left. At 0 each side keeps to itself. Values in between are
+    /// for moving from one to the other without a click. No effect in mono.
+    /// </summary>
+    public float PingPong { get; set; }
+
     protected override void OnConfigure(WaveFormat format)
     {
         wow = new Lfo(format.SampleRate) { FrequencyHz = WowHz };
@@ -59,6 +66,8 @@ public sealed class VintageDelayEffect : AudioEffect
         var highCoefficient = OnePole(highCut);
         var lowCoefficient = OnePole(LowCutHz);
 
+        var crossed = channels.Length == 2 ? PingPong : 0f;
+
         for (var i = 0; i + channels.Length <= buffer.Length; i += channels.Length)
         {
             var waver = WowMs * wow!.Process() + FlutterMs * flutter!.Process();
@@ -70,9 +79,22 @@ public sealed class VintageDelayEffect : AudioEffect
                 c.High1 += highCoefficient * (x - c.High1);
                 c.High2 += highCoefficient * (c.High1 - c.High2);
                 c.Low += lowCoefficient * (c.High2 - c.Low);
-                var repeat = c.High2 - c.Low;
-                c.Line.Write(Headroom * MathF.Tanh((buffer[i + ch] + Feedback * repeat) / Headroom));
-                buffer[i + ch] = repeat;
+                c.Input = buffer[i + ch] + Feedback * (c.High2 - c.Low);
+            }
+            if (crossed > 0f)
+            {
+                // The guitar goes into the left side only, or a sound in the middle would stay there.
+                var guitar = 0.5f * (buffer[i] + buffer[i + 1]);
+                var left = guitar + channels[1].Input - buffer[i + 1];
+                var right = channels[0].Input - buffer[i];
+                channels[0].Input += crossed * (left - channels[0].Input);
+                channels[1].Input += crossed * (right - channels[1].Input);
+            }
+            for (var ch = 0; ch < channels.Length; ch++)
+            {
+                var c = channels[ch];
+                c.Line.Write(Headroom * MathF.Tanh(c.Input / Headroom));
+                buffer[i + ch] = c.High2 - c.Low;
             }
         }
     }
@@ -102,5 +124,6 @@ public sealed class VintageDelayEffect : AudioEffect
         public float High1;
         public float High2;
         public float Low;
+        public float Input;
     }
 }

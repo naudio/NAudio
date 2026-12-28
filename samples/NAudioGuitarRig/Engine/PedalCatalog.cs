@@ -180,11 +180,13 @@ public static class PedalCatalog
         var effect = new VintageDelayEffect { LowCutHz = 150f, HighCutHz = 4500f, WowHz = 0.6f, Mix = 0.28f };
         var time = SlowTime(360f, effect);
         var age = Smooth(0.35f, v => { effect.WowMs = 2.5f * v; effect.FlutterMs = 0.12f * v; });
-        return new RigPedal("Rust Tape", effect, [time, age],
+        var pingPong = Smooth(0f, v => effect.PingPong = v);
+        return new RigPedal("Rust Tape", effect, [time, age, pingPong],
             DelayTime(time, 60f, 1000f),
             Repeats(effect),
             Dial("Age", age),
-            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v),
+            StereoSwitch(pingPong, 1f));
     }
 
     /// <summary>An analogue delay, which gets duller as the time gets longer.</summary>
@@ -193,11 +195,13 @@ public static class PedalCatalog
         var effect = new VintageDelayEffect { LowCutHz = 90f, HighCutHz = 4200f, DullsBeyondMs = 180f, WowHz = 1.1f, Mix = 0.35f };
         var time = SlowTime(300f, effect);
         var modulation = Smooth(0.2f, v => effect.WowMs = 1.5f * v);
-        return new RigPedal("Cocoa Bucket", effect, [time, modulation],
+        var pingPong = Smooth(0f, v => effect.PingPong = v);
+        return new RigPedal("Cocoa Bucket", effect, [time, modulation, pingPong],
             DelayTime(time, 30f, 600f),
             Repeats(effect),
             Dial("Mod", modulation),
-            Dial("Mix", () => effect.Mix, v => effect.Mix = v));
+            Dial("Mix", () => effect.Mix, v => effect.Mix = v),
+            StereoSwitch(pingPong, 1f));
     }
 
     public static RigPedal CreateRoom()
@@ -268,9 +272,9 @@ public static class PedalCatalog
     /// <summary>The angle between the sweeps of the two sides. It changes slowly, as it bends the pitch of a chorus.</summary>
     private static Glide StereoWidth(Action<float> apply) => new(0f, 150, apply);
 
-    /// <summary>Makes one side sweep up as the other sweeps down.</summary>
-    private static EffectParameter StereoSwitch(Glide width) =>
-        EffectParameter.Toggle(StereoName, () => width.Target > 0f, on => width.Target = on ? 180f : 0f);
+    /// <summary>The usual angle makes one side sweep up as the other sweeps down.</summary>
+    private static EffectParameter StereoSwitch(Glide width, float widest = 180f) =>
+        EffectParameter.Toggle(StereoName, () => width.Target > 0f, on => width.Target = on ? widest : 0f);
 
     /// <summary>A knob marked 0 to 10 for a property that runs from 0 to 1.</summary>
     private static EffectParameter Dial(string name, Func<float> get, Action<float> set) =>

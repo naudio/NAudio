@@ -125,16 +125,36 @@ public class DelayReverbEqTests
         Assert.That(Brightness(slow.AsSpan(28800, 4800).ToArray()), Is.LessThan(0.7 * Brightness(quick.AsSpan(4800, 4800).ToArray())));
     }
 
-    [TestCase("Rust Tape")]
-    [TestCase("Cocoa Bucket")]
-    public void EndlessRepeatsStayUnderControl(string name)
+    [Test]
+    public void VintageRepeatsBounceFromSideToSide([Values] bool pingPong)
+    {
+        var effect = new VintageDelayEffect { DelayMs = 200f, Feedback = 0.6f, Mix = 1f, PingPong = pingPong ? 1f : 0f };
+        effect.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, 2));
+        var mono = Run(new VintageDelayEffect { DelayMs = 200f, Feedback = 0.6f, Mix = 1f }, Burst());
+        var signal = Burst().SelectMany(x => new[] { x, x }).ToArray();
+        effect.Process(signal);
+        for (var echo = 1; echo <= 4; echo++)
+        {
+            var side = echo % 2 == 1 ? 0 : 1;
+            for (var i = 9600 * echo; i < 9600 * echo + 4800; i++)
+            {
+                // Each repeat should sound as it does in mono, but on one side only.
+                Assert.That(signal[i * 2 + side], Is.EqualTo(mono[i]).Within(1e-4), $"echo {echo}");
+                Assert.That(signal[i * 2 + 1 - side], Is.EqualTo(pingPong ? 0f : mono[i]).Within(1e-3), $"echo {echo}, other side");
+            }
+        }
+    }
+
+    [Test]
+    public void EndlessRepeatsStayUnderControl([Values("Rust Tape", "Cocoa Bucket")] string name, [Values(1, 2)] int channels)
     {
         var pedal = PedalCatalog.Create(name);
         pedal.Parameters.First(p => p.Name == "Repeats").Value = 10f;
         pedal.Parameters.First(p => p.Name == "Mix").Value = 10f;
-        pedal.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, 1));
-        var signal = Signals.Sine(440, 0.5, Signals.SampleRate * 30);
-        Array.Clear(signal, Signals.SampleRate, signal.Length - Signals.SampleRate);
+        pedal.Parameters.First(p => p.Name == PedalCatalog.StereoName).Value = 1f;
+        pedal.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, channels));
+        var signal = Signals.Sine(440, 0.5, Signals.SampleRate * 30).SelectMany(x => Enumerable.Repeat(x, channels)).ToArray();
+        Array.Clear(signal, Signals.SampleRate * channels, signal.Length - Signals.SampleRate * channels);
         pedal.Process(signal);
         TestContext.Out.WriteLine($"{name}: peak {signal.Max(Math.Abs):F2}, after 30 s {signal[^Signals.SampleRate..].Max(Math.Abs):F3}");
         Assert.That(signal.Max(Math.Abs), Is.LessThan(0.6));

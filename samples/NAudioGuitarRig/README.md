@@ -20,8 +20,8 @@ compressor, four drives, a graphic equalizer, a phaser, a chorus, a vibrato, a t
 on either side of the amp, where they run in mono before it and in stereo after it. With more than four
 pedals the board splits into two pages, one for each side of the amp.
 
-After the amp, the phaser, chorus, tremolo and digital delay have a **Stereo** switch. It makes the first three
-sweep in opposite directions on each side, and the delay's echoes bounce from side to side. The room, hall and
+After the amp, the phaser, chorus, tremolo and all three delays have a **Stereo** switch. It makes the first three
+sweep in opposite directions on each side, and the delays' echoes bounce from side to side. The room, hall and
 plate reverbs are always in stereo there.
 
 The drives are in the style of a Tube Screamer (Jade Drive), a Klon Centaur (Golden Steed), a BOSS Blues

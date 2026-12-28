@@ -117,7 +117,7 @@ public class PedalBoardTests
     }
 
     [Test]
-    public void StereoSwitchSpreadsTheSoundWithoutAClick([Values("Amber Phase", "Aqua Chorus", "Crimson Trem", "Blue Echo")] string name)
+    public void StereoSwitchSpreadsTheSoundWithoutAClick([Values("Amber Phase", "Aqua Chorus", "Crimson Trem", "Blue Echo", "Rust Tape", "Cocoa Bucket")] string name)
     {
         var pedal = PedalCatalog.Create(name);
         var stereo = pedal.Parameters.Single(p => p.Name == PedalCatalog.StereoName);

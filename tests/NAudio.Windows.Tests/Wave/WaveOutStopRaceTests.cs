@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using NAudio.Wave;
@@ -142,5 +143,35 @@ public class WaveOutStopRaceTests
         output.Play();
 
         Assert.That(disposed.Task.Wait(Timeout), Is.True, "Dispose() from PlaybackStopped deadlocked");
+    }
+
+    [Test]
+    public void Stop_WhenDisposedByAnotherThread_DoesNotThrow()
+    {
+        // Stop() sets the state to Stopped before taking waveOutLock, so PlaybackStopped can be
+        // raised, and its handler can dispose the player, before Stop() resets the device.
+        // Holding the lock forces that interleaving.
+        var output = new WaveOut();
+        using var stopped = new ManualResetEventSlim();
+        output.PlaybackStopped += (_, _) => stopped.Set();
+        output.Init(new SilenceProvider(WaveFormat.CreateIeeeFloatWaveFormat(44100, 2)));
+        output.Play();
+        output.Pause(); // so that the playback thread doesn't need the lock to queue a buffer
+        Thread.Sleep(100);
+
+        var lockField = typeof(WaveOut).GetField("waveOutLock", BindingFlags.NonPublic | BindingFlags.Instance);
+        var waveOutLock = (Lock)lockField!.GetValue(output)!;
+        Task stop;
+
+        lock (waveOutLock)
+        {
+            stop = Task.Run(output.Stop);
+            Assert.That(stopped.Wait(Timeout), Is.True, "PlaybackStopped was not raised");
+            // This thread already holds the lock, so Dispose() can take it again
+            output.Dispose();
+        }
+
+        Assert.That(() => stop.Wait(Timeout), Throws.Nothing);
+        Assert.That(stop.IsCompleted, Is.True, "Stop() did not return");
     }
 }

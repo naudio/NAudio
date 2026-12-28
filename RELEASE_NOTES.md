@@ -32,6 +32,7 @@ limit and fails the release build if exceeded.
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)
+ * Fixed `WaveOut.Stop` throwing an `MmException` ("InvalidHandle calling waveOutReset") when another thread disposes the player at the same time, such as a `PlaybackStopped` handler running on the playback thread
 
 ### 3.4.0 (17 Dec 2026)
 

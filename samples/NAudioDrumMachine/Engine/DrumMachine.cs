@@ -1,0 +1,184 @@
+﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Threading;
+using NAudio.Effects;
+using NAudio.Wave;
+
+namespace NAudioDrumMachine.Engine;
+
+/// <summary>
+/// The whole drum machine as a sample provider: sixteen pads, a step sequencer and a limiter
+/// on the output. <see cref="Hit"/>, <see cref="Play"/>, <see cref="Stop"/> and the settings can
+/// be used from any thread while it plays.
+/// </summary>
+public sealed class DrumMachine : ISampleProvider
+{
+    /// <summary>A <see cref="VolumeDb"/> of this or less is silent.</summary>
+    public const float SilentDb = -60f;
+
+    private const int MaxVoices = 48;
+
+    private readonly DrumVoice[] voices = new DrumVoice[MaxVoices];
+    private readonly ConcurrentQueue<(int Pad, int Velocity)> liveHits = new();
+    private readonly int[] hitCounts = new int[DrumPattern.Pads];
+    private readonly StepClock clock = new();
+    private readonly GainEffect volume = new();
+    private readonly LimiterEffect limiter = new() { LookaheadMs = 1f }; // short, as it delays live playing
+    private long hitsStarted;
+    private volatile bool isPlaying;
+    private int restarts;
+    private int restartsSeen;
+    private int currentStep = -1;
+    private float volumeDb;
+    private float peak;
+
+    public DrumMachine(IReadOnlyList<DrumPad> pads, int sampleRate)
+    {
+        if (pads.Count != DrumPattern.Pads)
+            throw new ArgumentException($"There should be {DrumPattern.Pads} pads.", nameof(pads));
+        Pads = pads;
+        WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
+        for (var i = 0; i < voices.Length; i++)
+            voices[i] = new DrumVoice(sampleRate);
+        volume.Configure(WaveFormat);
+        limiter.Configure(WaveFormat);
+    }
+
+    public WaveFormat WaveFormat { get; }
+
+    public IReadOnlyList<DrumPad> Pads { get; }
+
+    public DrumPattern Pattern { get; } = new();
+
+    public double Tempo
+    {
+        get => clock.Tempo;
+        set => clock.Tempo = Math.Clamp(value, 30, 300);
+    }
+
+    /// <inheritdoc cref="StepClock.Swing"/>
+    public double Swing
+    {
+        get => clock.Swing;
+        set => clock.Swing = Math.Clamp(value, 0, 0.75);
+    }
+
+    public float VolumeDb
+    {
+        get => volumeDb;
+        set
+        {
+            volumeDb = value;
+            volume.LinearGain = value <= SilentDb ? 0f : MathF.Pow(10f, value / 20f);
+        }
+    }
+
+    public bool IsPlaying => isPlaying;
+
+    /// <summary>The step that was last played, or -1 when stopped.</summary>
+    public int CurrentStep => Volatile.Read(ref currentStep);
+
+    /// <summary>Starts the pattern from its first step.</summary>
+    public void Play()
+    {
+        Interlocked.Increment(ref restarts);
+        isPlaying = true;
+    }
+
+    /// <summary>Stops the pattern, and lets the sounds that are playing ring out.</summary>
+    public void Stop() => isPlaying = false;
+
+    /// <summary>Plays a pad as soon as possible.</summary>
+    /// <param name="pad">Its index in <see cref="Pads"/>.</param>
+    /// <param name="velocity">How hard, from 1 to 127.</param>
+    public void Hit(int pad, int velocity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(pad);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pad, Pads.Count);
+        liveHits.Enqueue((pad, Math.Clamp(velocity, 1, 127)));
+    }
+
+    /// <summary>How many times a pad has been played, by the pattern or by hand. Lets the window light it up.</summary>
+    public int HitCount(int pad) => Volatile.Read(ref hitCounts[pad]);
+
+    /// <summary>The highest output level since the last call.</summary>
+    public float TakePeak() => Interlocked.Exchange(ref peak, 0f);
+
+    public int Read(Span<float> buffer)
+    {
+        var output = buffer[..(buffer.Length / 2 * 2)];
+        output.Clear();
+        while (liveHits.TryDequeue(out var hit))
+            Start(hit.Pad, hit.Velocity);
+
+        var playing = isPlaying;
+        if (!playing)
+            Volatile.Write(ref currentStep, -1);
+        if (restartsSeen != Volatile.Read(ref restarts))
+        {
+            restartsSeen = Volatile.Read(ref restarts);
+            clock.Restart();
+        }
+
+        // Each step starts on its own sample, so mix up to it, start its hits, and carry on.
+        var remaining = output;
+        while (playing)
+        {
+            var isStep = clock.TryAdvance(remaining.Length / 2, WaveFormat.SampleRate, out var offset, out var step);
+            MixVoices(remaining[..(offset * 2)]);
+            remaining = remaining[(offset * 2)..];
+            if (!isStep)
+                break;
+            PlayStep((int)(step % DrumPattern.Steps));
+        }
+        MixVoices(remaining);
+
+        volume.Process(output);
+        limiter.Process(output);
+        var highest = peak;
+        foreach (var x in output)
+            highest = MathF.Max(highest, MathF.Abs(x));
+        Volatile.Write(ref peak, highest);
+        return output.Length;
+    }
+
+    private void PlayStep(int step)
+    {
+        Volatile.Write(ref currentStep, step);
+        for (var pad = 0; pad < Pads.Count; pad++)
+        {
+            var velocity = Pattern[pad, step];
+            if (velocity > 0)
+                Start(pad, velocity);
+        }
+    }
+
+    private void Start(int index, int velocity)
+    {
+        var pad = Pads[index];
+        var group = pad.ChokeGroup;
+        var chosen = voices[0];
+        foreach (var voice in voices)
+        {
+            if (group != 0)
+                voice.Choke(group);
+            // Take a free voice, or the oldest if they are all busy.
+            if (chosen.IsActive && (!voice.IsActive || voice.Order < chosen.Order))
+                chosen = voice;
+        }
+        chosen.Start(pad, velocity, hitsStarted++);
+        Interlocked.Increment(ref hitCounts[index]);
+    }
+
+    private void MixVoices(Span<float> mix)
+    {
+        if (mix.IsEmpty)
+            return;
+        foreach (var voice in voices)
+        {
+            if (voice.IsActive)
+                voice.Mix(mix);
+        }
+    }
+}

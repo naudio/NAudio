@@ -1,0 +1,198 @@
+<Window x:Class="NAudioDrumMachine.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:NAudioDrumMachine.Controls"
+        Title="NAudio Drum Machine" Width="1240" Height="800" MinWidth="1060" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Background="#FF121113" Foreground="{StaticResource Text}"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <Style TargetType="Border" x:Key="Section">
+            <Setter Property="Background" Value="{StaticResource Panel}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PanelEdge}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+
+        <Style TargetType="Button" x:Key="PadButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ClickMode" Value="Press" />
+            <Setter Property="AllowDrop" Value="True" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="5" />
+            <Setter Property="Command" Value="{Binding HitCommand}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="ToolTip" Value="Click to play. Drop audio files here to load them." />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="1500" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border CornerRadius="8" BorderThickness="1" BorderBrush="#FF0A0A0B">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FF48454D" Offset="0" />
+                                        <GradientStop Color="#FF2B292E" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <!-- Always tinted a little, and lit up by a hit. -->
+                            <Border CornerRadius="8" Background="{Binding Colour}" Opacity="0.14" />
+                            <Border CornerRadius="8" Background="{Binding Colour}" Opacity="{Binding Light}" />
+                            <Border x:Name="Edge" CornerRadius="8" BorderThickness="2" BorderBrush="Transparent" />
+                            <DockPanel Margin="10,7">
+                                <DockPanel DockPanel.Dock="Top">
+                                    <Border DockPanel.Dock="Right" Background="#50000000" CornerRadius="3" Padding="5,1">
+                                        <TextBlock Text="{Binding Key}" FontSize="10.5" Foreground="{StaticResource Text}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Number}" FontSize="11" Foreground="{StaticResource Text}" Opacity="0.7" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Bottom"
+                                           TextTrimming="CharacterEllipsis" Foreground="{StaticResource Text}" />
+                            </DockPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Edge" Property="BorderBrush" Value="{Binding Colour}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter TargetName="Edge" Property="BorderBrush" Value="White" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The name of a row of the pattern. -->
+        <Style TargetType="Button" x:Key="RowName">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ClickMode" Value="Press" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Command" Value="{Binding HitCommand}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="Transparent" CornerRadius="3" Margin="0,1.5,6,1.5">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="4" CornerRadius="2" Background="{Binding Colour}" />
+                                <TextBlock Text="{Binding Name}" Margin="8,0,4,0" FontSize="12" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" Foreground="{StaticResource Text}" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#28FFFFFF" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="12">
+        <Border DockPanel.Dock="Top" Style="{StaticResource Section}" Padding="16,8" Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Width="210">
+                    <TextBlock Text="DRUM MACHINE" FontSize="20" FontWeight="Bold" />
+                    <TextBlock Text="made with NAudio" Style="{StaticResource Caption}" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Width="190">
+                    <TextBlock Text="MIDI INPUT" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding Midi.Choices}" DisplayMemberPath="Name" SelectedItem="{Binding Midi.Selected}"
+                              DropDownOpened="OnMidiListOpened" AutomationProperties.Name="MIDI input" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <ToggleButton Style="{StaticResource LitToggle}" IsChecked="{Binding IsPlaying}" Width="96" Height="44" FontSize="15"
+                                  VerticalAlignment="Center" Margin="0,0,22,0" ToolTip="Play or stop the pattern (Space)"
+                                  AutomationProperties.Name="Play" Content="&#x25B6;  Play" />
+                    <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding TempoKnob}" Margin="6,0" />
+                    <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding SwingKnob}" Margin="6,0" />
+                    <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding VolumeKnob}" Margin="24,0,6,0" />
+                    <ProgressBar Style="{StaticResource Meter}" Value="{Binding Level, Mode=OneWay}" Width="160" VerticalAlignment="Center"
+                                 Margin="10,0,0,0" AutomationProperties.Name="Output level" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Caption}" Margin="4,10,0,0"
+                   TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Section}" Margin="0,12,0,0" DataContext="{Binding SelectedPad}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Width="200" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{Binding Colour}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" Margin="0,2,0,8" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Load…" Click="OnLoad" ToolTip="Choose an audio file for this pad" />
+                        <Button Content="Reset" Margin="8,0,0,0" ToolTip="Go back to the built-in sound and settings"
+                                Command="{Binding DataContext.ResetPadCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="CHOKE GROUP" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                    <ComboBox Width="84" ItemsSource="{Binding ChokeGroups}" SelectedIndex="{Binding ChokeGroup}" AutomationProperties.Name="Choke group"
+                              ToolTip="A pad stops any others that are playing in its group, as closing a hi-hat does" />
+                </StackPanel>
+                <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Knobs}" Focusable="False" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding}" Margin="2,0" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Background="#FF0D0C0E" CornerRadius="5" Padding="4" Height="92" Margin="8,0,0,0">
+                    <controls:WaveformView Shape="{Binding Shape}" Fill="{Binding Colour}" />
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Left" Style="{StaticResource Section}" Padding="7" Margin="0,0,12,0" Width="430">
+            <ItemsControl ItemsSource="{Binding PadsFromTop}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="4" Columns="4" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource PadButton}" Click="OnPadClick" DragEnter="OnPadDragOver" DragOver="OnPadDragOver"
+                                DragLeave="OnPadDragLeave" Drop="OnPadDrop" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <Border Style="{StaticResource Section}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearPatternCommand}" Padding="10,3" Margin="8,0,0,0" />
+                    <Button DockPanel.Dock="Right" Content="Demo pattern" Command="{Binding DemoPatternCommand}" Padding="10,3" />
+                    <TextBlock Text="Click or drag to add hits. Right-click for accents." Style="{StaticResource Caption}" />
+                </DockPanel>
+                <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Pads}" Width="110" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource RowName}" Click="OnPadClick" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <controls:StepGrid x:Name="Steps" Pattern="{Binding Pattern}" Pads="{Binding Pads}" CurrentStep="{Binding CurrentStep}"
+                                   AutomationProperties.Name="Pattern"
+                                   AutomationProperties.HelpText="Use the arrow keys to move, Enter to add or remove a hit, and Shift+Enter for an accent" />
+            </DockPanel>
+        </Border>
+    </DockPanel>
+</Window>

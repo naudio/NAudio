@@ -1,5 +1,6 @@
 ﻿using System;
 using NAudioGuitarRig.Engine;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

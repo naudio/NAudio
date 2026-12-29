@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>NAudioDrumMachine</RootNamespace>
+    <AssemblyName>NAudioDrumMachine</AssemblyName>
+    <UseWpf>true</UseWpf>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Page Include="..\Shared\*.xaml" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NAudio\NAudio.csproj" />
+    <ProjectReference Include="..\..\src\NAudio.Midi\NAudio.Midi.csproj" />
+    <ProjectReference Include="..\..\src\NAudio.Wasapi\NAudio.Wasapi.csproj" />
+  </ItemGroup>
+</Project>

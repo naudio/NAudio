@@ -2,7 +2,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace NAudioGuitarRig.ViewModels;
+namespace NAudioSamples.Shared;
 
 public abstract class ObservableObject : INotifyPropertyChanged
 {

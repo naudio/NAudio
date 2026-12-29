@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Windows.Input;
 
-namespace NAudioGuitarRig.ViewModels;
+namespace NAudioSamples.Shared;
 
 public sealed class Command : ICommand
 {

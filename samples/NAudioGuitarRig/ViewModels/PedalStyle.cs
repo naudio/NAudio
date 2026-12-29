@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Windows.Media;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

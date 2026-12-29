@@ -1,4 +1,5 @@
 ﻿using NAudio.Effects;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

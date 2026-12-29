@@ -193,6 +193,80 @@ public class MonoMakerEffectTests
 
 [TestFixture]
 [Category("UnitTest")]
+public class MonoMakerSweepTests
+{
+    private const int Rate = 48000;
+
+    [Test]
+    public void ASweptFrequencyFollowsWithoutClicks([Values(48, 240, 480, 960, 1000)] int block)
+    {
+        // A 100 Hz tone that is only in the side signal, swept from 40 to 400 Hz over a second.
+        var effect = new MonoMakerEffect { Frequency = 40f };
+        effect.Configure(Stereo);
+        var output = Play(effect, Rate * 3 / 2, block, n => 40f * MathF.Pow(10f, MathF.Min(1f, (float)n / Rate)));
+
+        var fixedEffect = new MonoMakerEffect { Frequency = 40f * MathF.Pow(10f, 0.75f) };
+        fixedEffect.Configure(Stereo);
+        var expected = Level(Play(fixedEffect, Rate, 480, null), Rate / 2);
+        Assert.That(Level(output, Rate * 3 / 4), Is.EqualTo(expected).Within(1.5));
+
+        // The most that a sample strays from the curve through its neighbours. A steady tone gives 0.00017.
+        var roughest = 0f;
+        for (var i = 2; i < output.Length; i++)
+            roughest = MathF.Max(roughest, MathF.Abs(output[i] - 2f * output[i - 1] + output[i - 2]));
+        Assert.That(roughest, Is.LessThan(0.002f));
+    }
+
+    [Test]
+    public void ItEndsAtTheNewFrequency([Values] bool reset)
+    {
+        var effect = new MonoMakerEffect { Frequency = 50f };
+        effect.Configure(Stereo);
+        Play(effect, 4800, 480, null);
+        effect.Frequency = 500f;
+        if (reset)
+            effect.Reset(); // goes straight there
+        else
+            Play(effect, Rate, 480, null);
+
+        var fresh = new MonoMakerEffect { Frequency = 500f };
+        fresh.Configure(Stereo);
+        var from = reset ? 0 : Rate / 2; // time for the history to die away
+        var actual = Play(effect, Rate, 480, null);
+        var expected = Play(fresh, Rate, 480, null);
+        Assert.That(actual[from..], Is.EqualTo(expected[from..]).Within(1e-4f));
+    }
+
+    private static WaveFormat Stereo => WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
+
+    private static float[] Play(MonoMakerEffect effect, int frames, int block, Func<int, float> frequency)
+    {
+        var output = new float[frames];
+        for (var n = 0; n < frames; n += block)
+        {
+            if (frequency != null)
+                effect.Frequency = frequency(n);
+            var buffer = new float[Math.Min(block, frames - n) * 2];
+            for (var i = 0; i < buffer.Length; i += 2)
+                buffer[i] = -(buffer[i + 1] = MathF.Sin((n + i / 2) * 2f * MathF.PI * 100f / Rate));
+            effect.Process(buffer);
+            for (var i = 0; i < buffer.Length; i += 2)
+                output[n + i / 2] = buffer[i];
+        }
+        return output;
+    }
+
+    private static double Level(float[] audio, int start)
+    {
+        var sum = 0.0;
+        for (var i = start; i < start + 960; i++)
+            sum += audio[i] * audio[i];
+        return 10 * Math.Log10(sum / 960);
+    }
+}
+
+[TestFixture]
+[Category("UnitTest")]
 public class EqualizerTests
 {
     private static WaveFormat Mono => WaveFormat.CreateIeeeFloatWaveFormat(48000, 1);

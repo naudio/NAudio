@@ -227,5 +227,5 @@ public sealed class HalfGainEffect : AudioEffect
 
 Effects are most easily built by **composing** the `NAudio.Dsp` kernels (and even other effects). The WPF demo's `RealtimeEffectsDemo/CustomEffects` folder has two worked examples:
 
-* `FilterEffect` — a cascadable HPF + LPF built directly from `BiQuadFilter` / `CrossfadingBiQuadFilter`, with click-free retuning and an `IParameterized` control list.
+* `FilterEffect` — a cascadable HPF + LPF built directly from `BiQuadFilter` and `ParameterSmoother`, with click-free retuning and an `IParameterized` control list.
 * `SevenBandEqEffect` — wraps the toolkit `Equalizer` (which takes a dynamic band list) as a fixed seven-band effect that a generic parameter panel *can* render, by exposing one `EffectParameter` per band.

@@ -33,6 +33,7 @@ limit and fails the release build if exceeded.
  * Fixed a click in the echoes when `DelayEffect.PingPong` is changed while playing
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
+ * Fixed `MonoMakerEffect` clicking, or ignoring changes until they stopped, when `Frequency` is swept while playing
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)
  * Improved `Oversampler`, used by `SaturationEffect` and `LimiterEffect`: much steeper filters give less aliasing and no longer dull the treble, at a lower CPU cost. It also supports 8x
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on

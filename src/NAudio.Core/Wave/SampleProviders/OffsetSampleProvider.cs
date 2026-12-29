@@ -203,19 +203,25 @@ public class OffsetSampleProvider : ISampleProvider
                 // pooled, as this normally runs on the audio thread
                 int skipBlock = Math.Min(SkipOverSamples, WaveFormat.SampleRate * WaveFormat.Channels);
                 var skipBuffer = ArrayPool<float>.Shared.Rent(skipBlock);
-                // skip everything
-                int samplesSkipped = 0;
-                while (samplesSkipped < SkipOverSamples)
+                try
                 {
-                    int samplesRequired = Math.Min(SkipOverSamples - samplesSkipped, skipBlock);
-                    var read = sourceProvider.Read(skipBuffer.AsSpan(0, samplesRequired));
-                    if (read == 0) // source has ended while still in skip
+                    // skip everything
+                    int samplesSkipped = 0;
+                    while (samplesSkipped < SkipOverSamples)
                     {
-                        break;
+                        int samplesRequired = Math.Min(SkipOverSamples - samplesSkipped, skipBlock);
+                        var read = sourceProvider.Read(skipBuffer.AsSpan(0, samplesRequired));
+                        if (read == 0) // source has ended while still in skip
+                        {
+                            break;
+                        }
+                        samplesSkipped += read;
                     }
-                    samplesSkipped += read;
                 }
-                ArrayPool<float>.Shared.Return(skipBuffer);
+                finally
+                {
+                    ArrayPool<float>.Shared.Return(skipBuffer);
+                }
             }
             phase++;
             phasePos = 0;

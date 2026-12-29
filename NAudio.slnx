@@ -45,7 +45,6 @@
   <Folder Name="/samples/">
     <Project Path="samples/AudioFileInspector/AudioFileInspector.csproj" />
     <Project Path="samples/MidiFileConverter/MidiFileConverter.csproj" />
-    <Project Path="samples/MixDiff/MixDiff.csproj" />
     <Project Path="samples/NAudioConsoleTest/NAudioConsoleTest.csproj" />
     <Project Path="samples/NAudioDemo/NAudioDemo.csproj" />
     <Project Path="samples/NAudioGuitarRig/NAudioGuitarRig.csproj" />

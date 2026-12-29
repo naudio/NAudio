@@ -35,6 +35,7 @@ limit and fails the release build if exceeded.
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)
  * Improved `Oversampler`, used by `SaturationEffect` and `LimiterEffect`: much steeper filters give less aliasing and no longer dull the treble, at a lower CPU cost. It also supports 8x
+ * Fixed `Equalizer` and `GraphicEqualizer` clicking, or ignoring changes until they stopped, when updated again within 10 ms, as when dragging a gain. `Equalizer.Update` also no longer allocates
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Removed the MixDiff sample app

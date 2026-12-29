@@ -47,6 +47,9 @@ public sealed class CrossfadingBiQuadFilter
     /// </summary>
     public BiQuadFilter Standby => standby;
 
+    /// <summary>The filter that is audible, or that a crossfade is moving away from.</summary>
+    internal BiQuadFilter Active => active;
+
     /// <summary>
     /// Swaps in a freshly-built filter as the next settings. Use this when retuning
     /// to a shape that has no in-place <c>Set…</c> method (build it with the
@@ -67,7 +70,7 @@ public sealed class CrossfadingBiQuadFilter
     /// <summary>
     /// Starts crossfading from the currently-audible filter to the
     /// <see cref="Standby"/> filter. If a crossfade is already running it restarts
-    /// from the beginning; the output stays continuous because both filters are run.
+    /// from the old response, which can click, so wait for <see cref="IsCrossfading"/> to be false.
     /// </summary>
     public void BeginCrossfade() => crossfadePosition = 0;
 

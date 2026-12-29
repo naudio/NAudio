@@ -1,0 +1,91 @@
+<Window x:Class="NAudioGuitarRig.ToneWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TONE3000" Width="560" Height="430" MinWidth="480" MinHeight="380" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Panel}" Foreground="{StaticResource Text}">
+    <DockPanel Margin="22">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+            <Button DockPanel.Dock="Right" Content="Back" Margin="8,0,0,0" Command="{Binding HideDownloadsCommand}"
+                    Visibility="{Binding IsListing, Converter={StaticResource BoolToVisibility}}" />
+            <Button DockPanel.Dock="Right" Content="Downloads" Margin="8,0,0,0" Command="{Binding ShowDownloadsCommand}"
+                    ToolTip="Use a tone you have already downloaded, or delete any you don't need"
+                    Visibility="{Binding IsNotListing, Converter={StaticResource BoolToVisibility}}" />
+            <Button DockPanel.Dock="Right" Content="Browse TONE3000" Command="{Binding BrowseCommand}"
+                    Visibility="{Binding ShowTone, Converter={StaticResource BoolToVisibility}}" />
+            <Image Source="{StaticResource Tone3000Logo}" Height="26" HorizontalAlignment="Left" AutomationProperties.Name="TONE3000" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Foreground="{StaticResource Gold}" TextWrapping="Wrap" Margin="0,12,0,0"
+                   Visibility="{Binding HasOutcome, Converter={StaticResource BoolToVisibility}}" />
+        <Grid>
+            <StackPanel VerticalAlignment="Center" Visibility="{Binding ShowIntroduction, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding Introduction}" TextWrapping="Wrap" TextAlignment="Center" FontSize="15" LineHeight="23" Margin="20,0" />
+                <Button Content="Continue" HorizontalAlignment="Center" Margin="0,24,0,0" Padding="28,8" Command="{Binding BrowseCommand}" />
+                <TextBlock Text="You need a free TONE3000 account. You sign in on their site, and the rig never sees your email address."
+                           Foreground="{StaticResource DimText}" TextWrapping="Wrap" TextAlignment="Center" FontSize="11.5" Margin="20,16,20,0" />
+            </StackPanel>
+
+            <StackPanel VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" TextAlignment="Center" FontSize="15" />
+                <ProgressBar IsIndeterminate="True" Height="4" Width="220" Margin="0,20" Foreground="{StaticResource Gold}" Background="#FF101010" BorderThickness="0" />
+                <Button Content="Cancel" HorizontalAlignment="Center" Command="{Binding CancelCommand}" />
+            </StackPanel>
+
+            <DockPanel Visibility="{Binding ShowTone, Converter={StaticResource BoolToVisibility}}">
+                <Border DockPanel.Dock="Left" Width="180" Height="180" VerticalAlignment="Top" Margin="0,0,20,0" CornerRadius="6" Background="#FF101010">
+                    <Image Source="{Binding Badge.Picture}" Stretch="Uniform" />
+                </Border>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Badge.Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis" />
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,8,0,0">
+                    <Ellipse Width="22" Height="22" Margin="0,0,7,0">
+                        <Ellipse.Fill>
+                            <ImageBrush ImageSource="{Binding Badge.Avatar}" Stretch="UniformToFill" />
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <TextBlock Text="{Binding Badge.Details}" VerticalAlignment="Center" Foreground="{StaticResource DimText}" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding License}" Foreground="{StaticResource DimText}" FontSize="11.5" Margin="0,6,0,0" />
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="MODEL" Margin="0,14,0,4" />
+                <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Name"
+                          AutomationProperties.Name="Model" ToolTip="Choose a model to load it into the rig" />
+                <Button DockPanel.Dock="Bottom" Content="View on TONE3000" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding OpenPageCommand}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Foreground="{StaticResource DimText}" FontSize="12" />
+                </ScrollViewer>
+            </DockPanel>
+
+            <TextBlock Text="You haven't downloaded any tones." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource DimText}"
+                       Visibility="{Binding HasNoDownloads, Converter={StaticResource BoolToVisibility}}" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsListing, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Downloads}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,0,8,4">
+                                <Button DockPanel.Dock="Right" Content="Delete" VerticalAlignment="Center" Margin="12,0,0,0" Command="{Binding DeleteCommand}"
+                                        ToolTip="Delete this tone and all of its models from your computer"
+                                        Visibility="{Binding IsNotConfirming, Converter={StaticResource BoolToVisibility}}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                            Visibility="{Binding IsConfirming, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Content="Delete it" Foreground="{StaticResource Gold}" Command="{Binding ConfirmCommand}" />
+                                    <Button Content="Keep" Margin="6,0,0,0" Command="{Binding KeepCommand}" />
+                                </StackPanel>
+                                <Button Style="{StaticResource RowButton}" Command="{Binding ChooseCommand}" ToolTip="Load this tone into the rig"
+                                        AutomationProperties.Name="{Binding Badge.Title}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,12,0" CornerRadius="4" Background="#FF101010">
+                                            <Image Source="{Binding Badge.Picture}" Stretch="Uniform" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Badge.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Badge.Details}" Foreground="{StaticResource DimText}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Usage}" Foreground="{StaticResource DimText}" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Usage}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Button>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

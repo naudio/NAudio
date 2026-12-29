@@ -40,6 +40,7 @@
     <Project Path="tests/NAudio.Windows.Tests/NAudio.Windows.Tests.csproj" />
     <Project Path="tests/NAudioAotSmokeTest/NAudioAotSmokeTest.csproj" />
     <Project Path="tests/NAudioAsioFakeDriverTest/NAudioAsioFakeDriverTest.csproj" />
+    <Project Path="tests/NAudioGuitarRig.Tests/NAudioGuitarRig.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AudioFileInspector/AudioFileInspector.csproj" />
@@ -47,6 +48,7 @@
     <Project Path="samples/MixDiff/MixDiff.csproj" />
     <Project Path="samples/NAudioConsoleTest/NAudioConsoleTest.csproj" />
     <Project Path="samples/NAudioDemo/NAudioDemo.csproj" />
+    <Project Path="samples/NAudioGuitarRig/NAudioGuitarRig.csproj" />
     <Project Path="samples/NAudioWpfDemo/NAudioWpfDemo.csproj" />
   </Folder>
 </Solution>

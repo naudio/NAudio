@@ -188,7 +188,7 @@ public class DrumMachineTests
     public void DoesNotAllocateWhilePlaying()
     {
         var machine = new DrumMachine(DrumKit.CreatePads(), SampleRate);
-        DrumKit.LoadDemoPattern(machine.Pattern);
+        PresetPatterns.Demo[0].LoadInto(machine.Pattern);
         machine.Play();
         var buffer = new float[960];
         for (var i = 0; i < 300; i++)

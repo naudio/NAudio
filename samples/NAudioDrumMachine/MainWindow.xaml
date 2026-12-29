@@ -77,6 +77,87 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <!-- A pattern's button. It is gold when chosen, and has a green bar while it is playing. -->
+        <Style TargetType="RadioButton" x:Key="PatternSlot">
+            <Setter Property="Width" Value="25" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="IsChecked" Value="{Binding IsSelected}" />
+            <Setter Property="GroupName" Value="Patterns" />
+            <Setter Property="ToolTip" Value="{Binding Hint}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding FullName}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Face" CornerRadius="4" BorderThickness="1" Background="#FF333035" BorderBrush="#FF55505A">
+                            <Grid>
+                                <TextBlock x:Name="Letter" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,3" />
+                                <Border x:Name="Bar" Height="3" CornerRadius="1.5" Margin="4,0,4,2" VerticalAlignment="Bottom" Background="#FF35B56A" Visibility="Hidden" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                <Setter TargetName="Letter" Property="Opacity" Value="0.4" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{StaticResource Gold}" />
+                                <Setter Property="Foreground" Value="#FF1C1B1D" />
+                                <Setter TargetName="Letter" Property="Opacity" Value="1" />
+                                <Setter TargetName="Bar" Property="Background" Value="#FF14723A" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Drop-down menus. -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="DataContext" Value="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{StaticResource Panel}" BorderBrush="#FF55505A" BorderThickness="1" Padding="4">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Row" Background="Transparent" Padding="10,5" CornerRadius="3">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" FontSize="11" Margin="24,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{StaticResource DimText}" />
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#FF4C4852" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style TargetType="ToggleButton" x:Key="SoloToggle" BasedOn="{StaticResource ButtonLook}">
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
@@ -148,6 +229,24 @@
             </Border>
         </DataTemplate>
 
+        <Style TargetType="ProgressBar" x:Key="ReductionMeter">
+            <Setter Property="Maximum" Value="1" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+            <Setter Property="AutomationProperties.Name" Value="Gain reduction" />
+            <Setter Property="ToolTip" Value="Gain reduction, up to 12 dB" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="#FF0D0C0E" CornerRadius="2" />
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2" Background="#FFE58A3C" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- One of the effects under the mixer. -->
         <DataTemplate x:Key="Effect">
             <Border Background="#FF242327" CornerRadius="5" Margin="0,0,8,0" Padding="8,6,8,2">
@@ -158,7 +257,9 @@
                         <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" SelectedIndex="{Binding Choice}" Padding="5,1" Width="84"
                                   AutomationProperties.Name="{Binding ChoiceName}" Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,6,0" Foreground="{StaticResource Gold}" />
-                        <TextBlock Text="{Binding Reading}" Style="{StaticResource Caption}" />
+                        <!-- Fills from the right, as the compressor pulls the level down. -->
+                        <ProgressBar Style="{StaticResource ReductionMeter}" Value="{Binding Reduction, Mode=OneWay}" Width="54" HorizontalAlignment="Left"
+                                     Visibility="{Binding HasMeter, Converter={StaticResource BoolToVisibility}}" />
                     </DockPanel>
                     <ItemsControl ItemsSource="{Binding Knobs}" Focusable="False">
                         <ItemsControl.ItemsPanel>
@@ -210,7 +311,7 @@
     <DockPanel Margin="12">
         <Border DockPanel.Dock="Top" Style="{StaticResource Section}" Padding="16,8" Margin="0,0,0,12">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Width="210">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Width="170">
                     <TextBlock Text="DRUM MACHINE" FontSize="20" FontWeight="Bold" />
                     <TextBlock Text="made with NAudio" Style="{StaticResource Caption}" />
                 </StackPanel>
@@ -219,6 +320,16 @@
                     <ComboBox ItemsSource="{Binding Midi.Choices}" DisplayMemberPath="Name" SelectedItem="{Binding Midi.Selected}"
                               DropDownOpened="OnMidiListOpened" AutomationProperties.Name="MIDI input" />
                 </StackPanel>
+                <Button DockPanel.Dock="Right" Content="Export ▾" Click="OnMenuButtonClick" VerticalAlignment="Center" Margin="0,0,20,0">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="This pattern as WAV…" InputGestureText="a bar that loops" Click="OnExportWavLoop" />
+                            <MenuItem Header="All patterns as WAV…" InputGestureText="one after another" Click="OnExportWavSong" />
+                            <MenuItem Header="This pattern as MIDI…" InputGestureText="a bar that loops" Click="OnExportMidiLoop" />
+                            <MenuItem Header="All patterns as MIDI…" InputGestureText="one after another" Click="OnExportMidiSong" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <ToggleButton Style="{StaticResource LitToggle}" IsChecked="{Binding IsPlaying}" Width="96" Height="44" FontSize="15"
                                   VerticalAlignment="Center" Margin="0,0,22,0" ToolTip="Play or stop the pattern (Space)"
@@ -226,7 +337,7 @@
                     <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding TempoKnob}" Margin="6,0" />
                     <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding SwingKnob}" Margin="6,0" />
                     <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding VolumeKnob}" Margin="24,0,6,0" />
-                    <ProgressBar Style="{StaticResource Meter}" Value="{Binding Level, Mode=OneWay}" Width="160" VerticalAlignment="Center"
+                    <ProgressBar Style="{StaticResource Meter}" Value="{Binding Level, Mode=OneWay}" Width="130" VerticalAlignment="Center"
                                  Margin="10,0,0,0" AutomationProperties.Name="Output level" />
                 </StackPanel>
             </DockPanel>
@@ -255,6 +366,12 @@
                             <Button Content="Load…" Click="OnLoad" ToolTip="Choose an audio file for this pad" />
                             <Button Content="Reset" Margin="8,0,0,0" ToolTip="Go back to the built-in sound and settings"
                                     Command="{Binding DataContext.ResetPadCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <StackPanel Orientation="Horizontal" Margin="8,0,0,0" Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVisibility}}">
+                                <Button Content="&#x25C0;" Click="OnPreviousSound" Padding="7,6" FontFamily="Segoe UI Symbol"
+                                        ToolTip="Previous sound in the folder" AutomationProperties.Name="Previous sound" />
+                                <Button Content="&#x25B6;" Click="OnNextSound" Padding="7,6" Margin="2,0,0,0" FontFamily="Segoe UI Symbol"
+                                        ToolTip="Next sound in the folder" AutomationProperties.Name="Next sound" />
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -282,6 +399,19 @@
         </Border>
 
         <Border DockPanel.Dock="Left" Style="{StaticResource Section}" Padding="7" Margin="0,0,12,0" Width="430">
+            <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="5,5,5,3">
+                <Button DockPanel.Dock="Right" Content="Kit ▾" Click="OnMenuButtonClick" Padding="10,4">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open…" Click="OnOpenKit" />
+                            <MenuItem Header="Save as…" Click="OnSaveKit" />
+                            <MenuItem Header="Go back to the built-in kit" Command="{Binding BuiltInKitCommand}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <TextBlock Text="{Binding KitName}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
             <ItemsControl ItemsSource="{Binding PadsFromTop}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -295,17 +425,49 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </DockPanel>
         </Border>
 
         <Border Style="{StaticResource Section}">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <RadioButton Style="{StaticResource ViewTab}" Content="Pattern" IsChecked="{Binding IsPatternShown}" />
-                    <RadioButton Style="{StaticResource ViewTab}" Content="Mixer" IsChecked="{Binding IsMixerShown}" Margin="4,0,14,0" />
-                    <DockPanel Visibility="{Binding IsPatternShown, Converter={StaticResource BoolToVisibility}}">
-                        <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearPatternCommand}" Padding="10,3" Margin="8,0,0,0" />
-                        <Button DockPanel.Dock="Right" Content="Demo pattern" Command="{Binding DemoPatternCommand}" Padding="10,3" />
-                        <TextBlock Text="Click or drag to add hits. Right-click for accents." Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                    <RadioButton Style="{StaticResource ViewTab}" Content="Mixer" IsChecked="{Binding IsMixerShown}" Margin="4,0,12,0" />
+                    <ItemsControl ItemsSource="{Binding PatternSlots}" Focusable="False" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Style="{StaticResource PatternSlot}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <DockPanel LastChildFill="False" Visibility="{Binding IsPatternShown, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="Edit ▾" Click="OnMenuButtonClick" Padding="9,4" Margin="6,0,0,0">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Copy pattern" Command="{Binding CopyPatternCommand}" />
+                                    <MenuItem Header="Paste pattern" Command="{Binding PastePatternCommand}" />
+                                    <MenuItem Header="Clear pattern" Command="{Binding ClearPatternCommand}" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Content="Presets ▾" Click="OnMenuButtonClick" Padding="9,4" Margin="8,0,0,0">
+                            <Button.ContextMenu>
+                                <ContextMenu ItemsSource="{Binding Presets}">
+                                    <ContextMenu.ItemContainerStyle>
+                                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                            <Setter Property="Header" Value="{Binding Name}" />
+                                            <Setter Property="InputGestureText" Value="{Binding Tempo}" />
+                                            <Setter Property="Command" Value="{Binding Load}" />
+                                        </Style>
+                                    </ContextMenu.ItemContainerStyle>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                     </DockPanel>
                 </DockPanel>
                 <Grid>

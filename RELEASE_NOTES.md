@@ -37,7 +37,7 @@ limit and fails the release build if exceeded.
  * Improved `Oversampler`, used by `SaturationEffect` and `LimiterEffect`: much steeper filters give less aliasing and no longer dull the treble, at a lower CPU cost. It also supports 8x
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
- * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer and effects
+ * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer, effects, saved kits, and WAV and MIDI export
  * Removed the MixDiff sample app
  * Fixed `FadeInOutSampleProvider` outputting `NaN` for a zero-length fade, and jumping in volume when a fade begins while another is in progress or when fading out from silence
  * `OffsetSampleProvider.DelayBy`, `SkipOver`, `Take` and `LeadOut` now throw `InvalidOperationException` if set after reading has started, as the sample-based versions already did

@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Linq;
 using NAudio.Wave;
 using NAudioDrumMachine.Engine;
@@ -27,6 +28,7 @@ public class DrumSessionTests
         machine.Tempo = 133;
         machine.Swing = 0.25;
         machine.VolumeDb = -7;
+        machine.SelectedPattern = 3;
         machine.Pattern[15, 15] = 101;
         var pad = machine.Pads[4];
         pad.Sound = DrumSound.Load(sound);
@@ -38,15 +40,17 @@ public class DrumSessionTests
         machine.Effects.Master[0].IsOn = true;
 
         var path = Path.Combine(folder, "new", "session.json");
-        DrumSession.Capture(machine, "keys").Save(path);
+        DrumSession.Capture(machine, "keys", "My kit").Save(path);
         var restored = Create();
         var session = DrumSession.Load(path)!;
         Assert.That(session.ApplyTo(restored), Is.Empty);
 
         Assert.That(session.MidiInput, Is.EqualTo("keys"));
         Assert.That((restored.Tempo, restored.Swing, restored.VolumeDb), Is.EqualTo((133.0, 0.25, -7f)));
-        Assert.That(restored.Pattern[15, 15], Is.EqualTo(101));
-        Assert.That(restored.Pattern[0, 0], Is.Zero);
+        Assert.That(session.KitName, Is.EqualTo("My kit"));
+        Assert.That(restored.SelectedPattern, Is.EqualTo(3));
+        Assert.That(restored.Patterns[3][15, 15], Is.EqualTo(101));
+        Assert.That(restored.Patterns.Count(p => p.IsEmpty), Is.EqualTo(7));
         Assert.That(restored.Pads[4].Sound.Name, Is.EqualTo("blip"));
         var again = DrumSession.Capture(restored, "keys");
         Assert.That(again.Pads, Is.EqualTo(session.Pads));
@@ -71,18 +75,24 @@ public class DrumSessionTests
     }
 
     [Test]
-    public void ASessionFromBeforeTheMixerStillLoads()
+    public void ASessionFromAnOlderVersionStillLoads()
     {
         var path = Path.Combine(folder, "session.json");
         DrumSession.Capture(Create(), null).Save(path);
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         json.Remove("Effects");
+        json.Remove("Patterns");
+        json.Remove("SelectedPattern");
+        var steps = new byte[256];
+        steps[17] = 99;
+        json["Pattern"] = Convert.ToBase64String(steps);
         foreach (var pad in json["Pads"]!.AsArray())
             pad!.AsObject().Remove("ReverbSend");
         File.WriteAllText(path, json.ToJsonString());
         var machine = Create();
         Assert.That(DrumSession.Load(path)!.ApplyTo(machine), Is.Empty);
         Assert.That(machine.Pads[2].ReverbSend, Is.Zero);
+        Assert.That(machine.Patterns[0][1, 1], Is.EqualTo(99));
         Assert.That(machine.Effects.Reverb.IsOn);
     }
 

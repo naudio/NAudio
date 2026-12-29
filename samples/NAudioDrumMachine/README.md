@@ -2,12 +2,15 @@
 
 A drum machine for Windows, with sixteen pads, a step sequencer and a mixer.
 
-Press **Play** (or Space) to hear the demo pattern, and play along with the mouse, a MIDI keyboard or pad
+Press **Play** (or Space) to hear the demo, and play along with the mouse, a MIDI keyboard or pad
 controller, or the computer's keyboard: the letters and numbers on the pads are the keys that play them, and
 Shift makes a hit louder. Pads answer to MIDI notes 36 to 51, starting from the bottom left.
 
 Drop an audio file on a pad to load it. Drop several to fill that pad and the ones after it. Any format that
 `AudioFileReader` can read will do.
+
+Once a pad has a sound from a file, the arrows beside **Reset** step through the other sounds in the same folder,
+keeping the pad's settings. Each one plays as it loads, or you can leave the pattern running to hear it in place.
 
 Click a pad to change its sound with the knobs at the bottom:
 
@@ -18,8 +21,30 @@ Click a pad to change its sound with the knobs at the bottom:
 
 Drag a knob up or down to turn it (hold Shift for fine control), or double-click it to reset it.
 
-In the pattern, click or drag to add and remove hits, and right-click for accents. You can edit it, and change
-the tempo and swing, while it plays. The app remembers the pads and the pattern for next time.
+## Patterns
+
+There are eight patterns, **A** to **H**. Choose one with its button or the keys F1 to F8. While playing, the
+change waits for the next bar, so you can switch between them live. The green bar shows which one is playing.
+
+Click or drag to add and remove hits, and right-click for accents. You can edit a pattern, and change the tempo
+and swing, while it plays. **Presets** has some to start from, which also set the tempo and swing, and **Edit**
+can copy one pattern to another.
+
+The app remembers the patterns, pads and mixer for next time.
+
+## Kits
+
+**Kit** saves the pads as a `.drumkit` file: their sounds, knobs, levels and sends, but not the patterns,
+effects, mutes or solos. Open one from the same menu, or drop it on the pads. It is a JSON file that refers to your
+audio files by their full paths, so a pad goes back to its built-in sound if its file has moved.
+
+## Export
+
+**Export** saves the pattern that is showing, or every pattern that isn't empty, one after another:
+
+* A **WAV** file sounds the same as playing it live, with the mixer and effects, but always at full volume. One pattern
+  makes a bar that loops without a gap, and all of them end with the last sounds ringing out.
+* A **MIDI** file has the notes on channel 10, with the tempo and swing, to load into other music software.
 
 ## Mixer
 
@@ -40,6 +65,9 @@ The built-in kit is synthesized when the app starts, in `DrumSynth`, so there ar
 * `StepClock` turns tempo and swing into sample positions.
 * `DrumVoice` plays one hit, using the library's `InterpolatingSampleReader`, `DahdsrEnvelope` and
   `BiQuadFilter`.
+* `GrooveExporter` plays a copy of the machine into a file, faster than real time, or writes the notes with
+  `MidiEventCollection`.
+* `KitFile` reads and writes kits.
 * `EffectRack` holds the effects. The reverb and delay are each on a `SendBus`, which the voices add to.
 * `DrumSound` is a sound in memory, and `DrumSynth` makes the ones in the built-in kit.
 

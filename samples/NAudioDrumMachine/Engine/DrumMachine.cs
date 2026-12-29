@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using NAudio.Effects;
 using NAudio.Wave;
@@ -17,12 +18,14 @@ public sealed class DrumMachine : ISampleProvider
     /// <summary>A <see cref="VolumeDb"/> of this or less is silent.</summary>
     public const float SilentDb = -60f;
 
+    public const int PatternCount = 8;
+
     private const int MaxVoices = 48;
     private const int MaxBlockFrames = 512;
 
     private readonly DrumPad[] pads; // an array, as going through a list with foreach allocates
     private readonly DrumVoice[] voices = new DrumVoice[MaxVoices];
-    private readonly ConcurrentQueue<(int Pad, int Velocity)> liveHits = new();
+    private readonly ConcurrentQueue<(int Pad, int Velocity, bool IsAudition)> liveHits = new();
     private readonly int[] hitCounts = new int[DrumPattern.Pads];
     private readonly StepClock clock = new();
     private readonly GainEffect volume = new();
@@ -32,6 +35,8 @@ public sealed class DrumMachine : ISampleProvider
     private int restarts;
     private int restartsSeen;
     private int currentStep = -1;
+    private int selectedPattern;
+    private int playingPattern;
     private float volumeDb;
     private float peak;
 
@@ -53,7 +58,28 @@ public sealed class DrumMachine : ISampleProvider
 
     public IReadOnlyList<DrumPad> Pads { get; }
 
-    public DrumPattern Pattern { get; } = new();
+    public IReadOnlyList<DrumPattern> Patterns { get; } = [.. Enumerable.Range(0, PatternCount).Select(_ => new DrumPattern())];
+
+    /// <summary>The pattern to play. A change while playing waits for the start of the next bar.</summary>
+    public int SelectedPattern
+    {
+        get => Volatile.Read(ref selectedPattern);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, PatternCount);
+            Volatile.Write(ref selectedPattern, value);
+        }
+    }
+
+    /// <summary>The selected pattern.</summary>
+    public DrumPattern Pattern => Patterns[SelectedPattern];
+
+    /// <summary>The pattern that is being played, or -1 when stopped.</summary>
+    public int PlayingPattern => CurrentStep < 0 ? -1 : Volatile.Read(ref playingPattern);
+
+    /// <summary>How many frames late the output is, because the limiter looks ahead.</summary>
+    public int LatencyFrames => limiter.LatencySamples;
 
     public EffectRack Effects { get; } = new();
 
@@ -98,11 +124,16 @@ public sealed class DrumMachine : ISampleProvider
     /// <summary>Plays a pad as soon as possible.</summary>
     /// <param name="pad">Its index in <see cref="Pads"/>.</param>
     /// <param name="velocity">How hard, from 1 to 127.</param>
-    public void Hit(int pad, int velocity)
+    public void Hit(int pad, int velocity) => Enqueue(pad, velocity, false);
+
+    /// <summary>Plays a pad to hear its sound, cutting off anything it was already playing.</summary>
+    public void Audition(int pad) => Enqueue(pad, DrumPattern.NormalHit, true);
+
+    private void Enqueue(int pad, int velocity, bool isAudition)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pad);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pad, Pads.Count);
-        liveHits.Enqueue((pad, Math.Clamp(velocity, 1, 127)));
+        liveHits.Enqueue((pad, Math.Clamp(velocity, 1, 127), isAudition));
     }
 
     /// <summary>How many times a pad has been played, by the pattern or by hand. Lets the window light it up.</summary>
@@ -128,7 +159,14 @@ public sealed class DrumMachine : ISampleProvider
     {
         UpdateMutes();
         while (liveHits.TryDequeue(out var hit))
+        {
+            if (hit.IsAudition)
+            {
+                foreach (var voice in voices)
+                    voice.Stop(pads[hit.Pad]);
+            }
             Start(hit.Pad, hit.Velocity);
+        }
 
         var playing = isPlaying;
         if (!playing)
@@ -169,10 +207,13 @@ public sealed class DrumMachine : ISampleProvider
 
     private void PlayStep(int step)
     {
+        if (step == 0)
+            Volatile.Write(ref playingPattern, SelectedPattern);
+        var pattern = Patterns[playingPattern];
         Volatile.Write(ref currentStep, step);
         for (var pad = 0; pad < Pads.Count; pad++)
         {
-            var velocity = Pattern[pad, step];
+            var velocity = pattern[pad, step];
             if (velocity > 0)
                 Start(pad, velocity);
         }

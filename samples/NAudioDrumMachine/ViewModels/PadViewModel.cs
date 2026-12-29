@@ -9,7 +9,6 @@ namespace NAudioDrumMachine.ViewModels;
 /// <summary>A pad on screen: its name, light and knobs.</summary>
 public sealed class PadViewModel : ObservableObject
 {
-    private const float HighestLevelDb = 12f;
     private const double FaderCurve = 1.6;
 
     // By the kind of drum in the built-in kit.
@@ -43,7 +42,7 @@ public sealed class PadViewModel : ObservableObject
         hitsSeen = machine.HitCount(index);
         Knobs =
         [
-            new("PITCH", -24, 24, 0, () => Pad.PitchSemitones, x => Pad.PitchSemitones = (float)x, () => $"{Pad.PitchSemitones:+0.0;-0.0;0.0} st"),
+            new("PITCH", -DrumPad.PitchRange, DrumPad.PitchRange, 0, () => Pad.PitchSemitones, x => Pad.PitchSemitones = (float)x, () => $"{Pad.PitchSemitones:+0.0;-0.0;0.0} st"),
             // Squared, to give more room to the short times.
             new("ATTACK", 0, 1, 0, () => Math.Sqrt(Pad.AttackSeconds / DrumPad.SlowestAttack),
                 x => Pad.AttackSeconds = (float)(x * x * DrumPad.SlowestAttack), () => $"{Pad.AttackSeconds * 1000:0} ms"),
@@ -79,6 +78,9 @@ public sealed class PadViewModel : ObservableObject
     public string Name => Pad.Sound.Name;
 
     public DrumSound Sound => Pad.Sound;
+
+    /// <summary>Whether the sound came from a folder, so there could be others to step through.</summary>
+    public bool CanBrowse => Sound.Path != null;
 
     public string Details => $"{(Sound.Right == null ? "Mono" : "Stereo")}, {Sound.SampleRate / 1000.0:0.#} kHz, {Sound.Seconds:0.00} s, MIDI note {Pad.Note}";
 
@@ -173,6 +175,12 @@ public sealed class PadViewModel : ObservableObject
         Played?.Invoke(this);
     }
 
+    public void Audition()
+    {
+        machine.Audition(index);
+        Played?.Invoke(this);
+    }
+
     /// <summary>
     /// Lights the pad if it has been hit since the last call, and otherwise lets it fade. Moves
     /// its meter too.
@@ -197,6 +205,12 @@ public sealed class PadViewModel : ObservableObject
     {
         Pad.ResetControls();
         Pad.Sound = Pad.DefaultSound;
+        Refresh();
+    }
+
+    /// <summary>Shows the pad as it is now, after something else has changed it.</summary>
+    public void Refresh()
+    {
         foreach (var knob in Knobs)
             knob.Refresh();
         ReverbKnob.Refresh();
@@ -212,16 +226,17 @@ public sealed class PadViewModel : ObservableObject
         Notify(nameof(Sound));
         Notify(nameof(Name));
         Notify(nameof(Details));
+        Notify(nameof(CanBrowse));
         Notify(nameof(Shape));
     }
 
     // Gives most of a fader's travel to the levels that matter, as on a real mixer.
     private static double ToFader(float decibels) =>
-        1 - Math.Pow((HighestLevelDb - decibels) / (HighestLevelDb - DrumPad.SilentDb), 1 / FaderCurve);
+        1 - Math.Pow((DrumPad.HighestLevelDb - decibels) / (DrumPad.HighestLevelDb - DrumPad.SilentDb), 1 / FaderCurve);
 
     private static float FromFader(double position) => position <= 0
         ? DrumPad.SilentDb
-        : (float)(HighestLevelDb - Math.Pow(1 - position, FaderCurve) * (HighestLevelDb - DrumPad.SilentDb));
+        : (float)(DrumPad.HighestLevelDb - Math.Pow(1 - position, FaderCurve) * (DrumPad.HighestLevelDb - DrumPad.SilentDb));
 
     private static string Hertz(float hz) => hz < 1000 ? $"{hz:0} Hz" : $"{hz / 1000:0.0} kHz";
 

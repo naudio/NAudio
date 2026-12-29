@@ -2,7 +2,7 @@
 
 namespace NAudioDrumMachine.Engine;
 
-/// <summary>The kit and pattern that the drum machine starts with.</summary>
+/// <summary>The kit that the drum machine starts with.</summary>
 public static class DrumKit
 {
     /// <summary>The note of pad 1. The rest follow on from it.</summary>
@@ -33,16 +33,4 @@ public static class DrumKit
         new(15, 50, DrumSynth.Shaker()),
         new(16, 51, DrumSynth.Ride()),
     ];
-
-    public static void LoadDemoPattern(DrumPattern pattern)
-    {
-        pattern.Clear();
-        pattern.SetRow(0, "X..x..x...x.....");
-        pattern.SetRow(2, "....X.......X..x");
-        pattern.SetRow(3, "............x...");
-        pattern.SetRow(6, "X.x.X.x.X.x.X...");
-        pattern.SetRow(10, "..............x.");
-        pattern.SetRow(12, "...x......x.....");
-        pattern.SetRow(14, "x.xxx.xxx.xxx.xx");
-    }
 }

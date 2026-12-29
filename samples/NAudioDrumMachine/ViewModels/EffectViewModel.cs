@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using NAudio.Effects;
 using NAudioDrumMachine.Engine;
@@ -9,9 +10,13 @@ namespace NAudioDrumMachine.ViewModels;
 /// <summary>An effect in the mixer: its knobs, and a switch or a list to choose from if it has one.</summary>
 public sealed class EffectViewModel : ObservableObject
 {
+    /// <summary>The gain reduction that fills the meter.</summary>
+    private const float FullReductionDb = 12f;
+    private const double MeterFall = 0.015;
+
     private readonly EffectUnit unit;
     private readonly EffectParameter? choice;
-    private string reading = "";
+    private double reduction;
 
     public EffectViewModel(EffectUnit unit, bool hasSwitch)
     {
@@ -57,14 +62,18 @@ public sealed class EffectViewModel : ObservableObject
         }
     }
 
-    /// <summary>What the compressor is doing.</summary>
-    public string Reading
+    /// <summary>Whether it is a compressor, which has a meter.</summary>
+    public bool HasMeter => unit.IsCompressor;
+
+    /// <summary>How much the compressor is turning the sound down, from 0 to 1 over 12 dB.</summary>
+    public double Reduction
     {
-        get => reading;
-        private set => Set(ref reading, value);
+        get => reduction;
+        private set => Set(ref reduction, value);
     }
 
-    public void UpdateReading() => Reading = unit.GainReductionDb >= 0.1f ? $"-{unit.GainReductionDb:0.0} dB" : "";
+    /// <summary>Moves the meter, which rises at once and falls slowly.</summary>
+    public void UpdateMeter() => Reduction = Math.Max(Math.Min(unit.GainReductionDb / FullReductionDb, 1), Math.Max(0, Reduction - MeterFall));
 
     private static KnobViewModel MakeKnob(EffectParameter parameter) => new(parameter.Name.ToUpperInvariant(),
         parameter.Minimum, parameter.Maximum, parameter.DefaultValue, () => parameter.Value, x => parameter.Value = (float)x,

@@ -21,6 +21,14 @@ public sealed class DrumPad
     /// <summary>A <see cref="LevelDb"/> of this or less is silent.</summary>
     public const float SilentDb = -60f;
 
+    public const float HighestLevelDb = 12f;
+
+    /// <summary>The furthest <see cref="PitchSemitones"/> goes either way.</summary>
+    public const float PitchRange = 24f;
+
+    /// <summary>How many choke groups there are.</summary>
+    public const int ChokeGroups = 4;
+
     private readonly int defaultChokeGroup;
     private readonly float defaultReverbSend;
     private readonly float defaultDelaySend;

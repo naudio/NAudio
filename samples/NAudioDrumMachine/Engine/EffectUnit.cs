@@ -42,6 +42,8 @@ public sealed class EffectUnit : IAudioEffect
         set => effect.Bypass = !value;
     }
 
+    public bool IsCompressor => effect is CompressorEffect;
+
     /// <summary>How much a compressor is turning the sound down, in dB. 0 for other effects.</summary>
     public float GainReductionDb => IsOn && effect is CompressorEffect compressor ? compressor.GainReductionDb : 0f;
 

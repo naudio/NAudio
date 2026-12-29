@@ -1,7 +1,10 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Microsoft.Win32;
 using NAudioDrumMachine.Engine;
@@ -11,6 +14,8 @@ namespace NAudioDrumMachine;
 
 public partial class MainWindow : Window
 {
+    private const string KitFilter = "Drum kits|*" + KitFile.Extension;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -44,6 +49,11 @@ public partial class MainWindow : Window
         {
             if (!e.IsRepeat)
                 Machine.IsPlaying = !Machine.IsPlaying;
+            e.Handled = true;
+        }
+        else if (e.Key is >= Key.F1 and < Key.F1 + DrumMachine.PatternCount)
+        {
+            Machine.SelectedPattern = e.Key - Key.F1;
             e.Handled = true;
         }
         else if (Machine.FindPadForKey(KeyName(e.Key)) is { } pad)
@@ -83,11 +93,57 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = $"Choose a sound for pad {pad.Number}",
-            Filter = "Audio files|*.wav;*.aif;*.aiff;*.mp3;*.flac;*.m4a;*.wma|All files|*.*",
+            Filter = $"Audio files|{string.Join(';', SampleFolder.Extensions.Select(x => "*" + x))}|All files|*.*",
             Multiselect = true,
         };
         if (dialog.ShowDialog(this) == true)
             await Machine.LoadAsync(pad, dialog.FileNames);
+    }
+
+    private async void OnPreviousSound(object sender, RoutedEventArgs e) => await Machine.BrowseAsync(false);
+
+    private async void OnNextSound(object sender, RoutedEventArgs e) => await Machine.BrowseAsync(true);
+
+    private void OnMenuButtonClick(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
+
+    private async void OnOpenKit(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Title = "Open a kit", Filter = KitFilter };
+        if (dialog.ShowDialog(this) == true)
+            await Machine.LoadKitAsync(dialog.FileName);
+    }
+
+    private async void OnSaveKit(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog { Title = "Save the kit", Filter = KitFilter, FileName = Machine.KitName };
+        if (dialog.ShowDialog(this) == true)
+            await Machine.SaveKitAsync(dialog.FileName);
+    }
+
+    private async void OnExportWavLoop(object sender, RoutedEventArgs e) => await ExportAsync(false, false);
+
+    private async void OnExportWavSong(object sender, RoutedEventArgs e) => await ExportAsync(true, false);
+
+    private async void OnExportMidiLoop(object sender, RoutedEventArgs e) => await ExportAsync(false, true);
+
+    private async void OnExportMidiSong(object sender, RoutedEventArgs e) => await ExportAsync(true, true);
+
+    private async Task ExportAsync(bool allPatterns, bool midi)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = allPatterns ? "Export all patterns" : "Export this pattern",
+            Filter = midi ? "MIDI files|*.mid" : "WAV files|*.wav",
+            FileName = Machine.GetExportName(allPatterns),
+        };
+        if (dialog.ShowDialog(this) == true)
+            await Machine.ExportAsync(dialog.FileName, allPatterns, midi);
     }
 
     private async void OnMidiListOpened(object sender, EventArgs e) => await Machine.Midi.RefreshAsync();

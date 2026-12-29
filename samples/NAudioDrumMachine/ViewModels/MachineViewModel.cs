@@ -19,6 +19,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
 
     /// <summary>For devices that don't support low latency.</summary>
     private const int FallbackLatencyMs = 30;
+    private const string BuiltInKit = "Built-in kit";
 
     private readonly DrumMachine machine;
     private readonly string sessionPath;
@@ -30,6 +31,9 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     private int currentStep = -1;
     private double level;
     private bool isMixerShown;
+    private string kitName = BuiltInKit;
+    private byte[]? copiedPattern;
+    private bool isBrowsing;
     private string status = "";
 
     /// <param name="dataFolder">Where to keep the settings.</param>
@@ -45,7 +49,10 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         var session = DrumSession.Load(sessionPath);
         var missing = session?.ApplyTo(machine) ?? [];
         if (session == null)
-            LoadDemoPattern();
+            LoadDemo();
+        kitName = session?.KitName ?? BuiltInKit;
+        PatternSlots = [.. machine.Patterns.Select((p, i) => new PatternSlotViewModel(this, p, i))];
+        Presets = [.. PresetPatterns.All.Select(p => new PresetViewModel(p.Name, $"{p.Tempo:0} BPM", new Command(() => LoadPreset(p))))];
 
         Pads = [.. Keys.Select((key, i) => new PadViewModel(machine, i, key.ToString()))];
         foreach (var pad in Pads)
@@ -58,12 +65,14 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         Effects = [new(machine.Effects.Reverb, false), new(machine.Effects.Delay, false), .. machine.Effects.Master.Select(e => new EffectViewModel(e, true))];
 
         ClearPatternCommand = new Command(() => ChangePattern(Pattern.Clear));
-        DemoPatternCommand = new Command(() => ChangePattern(LoadDemoPattern));
+        CopyPatternCommand = new Command(CopyPattern);
+        PastePatternCommand = new Command(PastePattern);
+        BuiltInKitCommand = new Command(LoadBuiltInKit);
         ResetPadCommand = new Command(() => SelectedPad.Reset());
 
         Status = missing.Count == 0
-            ? "Drop audio files on the pads to load them."
-            : "Could not load " + string.Join(", ", missing.Select(Path.GetFileName)) + ".";
+            ? "Drop audio files on the pads to load them. In the pattern, click to add hits and right-click for accents."
+            : DescribeMissing(missing);
         StartAudio();
 
         Midi = new MidiInputs(OnMidiNote, message => Status = message);
@@ -78,7 +87,32 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<PadViewModel> PadsFromTop { get; }
 
+    /// <summary>The selected pattern.</summary>
     public DrumPattern Pattern => machine.Pattern;
+
+    public IReadOnlyList<PatternSlotViewModel> PatternSlots { get; }
+
+    public IReadOnlyList<PresetViewModel> Presets { get; }
+
+    /// <summary>The pattern to show and play. While playing, the change is heard from the next bar.</summary>
+    public int SelectedPattern
+    {
+        get => machine.SelectedPattern;
+        set
+        {
+            machine.SelectedPattern = value;
+            Notify();
+            Notify(nameof(Pattern));
+            foreach (var slot in PatternSlots)
+                slot.RefreshSelection();
+        }
+    }
+
+    public string KitName
+    {
+        get => kitName;
+        private set => Set(ref kitName, value);
+    }
 
     public KnobViewModel TempoKnob { get; }
 
@@ -109,7 +143,11 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
 
     public Command ClearPatternCommand { get; }
 
-    public Command DemoPatternCommand { get; }
+    public Command CopyPatternCommand { get; }
+
+    public Command PastePatternCommand { get; }
+
+    public Command BuiltInKitCommand { get; }
 
     public Command ResetPadCommand { get; }
 
@@ -145,7 +183,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The step to highlight, or -1 when stopped.</summary>
+    /// <summary>The step to highlight, or -1 if the selected pattern isn't playing.</summary>
     public int CurrentStep
     {
         get => currentStep;
@@ -165,9 +203,14 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         private set => Set(ref status, value);
     }
 
-    /// <summary>Loads files on to a pad and the ones after it.</summary>
+    /// <summary>Loads files on to a pad and the ones after it, or loads a kit.</summary>
     public async Task LoadAsync(PadViewModel first, IReadOnlyList<string> files)
     {
+        if (files.FirstOrDefault(IsKit) is { } kit)
+        {
+            await LoadKitAsync(kit);
+            return;
+        }
         string? problem = null;
         var loaded = 0;
         SelectedPad = first;
@@ -187,24 +230,175 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         Status = problem ?? (loaded == 1 ? $"Loaded {first.Name}." : $"Loaded {loaded} sounds.");
     }
 
+    /// <summary>
+    /// Loads the next sound in the folder on to the selected pad, or the one before, passing over
+    /// any that can't be read. Plays it too, unless the pattern is playing.
+    /// </summary>
+    public async Task BrowseAsync(bool forwards)
+    {
+        var pad = SelectedPad;
+        if (isBrowsing || pad.Sound.Path is not { } file)
+            return;
+        isBrowsing = true;
+        try
+        {
+            var found = await Task.Run(() => FindSound(file, forwards));
+            if (found is not var (sound, sample))
+            {
+                Status = $"There are no other sounds in {Path.GetDirectoryName(file)}.";
+                return;
+            }
+            pad.Load(sound);
+            Status = $"Loaded {Path.GetFileName(sample.Path)} ({sample.Number} of {sample.Count} in the folder).";
+            if (!IsPlaying)
+                pad.Audition();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = $"Could not open the folder: {ex.Message}";
+        }
+        finally
+        {
+            isBrowsing = false;
+        }
+    }
+
+    public async Task LoadKitAsync(string path)
+    {
+        try
+        {
+            var kit = await Task.Run(() => KitFile.Load(path));
+            kit.ApplyTo(machine.Pads);
+            foreach (var pad in Pads)
+                pad.Refresh();
+            KitName = Path.GetFileNameWithoutExtension(path);
+            Status = kit.Missing.Count == 0 ? $"Loaded the kit {KitName}." : DescribeMissing(kit.Missing);
+        }
+        catch (Exception ex)
+        {
+            // The file could be anything, and so could the exception.
+            Status = $"Could not load {Path.GetFileName(path)}: {ex.Message}";
+        }
+    }
+
+    public async Task SaveKitAsync(string path)
+    {
+        if (await SaveAsync(path, () => KitFile.Save(path, machine.Pads)))
+            KitName = Path.GetFileNameWithoutExtension(path);
+    }
+
+    /// <summary>Saves the selected pattern, or all of them one after another, as a WAV or MIDI file.</summary>
+    public async Task ExportAsync(string path, bool allPatterns, bool midi)
+    {
+        if (allPatterns ? machine.Patterns.All(p => p.IsEmpty) : Pattern.IsEmpty)
+        {
+            Status = "There is nothing to export yet. Add some hits first.";
+            return;
+        }
+        var exporter = new GrooveExporter(machine);
+        Action<string> export = (allPatterns, midi) switch
+        {
+            (false, false) => exporter.SaveWavLoop,
+            (true, false) => exporter.SaveWavSong,
+            (false, true) => exporter.SaveMidiLoop,
+            (true, true) => exporter.SaveMidiSong,
+        };
+        await SaveAsync(path, () => export(path));
+    }
+
+    /// <summary>A name to suggest for an exported file.</summary>
+    public string GetExportName(bool allPatterns) =>
+        $"{(allPatterns ? "All patterns" : PatternSlots[SelectedPattern].FullName)} {machine.Tempo:0} BPM";
+
     public PadViewModel? FindPadForKey(string key) => Pads.FirstOrDefault(p => p.Key == key);
 
     public void Dispose()
     {
         timer.Stop();
         // If the remembered MIDI device is unplugged today, keep it for next time.
-        DrumSession.Capture(machine, Midi.Selected.Id ?? wantedMidiInput).Save(sessionPath);
+        DrumSession.Capture(machine, Midi.Selected.Id ?? wantedMidiInput, KitName).Save(sessionPath);
         Midi.Dispose();
         StopAudio();
     }
 
-    private void LoadDemoPattern()
+    private static string DescribeMissing(IReadOnlyList<string> files) => $"Could not load {string.Join(", ", files.Select(Path.GetFileName))}.";
+
+    private static bool IsKit(string file) => Path.GetExtension(file).Equals(KitFile.Extension, StringComparison.OrdinalIgnoreCase);
+
+    private static (DrumSound Sound, FolderSample Sample)? FindSound(string file, bool forwards)
     {
-        DrumKit.LoadDemoPattern(Pattern);
-        machine.Tempo = 104;
-        machine.Swing = 0.16;
+        foreach (var sample in SampleFolder.GetOthers(file, forwards))
+        {
+            try
+            {
+                return (DrumSound.Load(sample.Path), sample);
+            }
+            catch (Exception)
+            {
+                // Try the one after. Each decoder has its own exceptions.
+            }
+        }
+        return null;
+    }
+
+    private async Task<bool> SaveAsync(string path, Action save)
+    {
+        var name = Path.GetFileName(path);
+        Status = $"Saving {name}…";
+        try
+        {
+            await Task.Run(save);
+            Status = $"Saved {name}.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not save {name}: {ex.Message}";
+            return false;
+        }
+    }
+
+    private void LoadDemo()
+    {
+        foreach (var (pattern, preset) in machine.Patterns.Zip(PresetPatterns.Demo))
+            preset.LoadInto(pattern);
+        SetTempo(PresetPatterns.Demo[0]);
+    }
+
+    private void LoadPreset(PresetPattern preset)
+    {
+        ChangePattern(() => preset.LoadInto(Pattern));
+        SetTempo(preset);
+        Status = $"Loaded {preset.Name} into pattern {PatternSlots[SelectedPattern].Name}.";
+    }
+
+    private void SetTempo(PresetPattern preset)
+    {
+        machine.Tempo = preset.Tempo;
+        machine.Swing = preset.Swing;
         TempoKnob.Refresh();
         SwingKnob.Refresh();
+    }
+
+    private void CopyPattern()
+    {
+        copiedPattern = Pattern.ToArray();
+        Status = $"Copied pattern {PatternSlots[SelectedPattern].Name}. Choose another pattern and paste.";
+    }
+
+    private void PastePattern()
+    {
+        if (copiedPattern == null)
+            Status = "Copy a pattern first.";
+        else
+            ChangePattern(() => Pattern.Load(copiedPattern));
+    }
+
+    private void LoadBuiltInKit()
+    {
+        foreach (var pad in Pads)
+            pad.Reset();
+        KitName = BuiltInKit;
     }
 
     private void ChangePattern(Action change)
@@ -224,12 +418,15 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     {
         if (Midi.Selected.Id != null)
             wantedMidiInput = null;
-        CurrentStep = machine.CurrentStep;
+        var playing = machine.PlayingPattern;
+        CurrentStep = playing == SelectedPattern ? machine.CurrentStep : -1;
+        foreach (var slot in PatternSlots)
+            slot.Update(playing);
         Level = MoveMeter(Level, machine.TakePeak());
         foreach (var pad in Pads)
             pad.Update();
         foreach (var effect in Effects)
-            effect.UpdateReading();
+            effect.UpdateMeter();
     }
 
     /// <summary>Works out where to move a meter to. It rises at once and falls slowly.</summary>

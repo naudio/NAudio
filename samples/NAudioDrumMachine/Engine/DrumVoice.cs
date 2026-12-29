@@ -71,6 +71,13 @@ internal sealed class DrumVoice
             envelope.Gate(false);
     }
 
+    /// <summary>Fades out quickly if this hit is on the given pad.</summary>
+    public void Stop(DrumPad stopped)
+    {
+        if (pad == stopped)
+            envelope.Gate(false);
+    }
+
     /// <summary>Adds this hit to the mix, and to the reverb and delay.</summary>
     public void Mix(MixBuses buses)
     {

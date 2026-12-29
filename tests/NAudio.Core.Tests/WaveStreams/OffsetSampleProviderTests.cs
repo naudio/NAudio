@@ -272,4 +272,34 @@ public class OffsetSampleProviderTests
     }
 
     // TODO: Test that Read offset parameter is respected
+
+    [Test]
+    public void CantSetTimeSpansAfterCallingRead()
+    {
+        var osp = new OffsetSampleProvider(new TestSampleProvider(32000, 1));
+        osp.Read(new float[10]);
+
+        Assert.Throws<InvalidOperationException>(() => osp.DelayBy = TimeSpan.FromSeconds(1));
+        Assert.Throws<InvalidOperationException>(() => osp.SkipOver = TimeSpan.FromSeconds(1));
+        Assert.Throws<InvalidOperationException>(() => osp.Take = TimeSpan.FromSeconds(1));
+        Assert.Throws<InvalidOperationException>(() => osp.LeadOut = TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public void SkippingDoesNotAllocateOnceWarmedUp()
+    {
+        Assert.That(BytesAllocatedBySkipping(), Is.GreaterThanOrEqualTo(0)); // fills the shared pool
+        Assert.That(BytesAllocatedBySkipping(), Is.LessThan(1000));
+
+        static long BytesAllocatedBySkipping()
+        {
+            var osp = new OffsetSampleProvider(new TestSampleProvider(48000, 2)) { SkipOver = TimeSpan.FromSeconds(3) };
+            var buffer = new float[100];
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            osp.Read(buffer);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(buffer[0], Is.EqualTo(3 * 48000 * 2));
+            return allocated;
+        }
+    }
 }

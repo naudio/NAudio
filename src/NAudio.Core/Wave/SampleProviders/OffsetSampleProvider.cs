@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 
 namespace NAudio.Wave.SampleProviders;
 
@@ -56,7 +57,7 @@ public class OffsetSampleProvider : ISampleProvider
     public TimeSpan DelayBy
     {
         get { return SamplesToTimeSpan(delayBySamples); }
-        set { delayBySamples = TimeSpanToSamples(value); }
+        set { DelayBySamples = TimeSpanToSamples(value); }
     }
 
     /// <summary>
@@ -85,7 +86,7 @@ public class OffsetSampleProvider : ISampleProvider
     public TimeSpan SkipOver
     {
         get { return SamplesToTimeSpan(skipOverSamples); }
-        set { skipOverSamples = TimeSpanToSamples(value); }
+        set { SkipOverSamples = TimeSpanToSamples(value); }
     }
 
 
@@ -115,7 +116,7 @@ public class OffsetSampleProvider : ISampleProvider
     public TimeSpan Take
     {
         get { return SamplesToTimeSpan(takeSamples); }
-        set { takeSamples = TimeSpanToSamples(value); }
+        set { TakeSamples = TimeSpanToSamples(value); }
     }
 
     /// <summary>
@@ -144,7 +145,7 @@ public class OffsetSampleProvider : ISampleProvider
     public TimeSpan LeadOut
     {
         get { return SamplesToTimeSpan(leadOutSamples); }
-        set { leadOutSamples = TimeSpanToSamples(value); }
+        set { LeadOutSamples = TimeSpanToSamples(value); }
     }
 
     /// <summary>
@@ -199,12 +200,14 @@ public class OffsetSampleProvider : ISampleProvider
         {
             if (SkipOverSamples > 0)
             {
-                var skipBuffer = new float[WaveFormat.SampleRate * WaveFormat.Channels];
+                // pooled, as this normally runs on the audio thread
+                int skipBlock = Math.Min(SkipOverSamples, WaveFormat.SampleRate * WaveFormat.Channels);
+                var skipBuffer = ArrayPool<float>.Shared.Rent(skipBlock);
                 // skip everything
                 int samplesSkipped = 0;
                 while (samplesSkipped < SkipOverSamples)
                 {
-                    int samplesRequired = Math.Min(SkipOverSamples - samplesSkipped, skipBuffer.Length);
+                    int samplesRequired = Math.Min(SkipOverSamples - samplesSkipped, skipBlock);
                     var read = sourceProvider.Read(skipBuffer.AsSpan(0, samplesRequired));
                     if (read == 0) // source has ended while still in skip
                     {
@@ -212,6 +215,7 @@ public class OffsetSampleProvider : ISampleProvider
                     }
                     samplesSkipped += read;
                 }
+                ArrayPool<float>.Shared.Return(skipBuffer);
             }
             phase++;
             phasePos = 0;

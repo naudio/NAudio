@@ -143,8 +143,8 @@ Four complementary layers, none of them blocking:
 
 1. **PR labels feed an auto-generated changelog** via `.github/release.yml`. `gh release create --generate-notes` produces a categorized PR list (Breaking, Features, Bug fixes, Docs, Other) — a safety net that catches anything missed elsewhere.
 2. **`RELEASE_NOTES.md` is hand-curated** with an `### Unreleased` section at the top. Contributors and agents add bullets as PRs land; the maintainer edits prose and renames `Unreleased` → `3.0.0 (date)` at release time. This is what NuGet displays via `<PackageReleaseNotes>`.
-3. **A PR template** has a checkbox "I added a release notes entry" with explicit escape hatches for "doesn't need one" and "leave for maintainer to write." Visible to reviewers, not enforced by CI.
-4. **A `CLAUDE.md` instruction** tells AI agents to add an `Unreleased` bullet for any user-visible change. This automates most of the load.
+3. **A PR template** has a single checkbox confirming that a release notes entry was added or isn't needed. Visible to reviewers, not enforced by CI.
+4. **An `AGENTS.md` instruction** (imported by `CLAUDE.md`) tells AI agents to add an `Unreleased` bullet for any user-visible change. This automates most of the load.
 
 Why no CI block on release notes? Because the maintainer often wants to write the entry anyway, so a blocking check produces friction without value. Layer 1 (auto-generated PR list) means nothing is ever lost; layer 2 gives the maintainer a draft to curate.
 

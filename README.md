@@ -41,6 +41,7 @@ Installing the [`NAudio`](https://www.nuget.org/packages/NAudio/) meta-package i
 | [NAudio.Nam](https://www.nuget.org/packages/NAudio.Nam/) | cross-platform | Neural Amp Modeler (`.nam`) guitar amp and pedal captures as a real-time effect |
 | [NAudio.SoundFile](https://www.nuget.org/packages/NAudio.SoundFile/) | cross-platform | Read *and write* WAV/AIFF/FLAC/Ogg-Vorbis/Opus/MP3 via libsndfile |
 | [NAudio.Alsa](https://www.nuget.org/packages/NAudio.Alsa/) | Linux | `AlsaOut` / `AlsaIn` playback and capture via libasound |
+| [NAudio.MacOS](https://www.nuget.org/packages/NAudio.MacOS/) | macOS | Playback, recording and audio file support via the native macOS audio APIs (preview) |
 | [NAudio.Vst3](https://www.nuget.org/packages/NAudio.Vst3/) | Windows | VST 3 plug-in hosting (preview) — effects and instruments |
 | [NAudio.Extras](https://www.nuget.org/packages/NAudio.Extras/) | cross-platform (+ Windows extras) | Opinionated helpers — playback engine, capture mixing, ID3 tags |
 
@@ -224,11 +225,11 @@ NAudio is an open source audio API for .NET written in C# by Mark Heath, with co
 
 **Why NAudio?**
 
-NAudio was created because the Framework Class Library that shipped with .NET 1.0 had no support for playing audio. The System.Media namespace introduced in .NET 2.0 provided a small amount of support, and the MediaElement in WPF and Silverlight took that a bit further. The vision behind NAudio is to provide a comprehensive set of audio related classes allowing easy development of utilities that play or record audio, or manipulate audio files in some way.
+NAudio was created because the Framework Class Library that shipped with .NET 1.0 had no support for playing audio. The vision behind NAudio is to provide a comprehensive set of audio related classes allowing easy development of utilities that play or record audio, or manipulate audio files in some way.
 
 **Does NAudio work on Linux and macOS?**
 
-Partly, and much more so in NAudio 3. `NAudio.Core`, `NAudio.Midi`, `NAudio.Effects`, `NAudio.Sampler` and `NAudio.SoundFile` are fully cross-platform, so signal chains, file I/O, DSP, effects and MIDI all work anywhere .NET runs. For output and capture, Linux has `NAudio.Alsa`; the WASAPI, WinMM, ASIO, DMO and WinForms packages remain Windows-only, and there is no macOS (CoreAudio) backend yet (although there is a work-in-progress implementation).
+Yes, NAudio includes several cross-platform components. `NAudio.Core`, `NAudio.Midi`, `NAudio.Effects`, `NAudio.Sampler` and `NAudio.SoundFile` are fully cross-platform, so signal chains, file I/O, DSP, effects and MIDI all work anywhere .NET runs. For output and capture, Linux has `NAudio.Alsa`; the WASAPI, WinMM, ASIO, DMO and WinForms packages remain Windows-only, and macOS support is in preview in `NAudio.MacOS`.
 
 **Which .NET versions are supported?**
 
@@ -240,27 +241,14 @@ NAudio is licensed under the MIT license which means that you can use it in what
 
 **Is .NET Performance Good Enough for Audio?**
 
-While .NET cannot compete with unmanaged languages for very low latency audio work, it still performs better than many people would expect. On a fairly modest PC, you can quite easily mix multiple WAV files together, including pass them through various effects and codecs, play back glitch free with a latency of around 50ms.
+While .NET cannot compete with unmanaged languages for very low latency audio work, it still performs better than many people would expect. Try the demo NAudio projects for low-latency processing of audio through custom effects and even passing through third party effects using `NAudio.Vst3`.
 
 **How can I get help?**
 
-There are three main ways to get help. First, you can raise an issue here on GitHub. This is the best option when you've written some code and want to ask why it's not working as you expect. I attempt to answer all questions, but since this is a spare time project, occasionally I get behind.
+There are three main ways to get help. For "how do I...?" questions, use [Discussions](https://github.com/naudio/NAudio/discussions). If you've written some code and it's not working as you expect, raise an [issue](https://github.com/naudio/NAudio/issues). I attempt to answer all questions, but since this is a spare time project, occasionally I get behind.
 
-You can also ask on StackOverflow and [tag your question with naudio](http://stackoverflow.com/questions/tagged/naudio), if your question is a "how do I..." sort of question. This gives you a better chance of getting a quick answer. Please try to search first to see if your question has already been answered elsewhere.
+Additionally, I am occasionally able to offer paid support for situations where you need quick advice, bugfixes or new features. Please contact Mark Heath directly if you wish to pursue this option.
 
-Finally, I am occasionally able to offer paid support for situations where you need quick advice, bugfixes or new features. Please contact Mark Heath directly if you wish to pursue this option.
+**How do I submit a pull request?**
 
-**How do I submit a patch?**
-
-I welcome contributions to NAudio and have accepted many patches, but if you want your code to be included, please familiarise yourself with the following guidelines:
-
-* Your submission must be your own work, and able to be released under the MIT license. 
-* You may use AI-assisted code generation, but ensure that your code is original and not copied from other sources. Note that I may choose to rewrite contributions rather than merge pull requests, so consider raising a feature request rather than a pull request first.
-* You will need to make sure your code conforms to the layout and naming conventions used elsewhere in NAudio.
-* Remember that there are many existing users of NAudio. A patch that changes the public interface is not likely to be accepted.
-* Try to write "clean code" - avoid long functions and long classes. Try to add a new feature by creating a new class rather than putting loads of extra code inside an existing one.
-* I don't usually accept contributions I can't test, so please write unit tests (using NUnit) if at all possible. If not, give a clear explanation of how your feature can be unit tested and provide test data if appropriate. Tell me what you did to test it yourself, including what operating systems and soundcards you used.
-* If you are adding a new feature, please consider writing a short tutorial on how to use it.
-* Unless your patch is a small bugfix, I will code review it and give you feedback. You will need to be willing to make the recommended changes before it can be integrated into the main code.
-* Patches should be provided using the Pull Request feature of GitHub.
-* Please also bear in mind that when you add a feature to NAudio, that feature will generate future support requests and bug reports. Are you willing to stick around on the forums and help out people using it?
+I welcome contributions to NAudio and have accepted many patches, but if you want your code to be included, please familiarise yourself with the guidelines in [CONTRIBUTING.md](CONTRIBUTING.md).

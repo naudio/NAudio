@@ -2,7 +2,7 @@
 
 <!--
 Bullets land here as PRs merge. The maintainer renames this section to
-"### X.Y.Z (date)" at release time. See CLAUDE.md and
+"### X.Y.Z (date)" at release time. See AGENTS.md and
 Docs/Architecture/ReleaseStrategy.md for the release-notes process.
 
 Keep this section a high-level summary — headline features and breaking

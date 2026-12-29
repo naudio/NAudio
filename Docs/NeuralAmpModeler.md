@@ -6,7 +6,7 @@
 dotnet add package NAudio.Nam
 ```
 
-To try captures without writing code, run the WPF demo app (`samples/NAudioWpfDemo`, Windows) and open its **Neural Amp Modeler** module. You can load a `.nam` file and a cabinet IR, then play a guitar through them live over ASIO, or play or render a DI recording, with a readout of the amp's CPU load and latency. For a playable rig, `samples/NAudioGuitarRig` (Windows) puts a capture in a pedalboard with an overdrive, delay and reverb, and comes with three amps and two cabinets.
+To try captures without writing code, run the WPF demo app (`samples/NAudioWpfDemo`, Windows) and open its **Neural Amp Modeler** module. You can load a `.nam` file and a cabinet IR, then play a guitar through them live over ASIO, or play or render a DI recording, with a readout of the amp's CPU load and latency. For a playable rig, `samples/NAudioGuitarRig` (Windows) puts a capture in a full pedalboard, and comes with three amps and two cabinets.
 
 ## What it supports
 

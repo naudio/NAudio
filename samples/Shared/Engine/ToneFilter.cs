@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace NAudioGuitarRig.Engine;
+namespace NAudioSamples.Shared;
 
 /// <summary>
 /// One band of an equaliser that can be moved smoothly while playing without allocating.

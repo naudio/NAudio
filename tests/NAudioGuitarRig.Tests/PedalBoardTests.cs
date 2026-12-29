@@ -7,6 +7,7 @@ using System.Threading;
 using NAudio.Effects;
 using NAudio.Wave;
 using NAudioGuitarRig.Engine;
+using NAudioSamples.Shared;
 using NUnit.Framework;
 
 namespace NAudioGuitarRig.Tests;

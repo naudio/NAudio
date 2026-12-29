@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NAudio.Effects;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.Engine;
 
@@ -141,17 +142,18 @@ public static class PedalCatalog
     }
 
     /// <summary>
-    /// The amp's own knobs. They work just like a pedal's, but are always there, so they aren't
+    /// The amp's own knobs. A capture is of an amp at one setting, so these don't copy the circuit of
+    /// any particular amp: they shape what comes out of the capture. They work just like a pedal's, but are always there, so they aren't
     /// in the list of pedals.
     /// </summary>
     public static RigPedal CreateAmpTone()
     {
-        var effect = new ToneStackEffect();
+        var effect = new ThreeBandEqEffect(150f, 550f, 0.6f, 2200f);
         var glides = new Glide[3];
         for (var i = 0; i < glides.Length; i++)
         {
             var band = i;
-            glides[i] = Smooth(0.5f, v => effect.SetGain(band, (v - 0.5f) * 2f * ToneStackEffect.RangeDb));
+            glides[i] = Smooth(0.5f, v => effect.SetGain(band, (v - 0.5f) * 2f * ThreeBandEqEffect.RangeDb));
         }
         return new RigPedal(AmpToneName, effect, glides, Dial("Bass", glides[0]), Dial("Middle", glides[1]), Dial("Treble", glides[2]));
     }

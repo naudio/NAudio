@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Media;
-using NAudioSamples.Shared;
 
-namespace NAudioGuitarRig.Controls;
+namespace NAudioSamples.Shared;
 
 /// <summary>A vertical slider that works like a <see cref="Knob"/>. The middle of its travel is marked.</summary>
 public class Fader : Knob

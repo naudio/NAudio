@@ -1,6 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:controls="clr-namespace:NAudioGuitarRig.Controls"
+                    xmlns:shared="clr-namespace:NAudioSamples.Shared"
                     xmlns:vm="clr-namespace:NAudioGuitarRig.ViewModels">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Shared/Look.xaml" />
@@ -438,7 +438,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Width="24.5" ToolTip="{Binding Text}">
-                                            <controls:Fader Height="136" CapBrush="{StaticResource KnobBlack}"
+                                            <shared:Fader Height="136" CapBrush="{StaticResource KnobBlack}"
                                                             MarkBrush="{Binding DataContext.Ink, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             Minimum="{Binding Minimum, Mode=OneTime}" Maximum="{Binding Maximum, Mode=OneTime}"
                                                             DefaultValue="{Binding DefaultValue, Mode=OneTime}" Value="{Binding Value, Mode=TwoWay}"

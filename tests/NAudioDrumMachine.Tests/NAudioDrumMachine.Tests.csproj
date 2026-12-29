@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\samples\NAudioDrumMachine\Engine\*.cs" Link="Engine\%(Filename)%(Extension)" />
+    <Compile Include="..\..\samples\Shared\Engine\*.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

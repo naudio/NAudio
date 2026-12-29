@@ -1,4 +1,5 @@
 ﻿using System;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.Engine;
 

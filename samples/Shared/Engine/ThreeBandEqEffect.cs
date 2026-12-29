@@ -2,23 +2,34 @@
 using NAudio.Effects;
 using NAudio.Wave;
 
-namespace NAudioGuitarRig.Engine;
+namespace NAudioSamples.Shared;
 
 /// <summary>
-/// The amp's bass, middle and treble. A capture is of an amp at one setting, so these don't
-/// copy the circuit of any particular amp: they shape what comes out of the capture, and do
-/// nothing in the middle of their range.
+/// Bass, middle and treble controls. Unlike the library's <see cref="Equalizer"/>, a gain can be
+/// moved in small steps while it plays without allocating.
 /// </summary>
-public sealed class ToneStackEffect : AudioEffect
+public sealed class ThreeBandEqEffect : AudioEffect
 {
     /// <summary>The most that each control adds or takes away.</summary>
     public const float RangeDb = 12f;
 
     private const int Bands = 3;
 
+    private readonly float bassHz;
+    private readonly float middleHz;
+    private readonly float middleQ;
+    private readonly float trebleHz;
     private readonly float[] gainsDb = new float[Bands];
     private readonly ToneFilter[] filters = new ToneFilter[Bands];
     private (float First, float Second)[] states = [];
+
+    public ThreeBandEqEffect(float bassHz, float middleHz, float middleQ, float trebleHz)
+    {
+        this.bassHz = bassHz;
+        this.middleHz = middleHz;
+        this.middleQ = middleQ;
+        this.trebleHz = trebleHz;
+    }
 
     /// <summary>Moves a control: 0 is bass, 1 is middle and 2 is treble.</summary>
     public void SetGain(int band, float decibels)
@@ -52,8 +63,8 @@ public sealed class ToneStackEffect : AudioEffect
 
     private ToneFilter Design(int band) => band switch
     {
-        0 => ToneFilter.LowShelf(150f, gainsDb[band], SampleRate),
-        1 => ToneFilter.Peak(550f, 0.6f, gainsDb[band], SampleRate),
-        _ => ToneFilter.HighShelf(2200f, gainsDb[band], SampleRate),
+        0 => ToneFilter.LowShelf(bassHz, gainsDb[band], SampleRate),
+        1 => ToneFilter.Peak(middleHz, middleQ, gainsDb[band], SampleRate),
+        _ => ToneFilter.HighShelf(trebleHz, gainsDb[band], SampleRate),
     };
 }

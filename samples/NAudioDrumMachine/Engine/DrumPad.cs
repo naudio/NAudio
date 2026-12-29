@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 
 namespace NAudioDrumMachine.Engine;
 
@@ -17,20 +18,28 @@ public sealed class DrumPad
     /// <summary>The longest <see cref="AttackSeconds"/>.</summary>
     public const float SlowestAttack = 0.5f;
 
+    /// <summary>A <see cref="LevelDb"/> of this or less is silent.</summary>
+    public const float SilentDb = -60f;
+
     private readonly int defaultChokeGroup;
+    private readonly float defaultReverbSend;
+    private readonly float defaultDelaySend;
+    private float peak;
     private volatile DrumSound sound;
     private float attackSeconds;
     private float decaySeconds;
     private float lowCut;
     private float highCut;
 
-    public DrumPad(int number, int note, DrumSound sound, int chokeGroup = 0)
+    public DrumPad(int number, int note, DrumSound sound, int chokeGroup = 0, float reverbSend = 0f, float delaySend = 0f)
     {
         Number = number;
         Note = note;
         DefaultSound = sound;
         this.sound = sound;
         defaultChokeGroup = chokeGroup;
+        defaultReverbSend = reverbSend;
+        defaultDelaySend = delaySend;
         ResetControls();
     }
 
@@ -84,6 +93,20 @@ public sealed class DrumPad
     /// <summary>From -1 (left) to 1 (right).</summary>
     public float Pan { get; set; }
 
+    /// <summary>How much of the sound to send to the reverb, from 0 to 1.</summary>
+    public float ReverbSend { get; set; }
+
+    /// <summary>How much of the sound to send to the delay, from 0 to 1.</summary>
+    public float DelaySend { get; set; }
+
+    public bool IsMuted { get; set; }
+
+    /// <summary>While any pad is soloed, only those that are can be heard. This overrides muting.</summary>
+    public bool IsSoloed { get; set; }
+
+    /// <summary>Whether muting and soloing let this pad be heard. The drum machine keeps it up to date.</summary>
+    internal bool IsAudible { get; set; } = true;
+
     /// <summary>
     /// A hit silences any other sound in the same group, as closing a hi-hat does to an open one.
     /// 0 means no group.
@@ -101,5 +124,18 @@ public sealed class DrumPad
         LevelDb = 0;
         Pan = 0;
         ChokeGroup = defaultChokeGroup;
+        ReverbSend = defaultReverbSend;
+        DelaySend = defaultDelaySend;
+        IsMuted = false;
+        IsSoloed = false;
+    }
+
+    /// <summary>The highest level of this pad in the mix since the last call.</summary>
+    public float TakePeak() => Interlocked.Exchange(ref peak, 0f);
+
+    internal void AddPeak(float level)
+    {
+        if (level > peak)
+            Volatile.Write(ref peak, level);
     }
 }

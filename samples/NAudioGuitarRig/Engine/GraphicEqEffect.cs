@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using NAudio.Effects;
 using NAudio.Wave;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.Engine;
 

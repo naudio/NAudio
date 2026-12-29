@@ -9,6 +9,9 @@ namespace NAudioDrumMachine.ViewModels;
 /// <summary>A pad on screen: its name, light and knobs.</summary>
 public sealed class PadViewModel : ObservableObject
 {
+    private const float HighestLevelDb = 12f;
+    private const double FaderCurve = 1.6;
+
     // By the kind of drum in the built-in kit.
     private static readonly Brush Drum = MakeBrush(0xF0, 0x6A, 0x4B);
     private static readonly Brush Snare = MakeBrush(0xF2, 0xB6, 0x4A);
@@ -28,6 +31,8 @@ public sealed class PadViewModel : ObservableObject
     private bool isSelected;
     private bool isDropTarget;
     private double light;
+    private double level;
+    private bool isSilenced;
 
     public PadViewModel(DrumMachine machine, int index, string key)
     {
@@ -54,8 +59,11 @@ public sealed class PadViewModel : ObservableObject
                 > 0 and var right => $"{right} R",
                 _ => "Centre",
             }),
-            new("LEVEL", -36, 12, 0, () => Pad.LevelDb, x => Pad.LevelDb = (float)x, () => $"{Pad.LevelDb:+0.0;-0.0;0.0} dB"),
+            LevelFader = new("LEVEL", 0, 1, ToFader(0), () => ToFader(Pad.LevelDb), x => Pad.LevelDb = FromFader(x),
+                () => Pad.LevelDb <= DrumPad.SilentDb ? "Off" : $"{Pad.LevelDb:+0.0;-0.0;0.0} dB"),
         ];
+        ReverbKnob = new("REVERB", 0, 1, 0, () => Pad.ReverbSend, x => Pad.ReverbSend = (float)x, () => $"{Pad.ReverbSend * 100:0}%");
+        DelayKnob = new("DELAY", 0, 1, 0, () => Pad.DelaySend, x => Pad.DelaySend = (float)x, () => $"{Pad.DelaySend * 100:0}%");
         foreach (var knob in Knobs)
             knob.Changed += () => Notify(nameof(Shape));
         HitCommand = new Command(() => Hit(DrumPattern.NormalHit));
@@ -77,6 +85,47 @@ public sealed class PadViewModel : ObservableObject
     public Brush Colour => Colours[index];
 
     public IReadOnlyList<KnobViewModel> Knobs { get; }
+
+    /// <summary>The same control as the last of the <see cref="Knobs"/>, for the mixer.</summary>
+    public KnobViewModel LevelFader { get; }
+
+    public KnobViewModel ReverbKnob { get; }
+
+    public KnobViewModel DelayKnob { get; }
+
+    public bool IsMuted
+    {
+        get => Pad.IsMuted;
+        set
+        {
+            Pad.IsMuted = value;
+            Notify();
+        }
+    }
+
+    public bool IsSoloed
+    {
+        get => Pad.IsSoloed;
+        set
+        {
+            Pad.IsSoloed = value;
+            Notify();
+        }
+    }
+
+    /// <summary>Whether this pad can't be heard because it is muted or another is soloed.</summary>
+    public bool IsSilenced
+    {
+        get => isSilenced;
+        private set => Set(ref isSilenced, value);
+    }
+
+    /// <summary>The pad's level in the mix, from 0 to 1 over the top 60 dB.</summary>
+    public double Level
+    {
+        get => level;
+        private set => Set(ref level, value);
+    }
 
     public static IReadOnlyList<string> ChokeGroups { get; } = ["None", "1", "2", "3", "4"];
 
@@ -124,9 +173,14 @@ public sealed class PadViewModel : ObservableObject
         Played?.Invoke(this);
     }
 
-    /// <summary>Lights the pad if it has been hit since the last call, and otherwise lets it fade.</summary>
-    public void UpdateLight()
+    /// <summary>
+    /// Lights the pad if it has been hit since the last call, and otherwise lets it fade. Moves
+    /// its meter too.
+    /// </summary>
+    public void Update()
     {
+        Level = MachineViewModel.MoveMeter(Level, Pad.TakePeak());
+        IsSilenced = !Pad.IsAudible;
         var hits = machine.HitCount(index);
         Light = hits != hitsSeen ? 1 : Light < 0.02 ? 0 : Light * 0.85;
         hitsSeen = hits;
@@ -145,6 +199,10 @@ public sealed class PadViewModel : ObservableObject
         Pad.Sound = Pad.DefaultSound;
         foreach (var knob in Knobs)
             knob.Refresh();
+        ReverbKnob.Refresh();
+        DelayKnob.Refresh();
+        Notify(nameof(IsMuted));
+        Notify(nameof(IsSoloed));
         Notify(nameof(ChokeGroup));
         NotifySound();
     }
@@ -156,6 +214,14 @@ public sealed class PadViewModel : ObservableObject
         Notify(nameof(Details));
         Notify(nameof(Shape));
     }
+
+    // Gives most of a fader's travel to the levels that matter, as on a real mixer.
+    private static double ToFader(float decibels) =>
+        1 - Math.Pow((HighestLevelDb - decibels) / (HighestLevelDb - DrumPad.SilentDb), 1 / FaderCurve);
+
+    private static float FromFader(double position) => position <= 0
+        ? DrumPad.SilentDb
+        : (float)(HighestLevelDb - Math.Pow(1 - position, FaderCurve) * (HighestLevelDb - DrumPad.SilentDb));
 
     private static string Hertz(float hz) => hz < 1000 ? $"{hz:0} Hz" : $"{hz / 1000:0.0} kHz";
 

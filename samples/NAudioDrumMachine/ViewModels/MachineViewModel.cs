@@ -29,6 +29,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     private PadViewModel selectedPad;
     private int currentStep = -1;
     private double level;
+    private bool isMixerShown;
     private string status = "";
 
     /// <param name="dataFolder">Where to keep the settings.</param>
@@ -53,6 +54,8 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         PadsFromTop = [.. Pads.Chunk(4).Reverse().SelectMany(row => row)];
         selectedPad = Pads[0];
         selectedPad.IsSelected = true;
+
+        Effects = [new(machine.Effects.Reverb, false), new(machine.Effects.Delay, false), .. machine.Effects.Master.Select(e => new EffectViewModel(e, true))];
 
         ClearPatternCommand = new Command(() => ChangePattern(Pattern.Clear));
         DemoPatternCommand = new Command(() => ChangePattern(LoadDemoPattern));
@@ -82,6 +85,25 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     public KnobViewModel SwingKnob { get; }
 
     public KnobViewModel VolumeKnob { get; }
+
+    public IReadOnlyList<EffectViewModel> Effects { get; }
+
+    /// <summary>Whether to show the mixer and effects, instead of the pattern and the selected pad.</summary>
+    public bool IsMixerShown
+    {
+        get => isMixerShown;
+        set
+        {
+            if (Set(ref isMixerShown, value))
+                Notify(nameof(IsPatternShown));
+        }
+    }
+
+    public bool IsPatternShown
+    {
+        get => !IsMixerShown;
+        set => IsMixerShown = !value;
+    }
 
     public MidiInputs Midi { get; }
 
@@ -203,10 +225,18 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         if (Midi.Selected.Id != null)
             wantedMidiInput = null;
         CurrentStep = machine.CurrentStep;
-        var peakDb = 20 * Math.Log10(Math.Max(machine.TakePeak(), 1e-6));
-        Level = Math.Max(Math.Clamp((peakDb + 60) / 60, 0, 1), Level - 0.02);
+        Level = MoveMeter(Level, machine.TakePeak());
         foreach (var pad in Pads)
-            pad.UpdateLight();
+            pad.Update();
+        foreach (var effect in Effects)
+            effect.UpdateReading();
+    }
+
+    /// <summary>Works out where to move a meter to. It rises at once and falls slowly.</summary>
+    internal static double MoveMeter(double position, float peak)
+    {
+        var decibels = 20 * Math.Log10(Math.Max(peak, 1e-6));
+        return Math.Max(Math.Clamp((decibels + 60) / 60, 0, 1), position - 0.02);
     }
 
     /// <summary>

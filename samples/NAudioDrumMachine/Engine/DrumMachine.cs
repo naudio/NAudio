@@ -8,8 +8,8 @@ using NAudio.Wave;
 namespace NAudioDrumMachine.Engine;
 
 /// <summary>
-/// The whole drum machine as a sample provider: sixteen pads, a step sequencer and a limiter
-/// on the output. <see cref="Hit"/>, <see cref="Play"/>, <see cref="Stop"/> and the settings can
+/// The whole drum machine as a sample provider: sixteen pads, a step sequencer, the effects and
+/// a limiter on the output. <see cref="Hit"/>, <see cref="Play"/>, <see cref="Stop"/> and the settings can
 /// be used from any thread while it plays.
 /// </summary>
 public sealed class DrumMachine : ISampleProvider
@@ -18,7 +18,9 @@ public sealed class DrumMachine : ISampleProvider
     public const float SilentDb = -60f;
 
     private const int MaxVoices = 48;
+    private const int MaxBlockFrames = 512;
 
+    private readonly DrumPad[] pads; // an array, as going through a list with foreach allocates
     private readonly DrumVoice[] voices = new DrumVoice[MaxVoices];
     private readonly ConcurrentQueue<(int Pad, int Velocity)> liveHits = new();
     private readonly int[] hitCounts = new int[DrumPattern.Pads];
@@ -38,9 +40,11 @@ public sealed class DrumMachine : ISampleProvider
         if (pads.Count != DrumPattern.Pads)
             throw new ArgumentException($"There should be {DrumPattern.Pads} pads.", nameof(pads));
         Pads = pads;
+        this.pads = [.. pads];
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
         for (var i = 0; i < voices.Length; i++)
             voices[i] = new DrumVoice(sampleRate);
+        Effects.Configure(WaveFormat, MaxBlockFrames);
         volume.Configure(WaveFormat);
         limiter.Configure(WaveFormat);
     }
@@ -51,10 +55,12 @@ public sealed class DrumMachine : ISampleProvider
 
     public DrumPattern Pattern { get; } = new();
 
+    public EffectRack Effects { get; } = new();
+
     public double Tempo
     {
         get => clock.Tempo;
-        set => clock.Tempo = Math.Clamp(value, 30, 300);
+        set => Effects.Tempo = clock.Tempo = Math.Clamp(value, 30, 300);
     }
 
     /// <inheritdoc cref="StepClock.Swing"/>
@@ -108,7 +114,19 @@ public sealed class DrumMachine : ISampleProvider
     public int Read(Span<float> buffer)
     {
         var output = buffer[..(buffer.Length / 2 * 2)];
-        output.Clear();
+        for (var start = 0; start < output.Length; start += MaxBlockFrames * 2)
+            ReadBlock(output.Slice(start, Math.Min(MaxBlockFrames * 2, output.Length - start)));
+
+        var highest = peak;
+        foreach (var x in output)
+            highest = MathF.Max(highest, MathF.Abs(x));
+        Volatile.Write(ref peak, highest);
+        return output.Length;
+    }
+
+    private void ReadBlock(Span<float> output)
+    {
+        UpdateMutes();
         while (liveHits.TryDequeue(out var hit))
             Start(hit.Pad, hit.Velocity);
 
@@ -122,25 +140,31 @@ public sealed class DrumMachine : ISampleProvider
         }
 
         // Each step starts on its own sample, so mix up to it, start its hits, and carry on.
-        var remaining = output;
+        var buses = Effects.Prepare(output);
+        var done = 0;
         while (playing)
         {
-            var isStep = clock.TryAdvance(remaining.Length / 2, WaveFormat.SampleRate, out var offset, out var step);
-            MixVoices(remaining[..(offset * 2)]);
-            remaining = remaining[(offset * 2)..];
+            var isStep = clock.TryAdvance(buses.Frames - done, WaveFormat.SampleRate, out var offset, out var step);
+            MixVoices(buses.Slice(done, offset));
+            done += offset;
             if (!isStep)
                 break;
             PlayStep((int)(step % DrumPattern.Steps));
         }
-        MixVoices(remaining);
+        MixVoices(buses.Slice(done, buses.Frames - done));
 
+        Effects.Process(output);
         volume.Process(output);
         limiter.Process(output);
-        var highest = peak;
-        foreach (var x in output)
-            highest = MathF.Max(highest, MathF.Abs(x));
-        Volatile.Write(ref peak, highest);
-        return output.Length;
+    }
+
+    private void UpdateMutes()
+    {
+        var anySoloed = false;
+        foreach (var pad in pads)
+            anySoloed |= pad.IsSoloed;
+        foreach (var pad in pads)
+            pad.IsAudible = anySoloed ? pad.IsSoloed : !pad.IsMuted;
     }
 
     private void PlayStep(int step)
@@ -171,14 +195,14 @@ public sealed class DrumMachine : ISampleProvider
         Interlocked.Increment(ref hitCounts[index]);
     }
 
-    private void MixVoices(Span<float> mix)
+    private void MixVoices(MixBuses buses)
     {
-        if (mix.IsEmpty)
+        if (buses.Frames == 0)
             return;
         foreach (var voice in voices)
         {
             if (voice.IsActive)
-                voice.Mix(mix);
+                voice.Mix(buses);
         }
     }
 }

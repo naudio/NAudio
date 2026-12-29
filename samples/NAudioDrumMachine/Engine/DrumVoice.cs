@@ -25,6 +25,8 @@ internal sealed class DrumVoice
     private float velocityGain;
     private float leftGain;
     private float rightGain;
+    private float reverbSend;
+    private float delaySend;
 
     public DrumVoice(int sampleRate)
     {
@@ -58,6 +60,8 @@ internal sealed class DrumVoice
 
         velocityGain = velocity * velocity / (127f * 127f);
         (leftGain, rightGain) = Gains(newPad);
+        reverbSend = newPad.ReverbSend;
+        delaySend = newPad.DelaySend;
     }
 
     /// <summary>Fades out quickly if this hit is in the given group.</summary>
@@ -67,19 +71,16 @@ internal sealed class DrumVoice
             envelope.Gate(false);
     }
 
-    /// <summary>Adds this hit to a stereo mix.</summary>
-    public void Mix(Span<float> mix)
+    /// <summary>Adds this hit to the mix, and to the reverb and delay.</summary>
+    public void Mix(MixBuses buses)
     {
-        while (pad != null && !mix.IsEmpty)
-        {
-            var frames = Math.Min(BlockFrames, mix.Length / 2);
-            MixBlock(pad, mix[..(frames * 2)], frames);
-            mix = mix[(frames * 2)..];
-        }
+        for (var start = 0; pad != null && start < buses.Frames; start += BlockFrames)
+            MixBlock(pad, buses.Slice(start, Math.Min(BlockFrames, buses.Frames - start)));
     }
 
-    private void MixBlock(DrumPad current, Span<float> mix, int frames)
+    private void MixBlock(DrumPad current, MixBuses buses)
     {
+        var frames = buses.Frames;
         var increment = rateRatio * Math.Pow(2, current.PitchSemitones / 12);
         var l = leftBlock.AsSpan(0, frames);
         left.Read(l, increment, current);
@@ -94,14 +95,27 @@ internal sealed class DrumVoice
         var (leftTarget, rightTarget) = Gains(current);
         var leftStep = (leftTarget - leftGain) / frames;
         var rightStep = (rightTarget - rightGain) / frames;
+        var reverbStep = (current.ReverbSend - reverbSend) / frames;
+        var delayStep = (current.DelaySend - delaySend) / frames;
+        var peak = 0f;
         for (var i = 0; i < frames; i++)
         {
             leftGain += leftStep;
             rightGain += rightStep;
+            reverbSend += reverbStep;
+            delaySend += delayStep;
             var level = envelope.Process();
-            mix[i * 2] += l[i] * level * leftGain;
-            mix[i * 2 + 1] += r[i] * level * rightGain;
+            var x = l[i] * level * leftGain;
+            var y = r[i] * level * rightGain;
+            buses.Mix[i * 2] += x;
+            buses.Mix[i * 2 + 1] += y;
+            buses.Reverb[i * 2] += x * reverbSend;
+            buses.Reverb[i * 2 + 1] += y * reverbSend;
+            buses.Delay[i * 2] += x * delaySend;
+            buses.Delay[i * 2 + 1] += y * delaySend;
+            peak = MathF.Max(peak, MathF.Max(MathF.Abs(x), MathF.Abs(y)));
         }
+        current.AddPeak(peak);
 
         var hasDecayed = envelope.Stage == DahdsrEnvelope.EnvelopeStage.Sustain && envelope.Output == 0f;
         if (left.HasEnded || hasDecayed || envelope.IsFinished)
@@ -110,6 +124,8 @@ internal sealed class DrumVoice
 
     private (float Left, float Right) Gains(DrumPad current)
     {
+        if (!current.IsAudible || current.LevelDb <= DrumPad.SilentDb)
+            return (0f, 0f);
         var gain = velocityGain * MathF.Pow(10f, current.LevelDb / 20f);
         // Constant power, scaled so that the centre leaves the level alone.
         var angle = (Math.Clamp(current.Pan, -1f, 1f) + 1f) * MathF.PI / 4f;

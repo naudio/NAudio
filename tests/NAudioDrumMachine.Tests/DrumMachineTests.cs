@@ -14,6 +14,7 @@ public class DrumMachineTests
     private const int SampleRate = 48000;
     // The limiter looks ahead by a millisecond, so everything comes out that much later.
     private const int Latency = 48;
+    private const double Silence = 1e-9;
 
     [Test]
     public void AHitPlaysThePadsSound()
@@ -21,10 +22,10 @@ public class DrumMachineTests
         var machine = Create(Constant(0.5f, 1000));
         machine.Hit(0, 127);
         var output = Render(machine, 2000);
-        Assert.That(output[Latency - 1], Is.Zero);
+        Assert.That(output[Latency - 1], Is.Zero.Within(Silence));
         Assert.That(output[Latency + 1], Is.EqualTo(0.5).Within(0.001));
         Assert.That(output[Latency + 900], Is.EqualTo(0.5).Within(0.001));
-        Assert.That(output[(Latency + 1000)..], Is.All.Zero);
+        Assert.That(output[(Latency + 1000)..], Is.All.EqualTo(0).Within(Silence));
         Assert.That(machine.HitCount(0), Is.EqualTo(1));
         Assert.That(machine.HitCount(1), Is.Zero);
     }
@@ -74,7 +75,7 @@ public class DrumMachineTests
         machine.Hit(1, 127);
         var choked = Render(machine, 4800);
         Assert.That(choked[Latency + 480], Is.LessThan(0.01));
-        Assert.That(choked[^1], Is.Zero);
+        Assert.That(choked[^1], Is.Zero.Within(Silence));
         Assert.That(LargestJump(choked), Is.LessThan(0.005), "it should fade, not click");
     }
 
@@ -125,7 +126,7 @@ public class DrumMachineTests
         var output = Render(machine, SampleRate);
         Assert.That(output[Latency + 12000], Is.EqualTo(0.5 * Math.Pow(10, -1.5)).Within(0.001));
         Assert.That(output[Latency + 24000], Is.EqualTo(0.0005).Within(0.0001));
-        Assert.That(output[^1], Is.Zero);
+        Assert.That(output[^1], Is.Zero.Within(Silence));
     }
 
     [Test]
@@ -294,7 +295,7 @@ public class DrumMachineTests
         var result = new List<int>();
         for (var i = 0; i < output.Length; i++)
         {
-            if (output[i] != 0 && (i == 0 || output[i - 1] == 0))
+            if (Math.Abs(output[i]) > Silence && (i == 0 || Math.Abs(output[i - 1]) <= Silence))
                 result.Add(i - Latency);
         }
         return result;

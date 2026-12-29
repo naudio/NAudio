@@ -17,10 +17,10 @@ public static class DrumKit
     public static IReadOnlyList<DrumPad> CreatePads() =>
     [
         new(1, 36, DrumSynth.Kick()),
-        new(2, 37, DrumSynth.Rim()),
-        new(3, 38, DrumSynth.Snare()),
-        new(4, 39, DrumSynth.Clap()),
-        new(5, 40, DrumSynth.TightSnare()),
+        new(2, 37, DrumSynth.Rim(), delaySend: 0.3f),
+        new(3, 38, DrumSynth.Snare(), reverbSend: 0.2f),
+        new(4, 39, DrumSynth.Clap(), reverbSend: 0.35f),
+        new(5, 40, DrumSynth.TightSnare(), reverbSend: 0.15f),
         new(6, 41, DrumSynth.Tom("Low Tom", 82)),
         new(7, 42, DrumSynth.ClosedHat(), HatGroup),
         new(8, 43, DrumSynth.Tom("Mid Tom", 112)),
@@ -28,7 +28,7 @@ public static class DrumKit
         new(10, 45, DrumSynth.Tom("High Tom", 155)),
         new(11, 46, DrumSynth.OpenHat(), HatGroup),
         new(12, 47, DrumSynth.Cowbell()),
-        new(13, 48, DrumSynth.Conga()),
+        new(13, 48, DrumSynth.Conga(), reverbSend: 0.15f, delaySend: 0.3f),
         new(14, 49, DrumSynth.Crash()),
         new(15, 50, DrumSynth.Shaker()),
         new(16, 51, DrumSynth.Ride()),

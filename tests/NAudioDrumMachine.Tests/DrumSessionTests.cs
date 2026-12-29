@@ -32,6 +32,10 @@ public class DrumSessionTests
         pad.Sound = DrumSound.Load(sound);
         (pad.PitchSemitones, pad.AttackSeconds, pad.DecaySeconds, pad.LowCut) = (3, 0.1f, 0.4f, 150);
         (pad.HighCut, pad.LevelDb, pad.Pan, pad.ChokeGroup) = (9000, -4, 0.3f, 3);
+        (pad.ReverbSend, pad.DelaySend, pad.IsMuted, pad.IsSoloed) = (0.6f, 0.7f, true, true);
+        machine.Effects.Delay.Parameters[0].Value = 2;
+        machine.Effects.Master[0].Parameters[1].Value = -5;
+        machine.Effects.Master[0].IsOn = true;
 
         var path = Path.Combine(folder, "new", "session.json");
         DrumSession.Capture(machine, "keys").Save(path);
@@ -46,7 +50,13 @@ public class DrumSessionTests
         Assert.That(restored.Pads[4].Sound.Name, Is.EqualTo("blip"));
         var again = DrumSession.Capture(restored, "keys");
         Assert.That(again.Pads, Is.EqualTo(session.Pads));
-        Assert.That(again.Pads[4], Is.EqualTo(new PadSettings(sound, 3, 0.1f, 0.4f, 150, 9000, -4, 0.3f, 3)));
+        Assert.That(again.Pads[4], Is.EqualTo(new PadSettings(sound, 3, 0.1f, 0.4f, 150, 9000, -4, 0.3f, 3, 0.6f, 0.7f, true, true)));
+        foreach (var (before, after) in machine.Effects.All.Zip(restored.Effects.All))
+        {
+            Assert.That(after.IsOn, Is.EqualTo(before.IsOn), before.Name);
+            Assert.That(after.Parameters.Select(p => p.Value), Is.EqualTo(before.Parameters.Select(p => p.Value)), before.Name);
+        }
+        Assert.That(restored.Effects.Delay.Parameters[0].Value, Is.EqualTo(2));
     }
 
     [Test]
@@ -58,6 +68,22 @@ public class DrumSessionTests
         pads[2] = pads[2] with { File = Path.Combine(folder, "gone.wav") };
         Assert.That((session with { Pads = pads }).ApplyTo(machine), Is.EqualTo(new[] { pads[2].File }));
         Assert.That(machine.Pads[2].Sound, Is.SameAs(machine.Pads[2].DefaultSound));
+    }
+
+    [Test]
+    public void ASessionFromBeforeTheMixerStillLoads()
+    {
+        var path = Path.Combine(folder, "session.json");
+        DrumSession.Capture(Create(), null).Save(path);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        json.Remove("Effects");
+        foreach (var pad in json["Pads"]!.AsArray())
+            pad!.AsObject().Remove("ReverbSend");
+        File.WriteAllText(path, json.ToJsonString());
+        var machine = Create();
+        Assert.That(DrumSession.Load(path)!.ApplyTo(machine), Is.Empty);
+        Assert.That(machine.Pads[2].ReverbSend, Is.Zero);
+        Assert.That(machine.Effects.Reverb.IsOn);
     }
 
     [TestCase("")]

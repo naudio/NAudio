@@ -8,11 +8,11 @@ namespace NAudioDrumMachine.Engine;
 
 /// <summary>One pad in a <see cref="DrumSession"/>. <paramref name="File"/> is null for the built-in sound.</summary>
 public sealed record PadSettings(string? File, float Pitch, float Attack, float Decay, float LowCut, float HighCut,
-    float Level, float Pan, int ChokeGroup);
+    float Level, float Pan, int ChokeGroup, float ReverbSend = 0f, float DelaySend = 0f, bool IsMuted = false, bool IsSoloed = false);
 
 /// <summary>Everything the app remembers between runs.</summary>
 public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, string? MidiInput,
-    IReadOnlyList<PadSettings> Pads, byte[] Pattern)
+    IReadOnlyList<PadSettings> Pads, byte[] Pattern, IReadOnlyDictionary<string, EffectState>? Effects = null)
 {
     public static DrumSession Capture(DrumMachine machine, string? midiInput)
     {
@@ -21,7 +21,8 @@ public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, str
             pattern[i] = machine.Pattern[i / DrumPattern.Steps, i % DrumPattern.Steps];
         return new DrumSession(machine.Tempo, machine.Swing, machine.VolumeDb, midiInput,
             [.. machine.Pads.Select(p => new PadSettings(p.Sound.Path, p.PitchSemitones, p.AttackSeconds, p.DecaySeconds,
-                p.LowCut, p.HighCut, p.LevelDb, p.Pan, p.ChokeGroup))], pattern);
+                p.LowCut, p.HighCut, p.LevelDb, p.Pan, p.ChokeGroup, p.ReverbSend, p.DelaySend, p.IsMuted, p.IsSoloed))], pattern,
+            machine.Effects.All.ToDictionary(e => e.Name, e => e.GetState()));
     }
 
     /// <summary>Sets up a drum machine to match.</summary>
@@ -33,6 +34,11 @@ public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, str
         machine.VolumeDb = VolumeDb;
         for (var i = 0; i < Pattern.Length; i++)
             machine.Pattern[i / DrumPattern.Steps, i % DrumPattern.Steps] = Pattern[i];
+        foreach (var effect in machine.Effects.All)
+        {
+            if (Effects?.TryGetValue(effect.Name, out var state) == true)
+                effect.SetState(state);
+        }
         var missing = new List<string>();
         foreach (var (pad, settings) in machine.Pads.Zip(Pads))
         {
@@ -44,6 +50,10 @@ public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, str
             pad.LevelDb = settings.Level;
             pad.Pan = settings.Pan;
             pad.ChokeGroup = settings.ChokeGroup;
+            pad.ReverbSend = settings.ReverbSend;
+            pad.DelaySend = settings.DelaySend;
+            pad.IsMuted = settings.IsMuted;
+            pad.IsSoloed = settings.IsSoloed;
             if (settings.File == null)
                 continue;
             try

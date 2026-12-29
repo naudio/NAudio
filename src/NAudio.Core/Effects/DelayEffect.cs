@@ -37,14 +37,25 @@ public sealed class DelayEffect : AudioEffect, IParameterized
     ];
 
     private const double MaxDelaySeconds = 5.0;
+    // Slow enough that a change of delay time bends the pitch of the echoes gently.
+    private const double DelayGlideSeconds = 0.12;
+    // Close enough to the new delay time to finish, in samples.
+    private const double DelayGlideEnd = 0.01;
 
     private DelayLine[] lines = Array.Empty<DelayLine>();
     private float[] dampState = Array.Empty<float>();
     // How far a change of PingPong has got, 0 (off) to 1 (on). Null until the first
     // block, which starts in the chosen mode rather than fading to it.
     private float? pingPongBlend;
+    // The delay time that the glide has reached, in samples. Null until the first block,
+    // as above. In float, the last small steps of the glide would round to nothing.
+    private double? glidingDelay;
 
-    /// <summary>Delay time in milliseconds (used when <see cref="TempoSync"/> is false). Default 350 ms.</summary>
+    /// <summary>
+    /// Delay time in milliseconds (used when <see cref="TempoSync"/> is false). Default 350 ms.
+    /// Can be changed while playing: the delay glides to the new time, which bends the pitch of
+    /// the echoes on the way as a tape delay does. So do changes to the tempo or division.
+    /// </summary>
     public float DelayMs { get; set; } = 350f;
 
     /// <summary>Feedback amount, 0 to &lt; 1. Default 0.4.</summary>
@@ -69,7 +80,7 @@ public sealed class DelayEffect : AudioEffect, IParameterized
     public bool PingPong { get; set; }
 
     /// <summary>
-    /// The delay time actually in effect, in milliseconds — the tempo-derived
+    /// The delay time chosen by the current settings, in milliseconds — the tempo-derived
     /// time when <see cref="TempoSync"/> is on, otherwise <see cref="DelayMs"/>.
     /// Read-only; useful for showing what a chosen tempo/division resolves to.
     /// </summary>
@@ -93,6 +104,7 @@ public sealed class DelayEffect : AudioEffect, IParameterized
             lines[ch] = new DelayLine(max);
         dampState = new float[format.Channels];
         pingPongBlend = null;
+        glidingDelay = null;
     }
 
     /// <inheritdoc />
@@ -101,7 +113,10 @@ public sealed class DelayEffect : AudioEffect, IParameterized
         var channels = Channels;
         var seconds = TempoSync ? TempoTime.Seconds(Tempo, Division) : DelayMs * 0.001;
         var maxSamples = lines[0].MaxDelaySamples;
-        var delaySamples = (float)Math.Clamp(seconds * SampleRate, 1.0, maxSamples - 1.0);
+        var targetDelay = Math.Clamp(seconds * SampleRate, 1.0, maxSamples - 1.0);
+        var delay = glidingDelay ?? targetDelay;
+        var glideAmount = 1.0 - Math.Exp(-1.0 / (DelayGlideSeconds * SampleRate));
+        var delaySamples = (float)delay;
         var feedback = Math.Clamp(Feedback, 0f, 0.99f);
         var dampCoeff = 1f - Math.Clamp(Damping, 0f, 1f) * 0.95f;
 
@@ -112,6 +127,14 @@ public sealed class DelayEffect : AudioEffect, IParameterized
 
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
+            if (delay != targetDelay)
+            {
+                delay += glideAmount * (targetDelay - delay);
+                if (Math.Abs(targetDelay - delay) < DelayGlideEnd)
+                    delay = targetDelay;
+                delaySamples = (float)delay;
+            }
+
             if (blend != blendTarget)
             {
                 blend = pingPong ? MathF.Min(1f, blend + blendStep) : MathF.Max(0f, blend - blendStep);
@@ -154,6 +177,7 @@ public sealed class DelayEffect : AudioEffect, IParameterized
             }
         }
         pingPongBlend = blend;
+        glidingDelay = delay;
     }
 
     /// <inheritdoc />
@@ -164,5 +188,6 @@ public sealed class DelayEffect : AudioEffect, IParameterized
             line.Reset();
         Array.Clear(dampState);
         pingPongBlend = null;
+        glidingDelay = null;
     }
 }

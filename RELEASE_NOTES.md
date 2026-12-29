@@ -31,6 +31,7 @@ limit and fails the release build if exceeded.
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
  * Added `StereoPhase` to `ChorusEffect`, `PhaserEffect` and `TremoloEffect`, to offset the modulation between left and right for a wider sound. The default of 0 sounds the same as before
  * Fixed a click in the echoes when `DelayEffect.PingPong` is changed while playing
+ * Fixed a click in the echoes when the delay time of `DelayEffect` is changed while playing: it now glides to the new time, bending the pitch of the echoes on the way as a tape delay does
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)

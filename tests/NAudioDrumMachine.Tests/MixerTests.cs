@@ -84,6 +84,25 @@ public class MixerTests
         }
     }
 
+    /// <summary>Otherwise turning up a send would mostly make the pad louder.</summary>
+    [Test]
+    public void SendsDoNotReturnTheDrySound()
+    {
+        var dry = Render(0, 0);
+        Assert.That(Rms(dry), Is.GreaterThan(0.1));
+        Assert.That(Render(1, 0), Is.EqualTo(dry).Within(1e-6f), "reverb");
+        Assert.That(Render(0, 1), Is.EqualTo(dry).Within(1e-6f), "delay");
+
+        // Stops before the reverb begins or the first echo arrives.
+        static float[] Render(float reverb, float delay)
+        {
+            var machine = Create(Noise(0.1));
+            (machine.Pads[0].ReverbSend, machine.Pads[0].DelaySend) = (reverb, delay);
+            machine.Hit(0, 127);
+            return MixerTests.Render(machine, machine.LatencyFrames + 480);
+        }
+    }
+
     [TestCase(-1, "Reverb")]
     [TestCase(1, "Reverb")]
     [TestCase(-1, "Delay")]

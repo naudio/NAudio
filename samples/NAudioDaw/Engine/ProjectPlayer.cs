@@ -99,8 +99,21 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     /// <summary>The files that can't be played, and why.</summary>
     public IReadOnlyList<string> Problems => cue?.Plan.FindProblems() ?? [];
 
+    /// <summary>How much later the sound comes out than <see cref="Position"/> says, in frames, as some effects look ahead.</summary>
+    public int Latency => cue?.Plan.Latency ?? 0;
+
+    /// <summary>The highest level of a track since this was last called.</summary>
+    public float TakePeak(Guid track) => cue?.Plan.FindTrack(track)?.State.Meter.Take() ?? 0f;
+
+    /// <summary>The highest levels of the finished mix since this was last called.</summary>
+    public (float Left, float Right) TakeMasterPeaks() =>
+        cue?.Plan.Master.Section is { } section ? (section.Left.Take(), section.Right.Take()) : default;
+
+    /// <summary>How much an effect is turning the sound down, in dB.</summary>
+    public float GetGainReduction(Guid effect) => cue?.Plan.FindEffect(effect)?.Unit.GainReductionDb ?? 0f;
+
     /// <summary>The changes so far have been loaded, and are ready for the audio thread.</summary>
-    internal bool IsReady => cue?.Revision == requested;
+    public bool IsReady => cue?.Revision == requested;
 
     /// <summary>The audio is in memory up to here.</summary>
     internal long BufferedTo => Interlocked.Read(ref bufferedTo);
@@ -169,7 +182,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
             {
                 var at = voice.Position - countIn;
                 if (isCountingIn || wantsMetronome)
-                    metronome.Mix(part, at, voice.Plan!.Grid);
+                    metronome.Mix(part, at - voice.Plan!.Latency, voice.Plan.Grid);
                 if (running.Frames == 0)
                     running = new RunningPart(done / 2, frames, at);
                 else if (running.Position + running.Frames == at)

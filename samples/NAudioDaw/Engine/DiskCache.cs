@@ -15,6 +15,9 @@ internal sealed class DiskCache : IDisposable
     private readonly Dictionary<(AudioSource Source, long Index), long> loaded = [];
     private readonly Dictionary<Guid, TrackState> states = [];
     private readonly Dictionary<Guid, ClipPlan[]> clips = [];
+    private readonly Dictionary<Guid, EffectUnit> units = [];
+    private readonly Dictionary<Guid, TrackChain> chains = [];
+    private MasterSection? master;
     private long lastLoad;
 
     /// <summary>Opens the files that are new to this project, and closes any that it no longer uses.</summary>
@@ -24,6 +27,10 @@ internal sealed class DiskCache : IDisposable
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var anySoloed = project.Tracks.Any(t => t.IsSoloed);
+        master ??= new MasterSection(project);
+        var effects = project.Tracks.Select(t => t.Effects.Select(MakeEffect).ToArray()).ToArray();
+        var latencies = effects.Select(track => track.Sum(e => e.Unit.LatencySamples)).ToArray();
+        var latency = latencies.DefaultIfEmpty().Max();
         var tracks = project.Tracks.Select(MakeTrack).ToArray();
         foreach (var path in sources.Keys.Except(used, StringComparer.OrdinalIgnoreCase).ToArray())
             Close(path);
@@ -31,21 +38,36 @@ internal sealed class DiskCache : IDisposable
         {
             states.Remove(id);
             clips.Remove(id);
+            chains.Remove(id);
         }
-        return new RenderPlan(tracks, ToGain(project.MasterDb), new TimeGrid(project), problems);
+        foreach (var id in units.Keys.Except(effects.SelectMany(e => e).Select(e => e.Id)).ToArray())
+            units.Remove(id);
+        var shared = master.MakePlan(project);
+        return new RenderPlan(tracks, latency + shared.Limiter.Unit.LatencySamples, ToGain(project.MasterDb), shared, new TimeGrid(project), problems);
 
-        TrackPlan MakeTrack(Track track)
+        EffectPlan MakeEffect(EffectSlot slot)
+        {
+            if (!units.TryGetValue(slot.Id, out var unit))
+                units[slot.Id] = unit = EffectCatalog.Make(slot, project.SampleRate);
+            return new EffectPlan(slot.Id, unit, EffectCatalog.GetSettings(slot));
+        }
+
+        TrackPlan MakeTrack(Track track, int index)
         {
             var gain = (anySoloed ? track.IsSoloed : !track.IsMuted) ? ToGain(track.LevelDb) : 0f;
             var (left, right) = Balance(track.Pan);
+            // As with clips, the same chain again means that nothing has changed.
+            var running = effects[index].Select(e => e.Unit).ToArray();
+            if (!chains.TryGetValue(track.Id, out var chain) || !chain.IsMadeOf(running, latency - latencies[index]))
+                chains[track.Id] = chain = new TrackChain(running, latency - latencies[index]);
             if (!states.TryGetValue(track.Id, out var state))
-                states[track.Id] = state = new TrackState(track.Id, project.SampleRate, gain * left, gain * right);
+                states[track.Id] = state = new TrackState(track.Id, project.SampleRate, gain * left, gain * right, ToGain(track.ReverbDb), ToGain(track.DelayDb), chain);
             var plans = track.Clips.Select(MakeClip).OfType<ClipPlan>().ToArray();
             // Using the same array again tells the mixer that there is nothing to fade between.
             if (clips.TryGetValue(track.Id, out var before) && before.AsSpan().SequenceEqual(plans))
                 plans = before;
             clips[track.Id] = plans;
-            return new TrackPlan(state, gain * left, gain * right, plans);
+            return new TrackPlan(state, gain * left, gain * right, ToGain(track.ReverbDb), ToGain(track.DelayDb), plans, effects[index], chain);
         }
 
         ClipPlan? MakeClip(Clip clip)

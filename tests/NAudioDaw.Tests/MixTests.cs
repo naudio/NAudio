@@ -148,7 +148,8 @@ public sealed class MixTests : IDisposable
     public void AnExportThatIsTooLoudIsClippedAndReported()
     {
         files.WriteWav("a.wav", 100, sample: (i, _) => i % 2 == 0 ? 0.9f : -0.9f);
-        var project = Project.Create(Rate).AddTrack(new Track("A") { LevelDb = 6, Clips = [new Clip("a.wav", 100)] });
+        var project = Project.Create(Rate).AddTrack(new Track("A") { LevelDb = 6, Clips = [new Clip("a.wav", 100)] })
+            .SwitchLimiter(false);
         Assert.That(ProjectExporter.Export(project, files.Folder, files.Path("mix.wav")), Is.EqualTo(5.08f).Within(0.01f));
         using var reader = new WaveFileReader(files.Path("mix.wav"));
         var written = new float[4];

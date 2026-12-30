@@ -26,7 +26,7 @@ public sealed class ProjectPlayerTests : IDisposable
         using var player = new ProjectPlayer(project, files.Folder);
         player.Play();
         var played = Read(player, Rate * 6, block);
-        Assert.That(played, Is.EqualTo(files.Render(project)));
+        Assert.That(played, Is.EqualTo(files.RenderHeard(project, 0, 6 * Rate, true)));
         Assert.That((player.Dropouts, player.Position), Is.EqualTo((0, 6L * Rate)));
     }
 
@@ -80,7 +80,7 @@ public sealed class ProjectPlayerTests : IDisposable
         // It ends up sounding the same as if nothing had happened.
         var now = player.Position;
         var after = Read(player, 4800, 480);
-        Assert.That(after, Is.EqualTo(files.Render(project, now, 4800)).Within(1e-6f));
+        Assert.That(after, Is.EqualTo(files.RenderHeard(project, now, 4800, false)).Within(1e-6f));
     }
 
     [Test]
@@ -97,7 +97,7 @@ public sealed class ProjectPlayerTests : IDisposable
         Assert.That(player.Position, Is.EqualTo(5000));
 
         player.Play();
-        Assert.That(Read(player, 1000, 100), Is.EqualTo(files.Render(project, 5000, 1000)), "with no fade in");
+        Assert.That(Read(player, 1000, 100), Is.EqualTo(files.RenderHeard(project, 5000, 1000, true)), "with no fade in");
     }
 
     [Test]
@@ -116,7 +116,7 @@ public sealed class ProjectPlayerTests : IDisposable
                 player.Read(buffer);
                 Thread.Yield();
             }
-            Assert.That(buffer, Is.EqualTo(files.Render(project, target, 128)), $"attempt {i}");
+            Assert.That(buffer, Is.EqualTo(files.RenderHeard(project, target, 128, true)), $"attempt {i}");
             player.Stop();
             player.Read(new float[4800]);
         }
@@ -133,7 +133,9 @@ public sealed class ProjectPlayerTests : IDisposable
         player.Read(new float[15 * Rate * 2]);
         Assert.That(player.Dropouts, Is.GreaterThan(0));
         Assert.That(player.Position, Is.EqualTo(15 * Rate), "it keeps time");
-        Assert.That(Read(player, Rate, 480), Is.EqualTo(files.Render(project, 15 * Rate, Rate)));
+        // The end of the gap is still on its way through the limiter.
+        var skip = player.Latency * 2;
+        Assert.That(Read(player, Rate, 480)[skip..], Is.EqualTo(files.RenderHeard(project, 15 * Rate, Rate, false)[skip..]));
     }
 
     [Test]
@@ -143,7 +145,7 @@ public sealed class ProjectPlayerTests : IDisposable
         var broken = project.AddTrack(new Track("Lost") { Clips = [new Clip("gone.wav", 100), new Clip("gone.wav", 100) { Start = 500 }, new Clip("bad\0name.wav", 100)] });
         using var player = new ProjectPlayer(broken, files.Folder);
         player.Play();
-        Assert.That(Read(player, Rate, 480), Is.EqualTo(files.Render(project)));
+        Assert.That(Read(player, Rate, 480), Is.EqualTo(files.RenderHeard(project, 0, Rate, true)));
         Assert.That(player.Problems, Has.Count.EqualTo(2));
         Assert.That(player.Problems[0], Does.StartWith("gone.wav"));
         player.SetProject(project, files.Folder);
@@ -215,7 +217,7 @@ public sealed class ProjectPlayerTests : IDisposable
         player.Seek(0);
         Read(player, 4800, 480); // anything still fading
         Assert.That(player.Position, Is.EqualTo(4800));
-        Assert.That(Read(player, 4800, 480), Is.EqualTo(files.Render(last, 4800, 4800)).Within(1e-6f));
+        Assert.That(Read(player, 4800, 480), Is.EqualTo(files.RenderHeard(last, 4800, 4800, false)).Within(1e-6f));
     }
 
     /// <summary>Two tracks of noise, so that any mistake in the timing shows.</summary>
@@ -251,7 +253,9 @@ public sealed class ProjectPlayerTests : IDisposable
     /// <summary>A 100 Hz tone at this level bends by 0.00007 a sample. A jump would be far more.</summary>
     private static void AssertSmooth(float[] output)
     {
-        for (var i = 4; i < output.Length; i++)
+        // The tone itself starts with a bend.
+        var start = Array.FindIndex(output, x => x != 0);
+        for (var i = start + 4; i < output.Length; i++)
         {
             var bend = Math.Abs(output[i] - 2 * output[i - 2] + output[i - 4]);
             Assert.That(bend, Is.LessThan(0.0005f), $"frame {i / 2}");

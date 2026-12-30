@@ -23,6 +23,10 @@ public static class ProjectExporter
 
         var mixer = new Mixer(project.SampleRate);
         var voice = new Voice(plan, 0, true);
+        // The mix comes out late, so the beginning is left out and it goes on for longer.
+        var skip = plan.Latency;
+        length += EffectCatalog.GetTail(project);
+        var end = length + skip;
         var buffer = new float[Mixer.MaxFrames * 2];
         var peak = 0f;
         // This can't overwrite one of the project's own files, as they are all open.
@@ -31,20 +35,22 @@ public static class ProjectExporter
         {
             using (writer)
             {
-                while (voice.Position < length)
+                while (voice.Position < end)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    var frames = (int)Math.Min(Mixer.MaxFrames, length - voice.Position);
+                    var frames = (int)Math.Min(Mixer.MaxFrames, end - voice.Position);
                     cache.Load(plan, voice.Position, voice.Position + frames);
                     var mix = buffer.AsSpan(0, frames * 2);
                     mixer.Render(mix, voice, default, mixer.FadeFrames);
-                    foreach (var sample in mix)
+                    var wanted = mix[(Math.Min(frames, skip) * 2)..];
+                    skip -= Math.Min(frames, skip);
+                    foreach (var sample in wanted)
                         peak = MathF.Max(peak, MathF.Abs(sample));
                     // This clips anything too loud.
-                    writer.WriteSamples(buffer, 0, mix.Length);
+                    writer.WriteSamples(buffer, mix.Length - wanted.Length, wanted.Length);
                     voice = voice.Advance(frames);
                     cache.Trim(0);
-                    progress?.Report((double)voice.Position / length);
+                    progress?.Report((double)voice.Position / end);
                 }
             }
             ThrowIfAnyProblems(plan);

@@ -36,8 +36,9 @@ public sealed class RecordingTests : IDisposable
         var armed = new Track("Take: 1");
         var stereo = new Track("Pair");
         player.Seek(start);
+        SpinWait.SpinUntil(() => player.IsReady, 5000);
         using var recorder = new Recorder(files.Folder, Rate,
-            [(armed, new InputRoute(armed.Id, 1, 1, false)), (stereo, new InputRoute(stereo.Id, 1, 2, false))], start, countIn, latency);
+            [(armed, new InputRoute(armed.Id, 1, 1, false)), (stereo, new InputRoute(stereo.Id, 1, 2, false))], start, countIn, latency + player.Latency);
         live.Recorder = recorder;
         var loop = new Loopback(live, player, latency, block);
         loop.Run(1000); // stopped, so none of this is recorded
@@ -49,7 +50,7 @@ public sealed class RecordingTests : IDisposable
         Assert.That(takes, Has.Count.EqualTo(2));
         Assert.That(takes.Select(t => t.Clip.Start), Is.All.EqualTo(start));
         var frames = (int)takes[0].Clip.Length;
-        Assert.That(frames, Is.EqualTo(2 * Rate - latency).Within(block));
+        Assert.That(frames, Is.EqualTo(2 * Rate - latency - player.Latency).Within(block));
         var expected = files.Render(project, start, frames);
         var mono = files.Render(Project.Create(Rate).AddTrack(armed).AddTakes(takes.Take(1)), start, frames);
         var pair = files.Render(Project.Create(Rate).AddTakes(takes.Skip(1)), start, frames);
@@ -82,7 +83,7 @@ public sealed class RecordingTests : IDisposable
         player.Read(output);
         // One bar at 120 bpm, and then silence, as the metronome is off.
         var clicks = Enumerable.Range(1, output.Length / 2 - 1).Where(i => output[i * 2] != 0 && Enumerable.Range(Math.Max(0, i - 200), Math.Min(i, 200)).All(j => output[j * 2] == 0)).ToArray();
-        Assert.That(clicks, Is.EqualTo(new[] { 1, Rate / 2 + 1, Rate + 1 }), "each starts from zero, one frame earlier");
+        Assert.That(clicks, Is.EqualTo(new[] { 1, Rate / 2 + 1, Rate + 1 }.Select(x => x + player.Latency)), "each starts from zero, one frame earlier, and is as late as the mix");
         Assert.That(player.Position, Is.EqualTo(Rate * 5 - 3 * Rate / 2));
 
         player.HasMetronome = true;

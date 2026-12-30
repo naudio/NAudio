@@ -5,6 +5,12 @@ using NAudioDaw.Engine;
 
 namespace NAudioDaw.Tests;
 
+/// <summary>Short ways to set up a mix.</summary>
+internal static class TestEdits
+{
+    public static Project SwitchLimiter(this Project project, bool isOn) => project.ChangeEffect(project.Limiter.Id, e => e with { IsOn = isOn });
+}
+
 /// <summary>A project folder that is deleted afterwards, and audio to put in it.</summary>
 internal sealed class TestProject : IDisposable
 {
@@ -26,13 +32,33 @@ internal sealed class TestProject : IDisposable
         return samples;
     }
 
-    /// <summary>Mixes part of a project without a player.</summary>
+    /// <summary>Mixes part of a project without a player, lined up with the timeline.</summary>
     public float[] Render(Project project, long from = 0, int? frames = null)
+    {
+        var length = frames ?? (int)(project.Length - from);
+        return RenderLate(project, from, length, out _);
+    }
+
+    /// <summary>What a player plays from a position, which is late by the latency of the effects.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="from">The position.</param>
+    /// <param name="frames">How much to play.</param>
+    /// <param name="isStarting">Whether it was silent before.</param>
+    public float[] RenderHeard(Project project, long from, int frames, bool isStarting)
+    {
+        RenderLate(project, from, 0, out var latency);
+        return isStarting
+            ? [.. new float[latency * 2], .. Render(project, from, frames - latency)]
+            : Render(project, from - latency, frames);
+    }
+
+    private float[] RenderLate(Project project, long from, int length, out int latency)
     {
         using var cache = new DiskCache();
         var plan = cache.MakePlan(project, Folder);
         var mixer = new Mixer(project.SampleRate);
-        var output = new float[(frames ?? (int)(project.Length - from)) * 2];
+        latency = plan.Latency;
+        var output = new float[(length + latency) * 2];
         var voice = new Voice(plan, from, true);
         for (var done = 0; done < output.Length;)
         {
@@ -43,7 +69,7 @@ internal sealed class TestProject : IDisposable
             voice = voice.Advance(count);
             done += count * 2;
         }
-        return output;
+        return output[(latency * 2)..];
     }
 
     public void Dispose() => Directory.Delete(Folder, true);

@@ -34,11 +34,16 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private IAudioDevice output = null!;
     private Recorder? recorder;
     private long recordingStart;
+    private int recordingLatency;
     private AppSettings settings;
     private (string Name, Guid Target)? adjusting;
     private CancellationTokenSource? working;
     private Task work = Task.CompletedTask;
     private Guid? selectedClip;
+    private EffectViewModel? selectedEffect;
+    private bool isMixerOpen;
+    private double masterLeft;
+    private double masterRight;
     private GridSize grid = GridSize.Beat;
     private long position;
     private int dropouts;
@@ -88,6 +93,49 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     public KnobViewModel Master { get; }
 
     public KnobViewModel ClipGain { get; }
+
+    public EffectViewModel Reverb { get; private set; } = null!;
+
+    public EffectViewModel Delay { get; private set; } = null!;
+
+    public EffectViewModel Limiter { get; private set; } = null!;
+
+    /// <summary>The mixer is showing, instead of the clip's controls.</summary>
+    public bool IsMixerOpen
+    {
+        get => isMixerOpen;
+        set => Set(ref isMixerOpen, value);
+    }
+
+    /// <summary>The effect whose controls are showing in the mixer.</summary>
+    public EffectViewModel? SelectedEffect
+    {
+        get => selectedEffect;
+        set
+        {
+            var before = selectedEffect;
+            if (!Set(ref selectedEffect, value))
+                return;
+            before?.NotifySelected();
+            value?.NotifySelected();
+            Notify(nameof(HasSelectedEffect));
+        }
+    }
+
+    public bool HasSelectedEffect => selectedEffect != null;
+
+    /// <summary>The level of the finished mix, from 0 to 1.</summary>
+    public double MasterLeft
+    {
+        get => masterLeft;
+        private set => Set(ref masterLeft, value);
+    }
+
+    public double MasterRight
+    {
+        get => masterRight;
+        private set => Set(ref masterRight, value);
+    }
 
     public Project Project => history.Current;
 
@@ -407,13 +455,21 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         FinishAdjusting();
         // The audio thread has to stop before it can start again with a count-in.
         player.Stop();
-        for (var i = 0; player.IsRunning && i < 100; i++)
+        for (var i = 0; (player.IsRunning || !player.IsReady) && i < 100; i++)
             await Task.Delay(10);
-        if (IsRecording || !IsReady || output.Live != live || player.IsRunning)
+        if (IsRecording || !IsReady || output.Live != live)
             return;
+        if (player.IsRunning || !player.IsReady)
+        {
+            Status = "The audio is taking too long to get ready. Try again in a moment.";
+            Notify(nameof(IsPlaying));
+            return;
+        }
 
         var countIn = HasCountIn ? (int)Math.Round(new TimeGrid(Project).FramesPerBar) : 0;
-        var latency = output.Latency + (long)Math.Round(RecordingOffset * Project.SampleRate / 1000);
+        // What is heard, and so played along to, is late by the effects as well as the device.
+        recordingLatency = player.Latency;
+        var latency = output.Latency + recordingLatency + (long)Math.Round(RecordingOffset * Project.SampleRate / 1000);
         recordingStart = player.Position;
         if (!TryFile("record", () => recorder = new Recorder(folder.Folder, Project.SampleRate,
             armed.Select(t => (Project.Tracks.First(x => x.Id == t.Id), t.Route)), recordingStart, countIn, latency)))
@@ -570,7 +626,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         {
             var peak = await Task.Run(() => ProjectExporter.Export(project, folder.Folder, path, new EveryPercent(progress), cancellation), cancellation);
             Status = peak > 0
-                ? $"Exported {Path.GetFileName(path)}, but it is {peak:0.0} dB too loud and will distort. Turn down the master level."
+                ? $"Exported {Path.GetFileName(path)}, but it is {peak:0.0} dB too loud and will distort. Switch on the limiter, or turn down the master level."
                 : $"Exported {Path.GetFileName(path)}. Its loudest point is {peak:0.0} dB.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -711,6 +767,11 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         history = new UndoHistory(project);
         history.Changed += OnProjectChanged;
         selectedClip = null;
+        SelectedEffect = null;
+        // These belong to the project, unlike the ones on tracks, which are replaced with their tracks.
+        (Reverb, Delay, Limiter) = (new(this, project.Reverb, false), new(this, project.Delay, false), new(this, project.Limiter, false));
+        foreach (var name in new[] { nameof(Reverb), nameof(Delay), nameof(Limiter) })
+            Notify(name);
         StartPlayer();
         View.Scroll = 0;
         Refresh();
@@ -836,6 +897,11 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
         if (SelectedClip == null)
             selectedClip = null;
+        Reverb.Refresh(Project.Reverb);
+        Delay.Refresh(Project.Delay);
+        Limiter.Refresh(Project.Limiter);
+        if (SelectedEffect is { IsOnTrack: true } effect && !Tracks.Any(t => t.Effects.Contains(effect)))
+            SelectedEffect = null;
         UpdateRoutes();
         View.Length = Project.Length;
         Master.Refresh();
@@ -888,8 +954,17 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             Notify(nameof(DropoutText));
         }
         ShowInputs();
+        ShowLevels();
         if (recorder?.Problem != null)
+        {
             StopRecording();
+        }
+        else if (IsRecording && player.IsReady && player.Latency != recordingLatency)
+        {
+            // The rest wouldn't line up with the beginning.
+            StopRecording();
+            Status = "The recording ended because an effect was added or removed that changes the timing of the mix.";
+        }
         if (player.Problems is var found && found.Count != problems)
         {
             if (found.Count > problems)
@@ -920,6 +995,18 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             peaks[i] = live!.TakePeak(i);
         foreach (var track in Tracks)
             track.ShowInput(track.Route.Right < peaks.Length ? Math.Max(peaks[track.Route.Left], peaks[track.Route.Right]) : 0);
+    }
+
+    private void ShowLevels()
+    {
+        foreach (var track in Tracks)
+            track.ShowOutput(player.TakePeak(track.Id));
+        var (left, right) = player.TakeMasterPeaks();
+        MasterLeft = TrackViewModel.MoveMeter(masterLeft, left);
+        MasterRight = TrackViewModel.MoveMeter(masterRight, right);
+        Limiter.ShowReduction(player.GetGainReduction(Limiter.Id));
+        if (SelectedEffect is { HasReduction: true, IsOnTrack: true } effect)
+            effect.ShowReduction(player.GetGainReduction(effect.Id));
     }
 
     private void ShowPlayhead()

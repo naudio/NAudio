@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Media;
 using NAudioDaw.Engine;
@@ -22,6 +23,7 @@ public sealed class TrackViewModel : ObservableObject
     private bool isArmed;
     private bool isMonitored;
     private double inputLevel;
+    private double outputLevel;
 
     public TrackViewModel(StudioViewModel studio, Track track, int index)
     {
@@ -32,6 +34,11 @@ public sealed class TrackViewModel : ObservableObject
             x => studio.Adjust("Change level", Id, p => p.ChangeTrack(Id, t => t with { LevelDb = x })), KnobViewModel.FormatDecibels);
         Pan = new KnobViewModel("Pan", -1, 1, () => this.track.Pan,
             x => studio.Adjust("Change pan", Id, p => p.ChangeTrack(Id, t => t with { Pan = x })), KnobViewModel.FormatPan);
+        ReverbSend = new KnobViewModel("Reverb", Project.SilentDb, Project.HighestLevelDb, () => this.track.ReverbDb,
+            x => studio.Adjust("Change reverb send", Id, p => p.ChangeTrack(Id, t => t with { ReverbDb = x })), KnobViewModel.FormatDecibels, Project.SilentDb);
+        DelaySend = new KnobViewModel("Delay", Project.SilentDb, Project.HighestLevelDb, () => this.track.DelayDb,
+            x => studio.Adjust("Change delay send", Id, p => p.ChangeTrack(Id, t => t with { DelayDb = x })), KnobViewModel.FormatDecibels, Project.SilentDb);
+        RefreshEffects();
         RemoveCommand = new Command(() => studio.Do("Remove track", p => p.RemoveTrack(Id)));
     }
 
@@ -40,6 +47,16 @@ public sealed class TrackViewModel : ObservableObject
     public KnobViewModel Level { get; }
 
     public KnobViewModel Pan { get; }
+
+    /// <summary>How much goes to the reverb that the tracks share.</summary>
+    public KnobViewModel ReverbSend { get; }
+
+    public KnobViewModel DelaySend { get; }
+
+    public ObservableCollection<EffectViewModel> Effects { get; } = [];
+
+    /// <summary>The effects that can be added.</summary>
+    public IReadOnlyList<string> EffectTypes => EffectCatalog.ForTracks;
 
     public Command RemoveCommand { get; }
 
@@ -114,12 +131,28 @@ public sealed class TrackViewModel : ObservableObject
         private set => Set(ref inputLevel, value);
     }
 
-    /// <summary>Shows a new peak at once, and then lets it fall.</summary>
-    public void ShowInput(float peak)
+    /// <summary>After the fader, from 0 to 1.</summary>
+    public double OutputLevel
     {
-        var level = isArmed || isMonitored ? Math.Clamp(1 + 20 * Math.Log10(Math.Max(peak, 1e-6)) / 60, 0, 1) : 0;
-        InputLevel = Math.Max(level, inputLevel - 0.03);
+        get => outputLevel;
+        private set => Set(ref outputLevel, value);
     }
+
+    public void ShowInput(float peak) => InputLevel = MoveMeter(inputLevel, isArmed || isMonitored ? peak : 0);
+
+    public void ShowOutput(float peak) => OutputLevel = MoveMeter(outputLevel, peak);
+
+    /// <summary>Adds an effect, and shows its controls.</summary>
+    public void AddEffect(string type)
+    {
+        var effect = new EffectSlot(type);
+        studio.Do($"Add {type}", p => p.AddEffect(Id, effect));
+        studio.SelectedEffect = Effects.FirstOrDefault(e => e.Id == effect.Id);
+    }
+
+    /// <summary>Shows a new peak at once, and then lets it fall. The meter shows the top 60 dB.</summary>
+    public static double MoveMeter(double shown, float peak) =>
+        Math.Max(Math.Clamp(1 + 20 * Math.Log10(Math.Max(peak, 1e-6)) / 60, 0, 1), shown - 0.03);
 
     public void RefreshInputs()
     {
@@ -138,6 +171,22 @@ public sealed class TrackViewModel : ObservableObject
         Notify("");
         Level.Refresh();
         Pan.Refresh();
+        ReverbSend.Refresh();
+        DelaySend.Refresh();
+        RefreshEffects();
+    }
+
+    private void RefreshEffects()
+    {
+        var before = Effects.ToDictionary(e => e.Id);
+        if (!Effects.Select(e => e.Id).SequenceEqual(track.Effects.Select(e => e.Id)))
+        {
+            Effects.Clear();
+            foreach (var effect in track.Effects)
+                Effects.Add(before.TryGetValue(effect.Id, out var same) ? same : new EffectViewModel(studio, effect, true));
+        }
+        for (var i = 0; i < Effects.Count; i++)
+            Effects[i].Refresh(track.Effects[i]);
     }
 
     private static Brush MakeBrush(byte red, byte green, byte blue)

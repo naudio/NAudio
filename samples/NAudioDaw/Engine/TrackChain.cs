@@ -1,0 +1,36 @@
+﻿using System;
+
+namespace NAudioDaw.Engine;
+
+/// <summary>
+/// The effects on a track, in order. It then waits for as long as it takes to keep in time with the
+/// track whose effects take longest. A change to either makes a new one, though it can share effects.
+/// </summary>
+internal sealed class TrackChain(EffectUnit[] units, int delay)
+{
+    private readonly float[] waiting = new float[delay * 2];
+    private int at;
+
+    public bool IsMadeOf(ReadOnlySpan<EffectUnit> others, int otherDelay) => delay == otherDelay && others.SequenceEqual(units);
+
+    /// <summary>Clears everything that is on its way through.</summary>
+    public void Reset()
+    {
+        foreach (var unit in units)
+            unit.Reset();
+        Array.Clear(waiting);
+    }
+
+    public void Process(Span<float> mix)
+    {
+        foreach (var unit in units)
+            unit.Process(mix);
+        if (delay == 0)
+            return;
+        foreach (ref var sample in mix)
+        {
+            (sample, waiting[at]) = (waiting[at], sample);
+            at = at + 1 == waiting.Length ? 0 : at + 1;
+        }
+    }
+}

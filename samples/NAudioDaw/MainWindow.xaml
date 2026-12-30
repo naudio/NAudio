@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:NAudioDaw.Controls"
         xmlns:shared="clr-namespace:NAudioSamples.Shared"
-        Title="{Binding Title}" Width="1280" Height="760" MinWidth="1000" MinHeight="480"
+        Title="{Binding Title}" Width="1280" Height="760" MinWidth="1190" MinHeight="620"
         WindowStartupLocation="CenterScreen" Background="#FF121113" Foreground="{StaticResource Text}"
         PreviewKeyDown="OnPreviewKeyDown" Closing="OnClosing">
     <Window.Resources>
@@ -215,29 +215,41 @@
 
         <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="12,6" CornerRadius="8" BorderThickness="1"
                 Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}">
-            <DockPanel>
-                <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding Master}" />
-                <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ClipGain}" IsEnabled="{Binding HasSelection}">
-                    <ContentControl.Resources>
-                        <Style TargetType="StackPanel">
+            <Grid>
+                <controls:MixerPanel Visibility="{Binding IsMixerOpen, Converter={StaticResource BoolToVisibility}}" />
+                <DockPanel>
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
                             <Style.Triggers>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Opacity" Value="0.4" />
-                                </Trigger>
+                                <DataTrigger Binding="{Binding IsMixerOpen}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </ContentControl.Resources>
-                </ContentControl>
-                <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Text="{Binding SelectedClipName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding SelectedClipText}" Foreground="{StaticResource DimText}" FontSize="11.5" Margin="0,2,0,6" />
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="Split" Click="OnSplit" ToolTip="Split at the playhead (S). With no clip selected, this splits every clip there." />
-                        <Button Content="Duplicate" Click="OnDuplicate" IsEnabled="{Binding HasSelection}" ToolTip="Add a copy after it (Ctrl+D)" Margin="4,0,0,0" />
-                        <Button Content="Delete" Click="OnDelete" IsEnabled="{Binding HasSelection}" ToolTip="Delete the clip, but not its file (Delete)" Margin="4,0,0,0" />
+                    </DockPanel.Style>
+                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding Master}" />
+                    <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ClipGain}" IsEnabled="{Binding HasSelection}">
+                        <ContentControl.Resources>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.4" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Resources>
+                    </ContentControl>
+                    <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                        <TextBlock Text="{Binding SelectedClipName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding SelectedClipText}" Foreground="{StaticResource DimText}" FontSize="11.5" Margin="0,2,0,6" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Split" Click="OnSplit" ToolTip="Split at the playhead (S). With no clip selected, this splits every clip there." />
+                            <Button Content="Duplicate" Click="OnDuplicate" IsEnabled="{Binding HasSelection}" ToolTip="Add a copy after it (Ctrl+D)" Margin="4,0,0,0" />
+                            <Button Content="Delete" Click="OnDelete" IsEnabled="{Binding HasSelection}" ToolTip="Delete the clip, but not its file (Delete)" Margin="4,0,0,0" />
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
-            </DockPanel>
+                </DockPanel>
+            </Grid>
         </Border>
 
         <Grid>
@@ -253,6 +265,7 @@
             </Grid.RowDefinitions>
             <DockPanel LastChildFill="False" Margin="0,0,6,4">
                 <Button Content="+ Track" Click="OnAddTrack" Padding="10,2" ToolTip="Add an empty track" />
+                <ToggleButton Style="{StaticResource LitToggle}" Content="Mixer" IsChecked="{Binding IsMixerOpen}" Padding="10,2" Margin="4,0,0,0" ToolTip="Show the mixer and its effects, or the controls for clips (M)" />
                 <Button DockPanel.Dock="Right" Content="Fit" Click="OnFit" Padding="8,2" ToolTip="Show the whole project (F)" Margin="3,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="+" Click="OnZoomIn" Padding="8,2" ToolTip="Zoom in (+, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom in" Margin="3,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="&#x2212;" Click="OnZoomOut" Padding="8,2" ToolTip="Zoom out (-, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom out" />

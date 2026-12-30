@@ -4,7 +4,7 @@ using NAudioSamples.Shared;
 namespace NAudioDaw.ViewModels;
 
 /// <summary>A knob for something in the project. The project holds the value.</summary>
-public sealed class KnobViewModel(string name, double minimum, double maximum, Func<float> get, Action<float> set, Func<float, string> format) : ObservableObject
+public sealed class KnobViewModel(string name, double minimum, double maximum, Func<float> get, Action<float> set, Func<float, string> format, double defaultValue = 0) : ObservableObject
 {
     public string Name => name;
 
@@ -12,7 +12,7 @@ public sealed class KnobViewModel(string name, double minimum, double maximum, F
 
     public double Maximum => maximum;
 
-    public double DefaultValue => 0;
+    public double DefaultValue => defaultValue;
 
     public double Value
     {

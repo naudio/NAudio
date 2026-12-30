@@ -21,6 +21,14 @@ public sealed record Project(int SampleRate, ImmutableArray<Track> Tracks)
 
     public float MasterDb { get; init; }
 
+    /// <summary>What the tracks can send to.</summary>
+    public EffectSlot Reverb { get; init; } = new(EffectCatalog.Reverb);
+
+    public EffectSlot Delay { get; init; } = new(EffectCatalog.Delay);
+
+    /// <summary>Stops the mix from being too loud. It comes after the master level.</summary>
+    public EffectSlot Limiter { get; init; } = new(EffectCatalog.Limiter);
+
     /// <summary>Where the last clip ends.</summary>
     [JsonIgnore]
     public long Length => Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty().Max();
@@ -43,6 +51,14 @@ public sealed record Track(string Name)
 
     public bool IsMuted { get; init; }
 
+    /// <summary>They run in this order, before the level.</summary>
+    public ImmutableArray<EffectSlot> Effects { get; init; } = [];
+
+    /// <summary>How much to send to the reverb, after the level and pan.</summary>
+    public float ReverbDb { get; init; } = Project.SilentDb;
+
+    public float DelayDb { get; init; } = Project.SilentDb;
+
     /// <summary>The first input to record from, starting at zero.</summary>
     public int Input { get; init; }
 
@@ -51,6 +67,18 @@ public sealed record Track(string Name)
 
     /// <summary>While any track is soloed, only those that are can be heard. This overrides muting.</summary>
     public bool IsSoloed { get; init; }
+}
+
+/// <summary>An effect and its settings.</summary>
+/// <param name="Type">One of the names in <see cref="EffectCatalog"/>.</param>
+public sealed record EffectSlot(string Type)
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    public bool IsOn { get; init; } = true;
+
+    /// <summary>The settings that have been changed, by name.</summary>
+    public ImmutableSortedDictionary<string, float> Settings { get; init; } = ImmutableSortedDictionary<string, float>.Empty;
 }
 
 /// <summary>Part of an audio file, placed on the timeline. Editing it never changes the file.</summary>

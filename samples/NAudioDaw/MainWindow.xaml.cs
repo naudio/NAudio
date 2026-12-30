@@ -98,6 +98,7 @@ public partial class MainWindow : Window
             (ModifierKeys.None, Key.Home) => () => Studio.Seek(0),
             (ModifierKeys.None, Key.S) => Studio.Split,
             (ModifierKeys.None, Key.Delete) => Studio.Delete,
+            (ModifierKeys.None, Key.M) => () => Studio.IsMixerOpen = !Studio.IsMixerOpen,
             (ModifierKeys.None, Key.F) => Studio.View.Fit,
             (_, Key.OemPlus or Key.Add) => () => ZoomBy(ZoomStep),
             (_, Key.OemMinus or Key.Subtract) => () => ZoomBy(1 / ZoomStep),

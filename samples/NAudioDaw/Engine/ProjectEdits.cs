@@ -32,6 +32,35 @@ public static class ProjectEdits
         return changed == project.Tracks[index] ? project : project with { Tracks = project.Tracks.SetItem(index, changed) };
     }
 
+    /// <summary>Adds an effect after any others on the track.</summary>
+    public static Project AddEffect(this Project project, Guid track, EffectSlot effect) =>
+        project.ChangeTrack(track, t => t with { Effects = t.Effects.Add(effect) });
+
+    public static Project RemoveEffect(this Project project, Guid effect) =>
+        project.EditEffects(effect, (effects, index) => effects.RemoveAt(index));
+
+    /// <summary>Moves an effect earlier or later on its track.</summary>
+    public static Project MoveEffect(this Project project, Guid effect, int by) => project.EditEffects(effect, (effects, index) =>
+    {
+        var to = Math.Clamp(index + by, 0, effects.Length - 1);
+        return to == index ? effects : effects.RemoveAt(index).Insert(to, effects[index]);
+    });
+
+    /// <summary>Changes an effect on a track, or the reverb, delay or limiter.</summary>
+    public static Project ChangeEffect(this Project project, Guid effect, Func<EffectSlot, EffectSlot> change)
+    {
+        if (project.Reverb.Id == effect)
+            return project with { Reverb = change(project.Reverb) };
+        if (project.Delay.Id == effect)
+            return project with { Delay = change(project.Delay) };
+        if (project.Limiter.Id == effect)
+            return project with { Limiter = change(project.Limiter) };
+        return project.EditEffects(effect, (effects, index) => effects.SetItem(index, change(effects[index])));
+    }
+
+    public static EffectSlot? FindEffect(this Project project, Guid effect) =>
+        project.Tracks.SelectMany(t => t.Effects).Append(project.Reverb).Append(project.Delay).Append(project.Limiter).FirstOrDefault(e => e.Id == effect);
+
     public static Project AddClip(this Project project, Guid track, Clip clip) =>
         project.ChangeTrack(track, t => t with { Clips = t.Clips.Add(clip) });
 
@@ -119,6 +148,19 @@ public static class ProjectEdits
             ClipPart.FadeOut => project.SetFades(clip, original.FadeIn, original.FadeOut - by),
             _ => project.MoveClip(clip, time.Snap(original.Start + by, grid), toTrack),
         };
+    }
+
+    private static Project EditEffects(this Project project, Guid effect, Func<ImmutableArray<EffectSlot>, int, ImmutableArray<EffectSlot>> edit)
+    {
+        foreach (var track in project.Tracks)
+        {
+            for (var i = 0; i < track.Effects.Length; i++)
+            {
+                if (track.Effects[i].Id == effect)
+                    return project.ChangeTrack(track.Id, t => t with { Effects = edit(t.Effects, i) });
+            }
+        }
+        return project;
     }
 
     private static Clip FitFades(Clip clip)

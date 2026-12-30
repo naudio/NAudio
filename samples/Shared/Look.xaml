@@ -68,6 +68,16 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Shows which of several things is chosen. -->
+    <Style TargetType="ToggleButton" x:Key="SelectToggle" BasedOn="{StaticResource ButtonLook}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="#FF4A4436" />
+                <Setter Property="BorderBrush" Value="{StaticResource Gold}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style TargetType="ComboBox">
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="8,4" />

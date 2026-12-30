@@ -2,7 +2,7 @@
 using System.Windows;
 using System.Windows.Media;
 
-namespace NAudioDrumMachine.Controls;
+namespace NAudioSamples.Shared;
 
 /// <summary>An upright level meter.</summary>
 public class LevelMeter : FrameworkElement

@@ -21,11 +21,13 @@ internal sealed partial class Vst3ComponentHandler : IComponentHandler, ICompone
 {
     private readonly Action<uint, double>? _onPerformEdit;
     private readonly Action<int>? _onRestart;
+    private readonly Action? _onDirty;
 
-    public Vst3ComponentHandler(Action<uint, double>? onPerformEdit = null, Action<int>? onRestart = null)
+    public Vst3ComponentHandler(Action<uint, double>? onPerformEdit = null, Action<int>? onRestart = null, Action? onDirty = null)
     {
         _onPerformEdit = onPerformEdit;
         _onRestart = onRestart;
+        _onDirty = onDirty;
     }
 
     public int BeginEdit(uint id) => TResultCodes.Ok;
@@ -49,7 +51,15 @@ internal sealed partial class Vst3ComponentHandler : IComponentHandler, ICompone
         return TResultCodes.Ok;
     }
 
-    public int SetDirty(byte state) => TResultCodes.Ok;
+    public int SetDirty(byte state)
+    {
+        if (state != 0)
+        {
+            _onDirty?.Invoke();
+        }
+        return TResultCodes.Ok;
+    }
+
     public int RequestOpenEditor(System.IntPtr name) => TResultCodes.NotImplemented;
     public int StartGroupEdit() => TResultCodes.Ok;
     public int FinishGroupEdit() => TResultCodes.Ok;

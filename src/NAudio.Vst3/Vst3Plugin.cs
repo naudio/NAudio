@@ -209,6 +209,23 @@ public sealed unsafe class Vst3Plugin : IDisposable
     public event EventHandler? LatencyChanged;
 
     /// <summary>
+    /// Raised when something that <see cref="SaveState"/> saves may have changed without the host
+    /// asking: the user has moved a control in the plug-in's own editor or picked a preset there, or
+    /// the plug-in has marked itself as changed. It is raised for every step of a drag, so wait for a
+    /// pause before saving the state. Fired on the thread that the plug-in calls from, which is
+    /// normally the UI thread. Plug-ins may also raise it from inside <see cref="LoadState"/>.
+    /// </summary>
+    public event EventHandler? StateChanged;
+
+    /// <summary>
+    /// <c>true</c> if the plug-in was told that it is processing live audio, and <c>false</c> if it
+    /// was told that it is rendering offline, where it may take longer in exchange for quality.
+    /// </summary>
+    public bool IsRealtime { get; }
+
+    private ProcessMode ProcessMode => IsRealtime ? ProcessMode.Realtime : ProcessMode.Offline;
+
+    /// <summary>
     /// Reported by <c>IAudioProcessor::getTailSamples</c> after activation. <c>0</c> = no tail;
     /// <c>uint.MaxValue</c> = infinite (sustained reverb, feedback loops). Useful for offline
     /// rendering to know how much silence to feed after the input ends.
@@ -265,7 +282,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
     /// </summary>
     public bool HasSeparateController => _hasSeparateController;
 
-    internal Vst3Plugin(IPluginFactory factory, Vst3ClassInfo classInfo, int sampleRate, int maxBlockSize)
+    internal Vst3Plugin(IPluginFactory factory, Vst3ClassInfo classInfo, int sampleRate, int maxBlockSize, bool isRealtime = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBlockSize);
@@ -274,6 +291,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
         _isInstrument = classInfo.IsInstrument;
         SampleRate = sampleRate;
         MaxBlockSize = maxBlockSize;
+        IsRealtime = isRealtime;
 
         try
         {
@@ -398,8 +416,10 @@ public sealed unsafe class Vst3Plugin : IDisposable
             {
                 var clamped = value < 0 ? 0 : value > 1 ? 1 : value;
                 _liveParamChanges.Enqueue((ComputeTargetSample(Stopwatch.GetTimestamp()), id, clamped));
+                StateChanged?.Invoke(this, EventArgs.Empty);
             },
-            OnRestartComponent);
+            OnRestartComponent,
+            () => StateChanged?.Invoke(this, EventArgs.Empty));
         var handlerIdentity = Vst3ComWrappers.Instance.GetOrCreateComInterfaceForObject(
             componentHandler, CreateComInterfaceFlags.None);
         try
@@ -459,7 +479,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
         // 7. Setup processing — must happen before ActivateBus per the SDK state machine.
         var setup = new ProcessSetup
         {
-            ProcessMode = (int)ProcessMode.Offline,
+            ProcessMode = (int)ProcessMode,
             SymbolicSampleSize = (int)SymbolicSampleSize.Sample32,
             MaxSamplesPerBlock = MaxBlockSize,
             SampleRate = SampleRate,
@@ -1344,7 +1364,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
 
         // Instrument event input: drain the notes scheduled for this block into the host event list
         // (converting absolute sample times to block-relative offsets) and supply a process context.
-        // Effects skip all of this — InputEvents / ProcessContext stay null, exactly as before.
+        // Effects have no events. They only get a process context if the host has set one.
         var inputEventsPtr = IntPtr.Zero;
         ProcessContext ctx = default;
         if (_isInstrument && _inputEvents is not null)
@@ -1378,12 +1398,16 @@ public sealed unsafe class Vst3Plugin : IDisposable
             DrainLiveEventsIntoPending();
             DispatchPendingLiveEvents(blockEnd, numSamples);
             inputEventsPtr = _inputEventsPtr;
+        }
+        var hasContext = _isInstrument || _musicalContext is not null;
+        if (hasContext)
+        {
             ctx = BuildProcessContext(_samplePosition);
         }
 
         var data = new ProcessData
         {
-            ProcessMode = (int)ProcessMode.Offline,
+            ProcessMode = (int)ProcessMode,
             SymbolicSampleSize = (int)SymbolicSampleSize.Sample32,
             NumSamples = numSamples,
             NumInputs = _inputBusCount,
@@ -1394,7 +1418,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
             OutputParameterChanges = IntPtr.Zero,
             InputEvents = inputEventsPtr,
             OutputEvents = IntPtr.Zero,
-            ProcessContext = _isInstrument ? (IntPtr)(&ctx) : IntPtr.Zero,
+            ProcessContext = hasContext ? (IntPtr)(&ctx) : IntPtr.Zero,
         };
 
         var hr = _processor.Process(ref data);
@@ -1771,22 +1795,26 @@ public sealed unsafe class Vst3Plugin : IDisposable
 
     /// <summary>
     /// Sets the musical/transport context (tempo, time signature, playhead, playing state) the host
-    /// presents to the instrument's <c>ProcessContext</c> on subsequent <see cref="Process"/> calls,
-    /// so tempo-following plug-ins lock to the host timeline. Push a fresh snapshot per block (as
+    /// presents to the plug-in in its <c>ProcessContext</c> on subsequent <see cref="Process"/> calls,
+    /// so tempo-following instruments and effects lock to the host timeline. Push a fresh snapshot per block (as
     /// <see cref="Vst3MidiInstrument"/> does from a sequencer <c>Transport</c>). Call it on the audio
     /// thread. Until set — or after <see cref="ClearMusicalContext"/> — the instrument gets a
-    /// free-running 120-BPM, 4/4, stopped context. No effect on effects (they receive no context).
+    /// free-running 120-BPM, 4/4, stopped context, and an effect gets no context at all.
     /// </summary>
     public void SetMusicalContext(in Vst3MusicalContext context) => _musicalContext = context;
 
-    /// <summary>Reverts to the free-running default context. See <see cref="SetMusicalContext"/>.</summary>
+    /// <summary>Goes back to how it was before a context was set. See <see cref="SetMusicalContext"/>.</summary>
     public void ClearMusicalContext() => _musicalContext = null;
 
     // Called from Vst3ComponentHandler when the plug-in raises restartComponent. We act on the latency
-    // flag (the one that affects this host's processing); the rest — parameter values, bus routing — are
-    // re-read lazily on the next query, so no action is needed here.
+    // flag (the one that affects this host's processing) and pass on that parameter values have changed;
+    // the rest, such as bus routing, are re-read lazily on the next query, so no action is needed here.
     private void OnRestartComponent(int flags)
     {
+        if ((flags & (int)RestartFlags.ParamValuesChanged) != 0)
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
         if ((flags & (int)RestartFlags.LatencyChanged) == 0 || _processor is null) return;
         var updated = (int)_processor.GetLatencySamples();
         if (Volatile.Read(ref _latencySamples) == updated) return;
@@ -1799,7 +1827,9 @@ public sealed unsafe class Vst3Plugin : IDisposable
     /// ticks) into a target absolute sample on this plug-in's audio clock, by interpolating
     /// from the block-start snapshot captured at the top of the most recent
     /// <see cref="Process"/> call. Before the first Process call (clock not yet snapped),
-    /// targets at sample 0 so events fire on the first block.
+    /// targets at sample 0 so events fire on the first block. If the audio has stopped since then,
+    /// the clock says nothing about when it will start again, so an event is never put off for longer
+    /// than one block.
     /// </summary>
     private long ComputeTargetSample(long arrivalTicks)
     {
@@ -1815,7 +1845,7 @@ public sealed unsafe class Vst3Plugin : IDisposable
         }
         var elapsedTicks = arrivalTicks - blockStartTicks;
         var elapsedSamples = (long)((double)elapsedTicks * SampleRate / Stopwatch.Frequency);
-        return blockStartSample + elapsedSamples;
+        return blockStartSample + Math.Min(elapsedSamples, MaxBlockSize);
     }
 
     /// <summary>Moves every queued live event off the producer-side concurrent queue and onto

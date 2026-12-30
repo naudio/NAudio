@@ -46,6 +46,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private double masterRight;
     private GridSize grid = GridSize.Beat;
     private long position;
+    private LoopRange? loopRange;
+    private bool isLooping;
     private int dropouts;
     private int problems;
     private string status = "";
@@ -279,6 +281,32 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The part of the timeline that has been chosen to loop, which isn't part of the project.</summary>
+    public LoopRange? LoopRange
+    {
+        get => loopRange;
+        private set
+        {
+            if (Set(ref loopRange, value))
+                ClipsChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Play the chosen range over and over, except while recording.</summary>
+    public bool IsLooping
+    {
+        get => isLooping;
+        set
+        {
+            if (value && LoopRange == null)
+                Status = "Drag along the bar numbers above the tracks to choose what to loop.";
+            else if (Set(ref isLooping, value))
+                UpdateLoop();
+            Notify();
+            ClipsChanged?.Invoke();
+        }
+    }
+
     /// <summary>The next frame to play.</summary>
     public long Position
     {
@@ -316,7 +344,17 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     public bool HasSelection => SelectedClip != null;
 
-    public string SelectedClipName => SelectedClip is { } clip ? Path.GetFileNameWithoutExtension(clip.File) : "No clip selected";
+    /// <summary>Clear it to go back to the name of the file.</summary>
+    public string SelectedClipName
+    {
+        get => SelectedClip?.DisplayName ?? "No clip selected";
+        set
+        {
+            if (SelectedClip is { } clip && value.Trim() != clip.DisplayName)
+                Do("Rename clip", p => p.RenameClip(clip.Id, value));
+            Notify();
+        }
+    }
 
     public string SelectedClipText => SelectedClip is { } clip
         ? $"Length {Seconds(clip.Length)}, fade in {Seconds(clip.FadeIn)}, fade out {Seconds(clip.FadeOut)}"
@@ -381,6 +419,29 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         FinishAdjusting();
         history.Redo();
         AfterStep();
+    }
+
+    /// <summary>Shows a range while it is being dragged out.</summary>
+    /// <returns>False if it is too short to loop.</returns>
+    public bool PreviewLoop(LoopRange range)
+    {
+        // A tenth of a second is a buzz already.
+        if (range.Length < Project.SampleRate / 10)
+            return false;
+        LoopRange = range;
+        return true;
+    }
+
+    /// <summary>Starts looping the range that has been dragged out, or goes back to an earlier one.</summary>
+    public void FinishLoop(LoopRange? range)
+    {
+        LoopRange = range;
+        if (range == null)
+            IsLooping = false;
+        else if (IsLooping)
+            UpdateLoop();
+        else
+            IsLooping = true;
     }
 
     /// <summary>Adds an empty track, which starts with the same input as the last one.</summary>
@@ -455,13 +516,18 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         FinishAdjusting();
         // The audio thread has to stop before it can start again with a count-in.
         player.Stop();
+        player.SetLoop(null);
         for (var i = 0; (player.IsRunning || !player.IsReady) && i < 100; i++)
             await Task.Delay(10);
         if (IsRecording || !IsReady || output.Live != live)
+        {
+            UpdateLoop();
             return;
+        }
         if (player.IsRunning || !player.IsReady)
         {
             Status = "The audio is taking too long to get ready. Try again in a moment.";
+            UpdateLoop();
             Notify(nameof(IsPlaying));
             return;
         }
@@ -473,7 +539,10 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         recordingStart = player.Position;
         if (!TryFile("record", () => recorder = new Recorder(folder.Folder, Project.SampleRate,
             armed.Select(t => (Project.Tracks.First(x => x.Id == t.Id), t.Route)), recordingStart, countIn, latency)))
+        {
+            UpdateLoop();
             return;
+        }
         live.Recorder = recorder;
         player.Play(countIn);
         Status = armed.Length == 1 ? $"Recording {armed[0].Name}." : $"Recording {armed.Length} tracks.";
@@ -502,6 +571,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             : takes.Count == 0 ? "Stopped before there was anything to keep."
             : "Recorded. Press Play to hear it, or undo to try again.";
         NotifyRecording();
+        UpdateLoop();
         Seek(recordingStart);
     }
 
@@ -768,6 +838,9 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         history.Changed += OnProjectChanged;
         selectedClip = null;
         SelectedEffect = null;
+        // Not through the properties, as the old player has gone.
+        (loopRange, isLooping) = (null, false);
+        Notify(nameof(IsLooping));
         // These belong to the project, unlike the ones on tracks, which are replaced with their tracks.
         (Reverb, Delay, Limiter) = (new(this, project.Reverb, false), new(this, project.Delay, false), new(this, project.Limiter, false));
         foreach (var name in new[] { nameof(Reverb), nameof(Delay), nameof(Limiter) })
@@ -781,6 +854,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     {
         player = new ProjectPlayer(Project, folder.Folder) { HasMetronome = HasMetronome };
         problems = 0;
+        UpdateLoop();
         CreateDevice();
         IsReady = true;
         if (Tracks.Any(t => t.IsMonitored))
@@ -833,11 +907,24 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     private void Play()
     {
+        if (IsLooping && LoopRange is { } range)
+        {
+            if (!range.Contains(player.Position))
+                Seek(range.Start);
+        }
         // From the end, there would be nothing to hear.
-        if (player.Position >= Project.Length)
+        else if (player.Position >= Project.Length)
             Seek(0);
         if (StartDevice())
             player.Play();
+    }
+
+    private void UpdateLoop()
+    {
+        player.SetLoop(IsLooping && !IsRecording ? LoopRange : null);
+        // It would never come back from after the end.
+        if (IsLooping && player.IsPlaying && LoopRange is { } range && player.Position >= range.End)
+            Seek(range.Start);
     }
 
     private void OnOutputStopped(Exception? problem)
@@ -982,7 +1069,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             ClipsChanged?.Invoke();
             return;
         }
-        if (last < Project.Length && position >= Project.Length)
+        if (last < Project.Length && position >= Project.Length && !(IsLooping && LoopRange is { } range && range.Contains(position)))
             IsPlaying = false;
     }
 

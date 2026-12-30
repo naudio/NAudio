@@ -31,6 +31,19 @@ public class ProjectEditTests
     }
 
     [Test]
+    public void ClipsCanBeRenamed()
+    {
+        var clip = new Clip("Audio/take 1.wav", 100);
+        var project = Project.Create(48000).AddTrack(new Track("A") { Clips = [clip] });
+        Assert.That(clip.DisplayName, Is.EqualTo("take 1"));
+        Assert.That(project.RenameClip(clip.Id, "take 1 "), Is.SameAs(project));
+        var renamed = project.RenameClip(clip.Id, " Chorus ");
+        Assert.That((renamed.FindClip(clip.Id)!.DisplayName, renamed.FindClip(clip.Id)!.File), Is.EqualTo(("Chorus", "Audio/take 1.wav")));
+        Assert.That(renamed.SplitClip(clip.Id, 50).DuplicateClip(clip.Id).Tracks[0].Clips.Select(c => c.DisplayName), Is.All.EqualTo("Chorus"));
+        Assert.That(renamed.RenameClip(clip.Id, " ").FindClip(clip.Id)!.DisplayName, Is.EqualTo("take 1"));
+    }
+
+    [Test]
     public void TrimmingTheStartStopsAtTheStartOfTheTimeline()
     {
         var early = project.MoveClip(Part.Id, 30).TrimStart(Part.Id, -500);

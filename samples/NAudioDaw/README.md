@@ -13,8 +13,14 @@ will do.
 * Edges and clips snap to the beats. Choose the size of the steps with **Snap to**, or hold Alt to move freely.
 * **S** splits the selected clip at the playhead, or every clip there if none is selected. **Ctrl+D** duplicates it and
   **Delete** removes it.
+* Double-click a clip, or press F2, to rename it. Its file keeps its own name.
 * Ctrl and the mouse wheel zoom in and out, Shift and the wheel scroll, and **F** shows the whole project.
 * Everything can be undone, including the mixer. Your audio files are never changed.
+
+## Looping
+
+Drag along the bar numbers above the tracks to choose a range, and it plays over and over. Drag either end to change it,
+and use **Loop** (or L) to switch it off and on. Recording and exporting ignore it.
 
 ## Recording
 

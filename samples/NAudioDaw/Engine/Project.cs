@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 
@@ -87,6 +88,12 @@ public sealed record EffectSlot(string Type)
 public sealed record Clip(string File, long FileFrames)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>Null to go by the name of the file.</summary>
+    public string? Name { get; init; }
+
+    [JsonIgnore]
+    public string DisplayName => Name ?? Path.GetFileNameWithoutExtension(File);
 
     /// <summary>Where it starts on the timeline.</summary>
     public long Start { get; init; }

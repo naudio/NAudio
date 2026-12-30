@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         DataContext = new StudioViewModel(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDaw"), Recycle);
         Loaded += OnLoaded;
+        Lanes.RenameRequested += RenameClip;
     }
 
     private StudioViewModel Studio => (StudioViewModel)DataContext;
@@ -98,6 +99,8 @@ public partial class MainWindow : Window
             (ModifierKeys.None, Key.Home) => () => Studio.Seek(0),
             (ModifierKeys.None, Key.S) => Studio.Split,
             (ModifierKeys.None, Key.Delete) => Studio.Delete,
+            (ModifierKeys.None, Key.L) => () => Studio.IsLooping = !Studio.IsLooping,
+            (ModifierKeys.None, Key.F2) => RenameClip,
             (ModifierKeys.None, Key.M) => () => Studio.IsMixerOpen = !Studio.IsMixerOpen,
             (ModifierKeys.None, Key.F) => Studio.View.Fit,
             (_, Key.OemPlus or Key.Add) => () => ZoomBy(ZoomStep),
@@ -298,6 +301,20 @@ public partial class MainWindow : Window
     private void OnSplit(object sender, RoutedEventArgs e) => Studio.Split();
 
     private void OnDuplicate(object sender, RoutedEventArgs e) => Studio.Duplicate();
+
+    private void OnRename(object sender, RoutedEventArgs e) => RenameClip();
+
+    /// <summary>Starts typing a new name for the selected clip.</summary>
+    private void RenameClip()
+    {
+        if (!Studio.HasSelection)
+            return;
+        // The name takes the mixer's place.
+        Studio.IsMixerOpen = false;
+        UpdateLayout();
+        ClipNameBox.Focus();
+        ClipNameBox.SelectAll();
+    }
 
     private void OnDelete(object sender, RoutedEventArgs e) => Studio.Delete();
 }

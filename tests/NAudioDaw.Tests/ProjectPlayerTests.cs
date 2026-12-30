@@ -138,6 +138,105 @@ public sealed class ProjectPlayerTests : IDisposable
         Assert.That(Read(player, Rate, 480)[skip..], Is.EqualTo(files.RenderHeard(project, 15 * Rate, Rate, false)[skip..]));
     }
 
+    /// <summary>Each time round has to be the same as the first, to the sample, apart from the fade just before the end.</summary>
+    [TestCase(48000, 96000, 480)]
+    [TestCase(30011, 77777, 64)]
+    [TestCase(0, 9600, 1000)] // shorter than what is loaded ahead
+    [TestCase(200000, 210000, 333)]
+    public void ALoopRepeatsExactly(int start, int end, int block)
+    {
+        var project = Noise(6);
+        using var player = new ProjectPlayer(project, files.Folder);
+        player.SetLoop(new LoopRange(start, end));
+        player.Seek(start);
+        player.Play();
+        WaitFor(() => player.IsReady);
+        var length = end - start;
+        var output = Read(player, length * 5 + player.Latency, block)[(player.Latency * 2)..];
+        var expected = files.Render(project, start, length);
+        const int Fade = Rate / 200;
+        for (var pass = 0; pass < 5; pass++)
+        {
+            var part = output.AsSpan(pass * length * 2, length * 2);
+            Assert.That(part[..^(Fade * 2)].ToArray(), Is.EqualTo(expected[..^(Fade * 2)]), $"pass {pass}");
+            Assert.That(part[^(Fade * 2)..].ToArray().Max(MathF.Abs), Is.GreaterThan(0.05f), "no gap");
+        }
+        Assert.That(player.Dropouts, Is.Zero);
+        Assert.That(player.Position, Is.InRange(start, end));
+
+        player.SetLoop(null);
+        Read(player, length + Rate / 10, block);
+        Assert.That(player.Position, Is.GreaterThan(end), "it carries on once the loop is off");
+    }
+
+    [Test]
+    public void LoopingAndChangingTheLoopDoNotClick()
+    {
+        // The tone is at a different point in its cycle at each end of these.
+        var project = Tone(20);
+        using var player = new ProjectPlayer(project, files.Folder);
+        player.Play();
+        var output = Read(player, 4800, 480).ToList();
+        foreach (var range in new[] { new LoopRange(1000, 9111), new LoopRange(3 * Rate + 7, 3 * Rate + 5055), new LoopRange(2000, 12345) })
+        {
+            player.SetLoop(range);
+            player.Seek(range.Start + 100);
+            output.AddRange(Read(player, 48000, 480));
+            Assert.That(range.Contains(player.Position), $"{range} {player.Position}");
+            // An edit can still be fading when the end arrives.
+            for (var i = 0; i < 40; i++)
+            {
+                player.SetProject(i % 2 == 0 ? project.SetClipGain(project.Tracks[0].Clips[0].Id, -3) : project, files.Folder);
+                output.AddRange(Read(player, 331, 331));
+            }
+            Assert.That(range.Contains(player.Position), $"{range} {player.Position}");
+        }
+        Assert.That(player.Dropouts, Is.Zero);
+        AssertSmooth([.. output]);
+    }
+
+    [Test]
+    public void AnEditJustBeforeTheEndOfALoopKeepsTheTiming()
+    {
+        var project = Noise(4);
+        using var player = new ProjectPlayer(project, files.Folder);
+        player.SetLoop(new LoopRange(Rate, 2 * Rate));
+        player.Seek(Rate);
+        player.Play();
+        // It is still fading between the two when it should go back.
+        Read(player, Rate - 300, 300);
+        player.SetProject(project.SetClipGain(project.Tracks[0].Clips[0].Id, -6), files.Folder);
+        Read(player, 5300, 100);
+        Assert.That(player.Position, Is.EqualTo(Rate + 5000));
+    }
+
+    [Test]
+    public void TheStartOfALoopIsLoadedBeforeItIsNeeded()
+    {
+        var project = Noise(12);
+        using var player = new ProjectPlayer(project, files.Folder);
+        player.SetLoop(new LoopRange(0, 11 * Rate));
+        player.Seek(10 * Rate);
+        player.Play();
+        // Up to the end, then on without giving it time to load anything else.
+        Read(player, Rate - 480, 480);
+        player.Read(new float[4800 * 2]);
+        Assert.That((player.Dropouts, player.Position), Is.EqualTo((0, 4320L)));
+    }
+
+    [Test]
+    public void PlayingFromAfterALoopCarriesOn()
+    {
+        var project = Noise(4);
+        using var player = new ProjectPlayer(project, files.Folder);
+        player.SetLoop(new LoopRange(0, Rate));
+        player.Seek(2 * Rate);
+        player.Play();
+        Read(player, Rate, 480);
+        Assert.That(player.Position, Is.EqualTo(3 * Rate));
+        Assert.Throws<ArgumentException>(() => player.SetLoop(new LoopRange(100, 200)));
+    }
+
     [Test]
     public void AMissingFileIsReportedAndTheRestPlays()
     {

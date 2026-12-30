@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:NAudioDaw.Controls"
         xmlns:shared="clr-namespace:NAudioSamples.Shared"
-        Title="{Binding Title}" Width="1280" Height="760" MinWidth="1190" MinHeight="620"
+        Title="{Binding Title}" Width="1280" Height="760" MinWidth="1240" MinHeight="620"
         WindowStartupLocation="CenterScreen" Background="#FF121113" Foreground="{StaticResource Text}"
         PreviewKeyDown="OnPreviewKeyDown" Closing="OnClosing">
     <Window.Resources>
@@ -172,6 +172,7 @@
                     </TextBlock.Style>
                 </TextBlock>
             </Button>
+            <ToggleButton Style="{StaticResource LitToggle}" Content="Loop" IsChecked="{Binding IsLooping}" Margin="4,0,0,0" ToolTip="Play a range over and over (L). Drag along the bar numbers to choose it. Recording ignores it." />
             <TextBlock Style="{StaticResource Reading}" Text="{Binding PositionText}" MinWidth="70" Margin="16,0,0,0" ToolTip="Bar and beat" />
             <TextBlock Style="{StaticResource Reading}" Text="{Binding TimeText}" MinWidth="80" ToolTip="Minutes and seconds" />
             <Separator Style="{StaticResource Space}" />
@@ -240,7 +241,8 @@
                         </ContentControl.Resources>
                     </ContentControl>
                     <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                        <TextBlock Text="{Binding SelectedClipName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="ClipNameBox" Text="{Binding SelectedClipName, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding HasSelection}" FontWeight="SemiBold" MinWidth="250" MaxWidth="500" HorizontalAlignment="Left" Margin="-3,0,0,0"
+                                 ToolTip="Click to rename the clip (F2). Clear it to go back to the name of the file." AutomationProperties.Name="Clip name" />
                         <TextBlock Text="{Binding SelectedClipText}" Foreground="{StaticResource DimText}" FontSize="11.5" Margin="0,2,0,6" />
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Split" Click="OnSplit" ToolTip="Split at the playhead (S). With no clip selected, this splits every clip there." />
@@ -270,7 +272,7 @@
                 <Button DockPanel.Dock="Right" Content="+" Click="OnZoomIn" Padding="8,2" ToolTip="Zoom in (+, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom in" Margin="3,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="&#x2212;" Click="OnZoomOut" Padding="8,2" ToolTip="Zoom out (-, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom out" />
             </DockPanel>
-            <controls:TimelineRuler Grid.Column="1" x:Name="Ruler" ToolTip="Click to move the playhead" ToolTipService.InitialShowDelay="1500" />
+            <controls:TimelineRuler Grid.Column="1" x:Name="Ruler" ToolTip="Click to move the playhead, or drag to choose a range to loop" ToolTipService.InitialShowDelay="1500" />
 
             <ScrollViewer Grid.Row="1" Grid.ColumnSpan="3" x:Name="TrackScroll" VerticalScrollBarVisibility="Visible" PreviewMouseWheel="OnTimelineWheel" Focusable="False">
                 <Grid MinHeight="{Binding ViewportHeight, ElementName=TrackScroll}">
@@ -312,6 +314,7 @@
                             <ContextMenu>
                                 <MenuItem Header="_Split at the playhead" Click="OnSplit" InputGestureText="S" />
                                 <MenuItem Header="_Duplicate" Click="OnDuplicate" InputGestureText="Ctrl+D" IsEnabled="{Binding HasSelection}" />
+                                <MenuItem Header="_Rename" Click="OnRename" InputGestureText="F2" IsEnabled="{Binding HasSelection}" />
                                 <MenuItem Header="De_lete" Click="OnDelete" InputGestureText="Delete" IsEnabled="{Binding HasSelection}" />
                             </ContextMenu>
                         </controls:TimelineLanes.ContextMenu>

@@ -121,6 +121,13 @@ public static class ProjectEdits
     public static Project DuplicateClip(this Project project, Guid clip) =>
         project.ReplaceClip(clip, c => [c, c with { Id = Guid.NewGuid(), Start = c.End }]);
 
+    /// <summary>Gives a clip a name of its own. An empty one goes back to the name of the file, which never changes.</summary>
+    public static Project RenameClip(this Project project, Guid clip, string name) => project.ReplaceClip(clip, c =>
+    {
+        name = name.Trim();
+        return [name == c.DisplayName ? c : c with { Name = name.Length > 0 ? name : null }];
+    });
+
     public static Project SetClipGain(this Project project, Guid clip, float decibels) => project.ReplaceClip(clip, c =>
         [c with { GainDb = Math.Clamp(decibels, Project.SilentDb, Project.HighestLevelDb) }]);
 

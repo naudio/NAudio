@@ -43,7 +43,8 @@ public sealed class MixTests : IDisposable
         for (var i = 0; i < 25000; i++)
             Add(10000 + i, 0, stereo[i * 2 + 1], 1);
 
-        var mix = files.Render(project);
+        // The limiter can act on this noise, which peaks higher between the samples.
+        var mix = files.Render(project.SwitchLimiter(false));
         Assert.That(mix, Has.Length.EqualTo(expected.Length));
         for (var i = 0; i < mix.Length; i++)
             Assert.That(mix[i], Is.EqualTo(expected[i]).Within(2e-6), $"sample {i}");

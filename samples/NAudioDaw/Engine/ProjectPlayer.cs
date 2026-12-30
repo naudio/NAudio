@@ -33,6 +33,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private Project project;
     private string folder;
     private long seekTarget;
+    private LoopRange? wantedLoop;
 
     private volatile int requested; // counts the changes that have been asked for
     private volatile int requestedSeek;
@@ -47,6 +48,8 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private Voice voice;
     private Voice old;
     private int faded = int.MaxValue;
+    private LoopRange? loop;
+    private bool hasLooped; // and is still fading
     private bool isCountingIn;
     private int countIn; // frames left
     private volatile bool isRunning;
@@ -112,6 +115,24 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     /// <summary>How much an effect is turning the sound down, in dB.</summary>
     public float GetGainReduction(Guid effect) => cue?.Plan.FindEffect(effect)?.Unit.GainReductionDb ?? 0f;
 
+    /// <summary>
+    /// Goes back to the start of a range whenever it reaches the end, or carries on as usual if this is
+    /// null. It has to be at least a few hundredths of a second long. Playing from after it doesn't loop.
+    /// </summary>
+    public void SetLoop(LoopRange? range)
+    {
+        if (range is { } r && (r.Start < 0 || r.Length < mixer.FadeFrames * 4))
+            throw new ArgumentException("The loop is too short.", nameof(range));
+        lock (gate)
+        {
+            if (wantedLoop == range)
+                return;
+            wantedLoop = range;
+            requested++;
+        }
+        wake.Set();
+    }
+
     /// <summary>The changes so far have been loaded, and are ready for the audio thread.</summary>
     public bool IsReady => cue?.Revision == requested;
 
@@ -167,10 +188,15 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         while (done < buffer.Length)
         {
             if (faded >= mixer.FadeFrames)
+            {
                 TakeChanges();
+                Loop();
+            }
             var frames = Math.Min((buffer.Length - done) / 2, Mixer.MaxFrames);
             if (faded < mixer.FadeFrames)
                 frames = Math.Min(frames, mixer.FadeFrames - faded);
+            else if (voice.IsPlaying && loop is { } range && voice.Position < range.End - mixer.FadeFrames)
+                frames = (int)Math.Min(frames, range.End - mixer.FadeFrames - voice.Position);
             if (isCountingIn)
                 frames = Math.Min(frames, countIn);
             if (frames == 0)
@@ -191,7 +217,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
             voice = voice.Advance(frames);
             old = old.Advance(frames);
             countIn = Math.Max(0, countIn - frames);
-            Interlocked.Exchange(ref position, voice.Position - countIn);
+            Interlocked.Exchange(ref position, hasLooped && loop is { } l ? Math.Max(l.Start, voice.Position) : voice.Position - countIn);
             if (faded < mixer.FadeFrames)
                 faded += frames;
             done += frames * 2;
@@ -210,6 +236,23 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         cache.Dispose();
     }
 
+    /// <summary>
+    /// The next time round fades in just before it begins, while the end of this one fades out. That
+    /// way the first beat is as loud as ever, and the timing is exact.
+    /// </summary>
+    private void Loop()
+    {
+        hasLooped = false;
+        // Another fade could have made it a little late.
+        if (faded < mixer.FadeFrames || !voice.IsPlaying || loop is not { } range
+            || voice.Position < range.End - mixer.FadeFrames || voice.Position > range.End)
+            return;
+        old = voice;
+        faded = 0;
+        voice = voice with { Position = voice.Position - range.Length };
+        hasLooped = true;
+    }
+
     private void TakeChanges()
     {
         var next = voice;
@@ -219,6 +262,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         {
             applied = latest;
             next = next with { Plan = latest.Plan };
+            loop = latest.Loop;
             if (latest.Seek != appliedSeek)
             {
                 next = next with { Position = latest.Position };
@@ -268,9 +312,10 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
             string folder;
             int revision, seek;
             long target, from;
+            LoopRange? range;
             lock (gate)
             {
-                (project, folder, revision, seek, target) = (this.project, this.folder, requested, requestedSeek, seekTarget);
+                (project, folder, revision, seek, target, range) = (this.project, this.folder, requested, requestedSeek, seekTarget, wantedLoop);
                 from = Position;
             }
 
@@ -278,19 +323,39 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
                 (plan, planned, plannedFolder) = (cache.MakePlan(project, folder), project, folder);
             if (cue?.Revision != revision)
             {
-                if (!cache.Load(plan, from, from + nearFrames, () => isDisposed || requested != revision))
+                if (!Load(nearFrames))
                     continue;
-                cue = new Cue(plan, seek, target, revision);
+                cue = new Cue(plan, seek, target, range, revision);
             }
-            if (!cache.Load(plan, from, from + aheadFrames, () => isDisposed || requested != revision))
+            if (!Load(aheadFrames))
                 continue;
             Interlocked.Exchange(ref bufferedTo, from + aheadFrames);
             cache.Trim(KeepMilliseconds);
             if (requested == revision)
                 wake.WaitOne(PollMilliseconds);
+
+            // What comes next, and once that reaches the end of a loop, the start of it again.
+            bool Load(int frames)
+            {
+                var to = from + frames;
+                if (range is not { } r || from > r.End || to <= r.End - mixer.FadeFrames)
+                    return cache.Load(plan, from, to, ShouldStop);
+                return cache.Load(plan, from, r.End, ShouldStop)
+                    && cache.Load(plan, Math.Max(0, r.Start - mixer.FadeFrames), Math.Min(r.End, r.Start + to - r.End + mixer.FadeFrames), ShouldStop);
+            }
+
+            bool ShouldStop() => isDisposed || requested != revision;
         }
     }
 
     /// <summary>A change that is ready to play. Each has the latest of everything, so it doesn't matter if one is missed.</summary>
-    private sealed record Cue(RenderPlan Plan, int Seek, long Position, int Revision);
+    private sealed record Cue(RenderPlan Plan, int Seek, long Position, LoopRange? Loop, int Revision);
+}
+
+/// <summary>Part of the timeline to play over and over, in frames.</summary>
+public readonly record struct LoopRange(long Start, long End)
+{
+    public long Length => End - Start;
+
+    public bool Contains(long frame) => frame >= Start && frame < End;
 }

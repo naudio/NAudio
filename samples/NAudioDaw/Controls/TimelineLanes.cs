@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
@@ -24,6 +23,8 @@ public sealed class TimelineLanes : TimelineElement
     private static readonly Brush Missing = MakeBrush(0xE0, 0x50, 0x3F);
     private static readonly Brush Hint = MakeBrush(0x8C, 0x86, 0x7E);
     private static readonly Brush Recording = MakeBrush(0xE8, 0x5A, 0x50);
+    private static readonly Brush Loop = MakeBrush(0xD9, 0xB4, 0x5F, 0x16);
+    private static readonly Pen LoopEdge = MakePen(MakeBrush(0xD9, 0xB4, 0x5F, 0x90));
     private static readonly Pen BarLine = MakePen(MakeBrush(0x3E, 0x3B, 0x42));
     private static readonly Pen BeatLine = MakePen(MakeBrush(0x25, 0x23, 0x28));
     private static readonly Pen TrackLine = MakePen(MakeBrush(0x3A, 0x37, 0x3A));
@@ -33,6 +34,9 @@ public sealed class TimelineLanes : TimelineElement
 
     private Drag? drag;
     private Point? dropPoint;
+
+    /// <summary>A clip has been double-clicked, and is selected.</summary>
+    public event Action? RenameRequested;
 
     /// <summary>What to snap to now. Holding Alt turns it off.</summary>
     public static GridSize GetGrid(StudioViewModel studio) =>
@@ -95,6 +99,12 @@ public sealed class TimelineLanes : TimelineElement
         if (Find(point) is { } hit)
         {
             studio.SelectedClipId = hit.Clip.Id;
+            if (e.ClickCount == 2 && hit.Part == ClipPart.Body)
+            {
+                e.Handled = true;
+                RenameRequested?.Invoke();
+                return;
+            }
             drag = new Drag(hit.Clip.Id, hit.Part, point, studio.View.ToFrame(point.X));
             CaptureMouse();
         }
@@ -186,6 +196,16 @@ public sealed class TimelineLanes : TimelineElement
             var y = (i + 1) * TrackHeight - 0.5;
             dc.DrawLine(TrackLine, new Point(0, y), new Point(ActualWidth, y));
         }
+        if (studio.IsLooping && studio.LoopRange is { } range)
+        {
+            var (left, right) = (Math.Max(-10, studio.View.ToX(range.Start)), Math.Min(ActualWidth + 10, studio.View.ToX(range.End)));
+            if (right > left)
+            {
+                dc.DrawRectangle(Loop, null, new Rect(left, 0, right - left, ActualHeight));
+                dc.DrawLine(LoopEdge, new Point(left, 0), new Point(left, ActualHeight));
+                dc.DrawLine(LoopEdge, new Point(right, 0), new Point(right, ActualHeight));
+            }
+        }
         if (tracks.IsEmpty && dropPoint == null)
         {
             var hint = MakeText("Drop audio files here", 18, Hint);
@@ -241,7 +261,7 @@ public sealed class TimelineLanes : TimelineElement
         if (box.Right - left < 24)
             return;
         var gain = clip.GainDb == 0 ? "" : $"  {KnobViewModel.FormatDecibels(clip.GainDb)}";
-        var name = MakeText(Path.GetFileNameWithoutExtension(clip.File) + gain + (hasFailed ? "  (can't be read)" : ""), 11, Label);
+        var name = MakeText(clip.DisplayName + gain + (hasFailed ? "  (can't be read)" : ""), 11, Label);
         name.MaxTextWidth = box.Right - left - 9;
         name.MaxLineCount = 1;
         name.Trimming = TextTrimming.CharacterEllipsis;

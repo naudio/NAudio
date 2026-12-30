@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using NAudio.Wave;
 using NAudioDaw.Engine;
 
@@ -23,7 +24,8 @@ internal sealed class TestProject : IDisposable
     /// <summary>Writes a float WAV file, and gives its samples back interleaved.</summary>
     public float[] WriteWav(string name, int frames, int channels = 1, int rate = Rate, Func<int, int, float>? sample = null)
     {
-        var random = new Random(name.GetHashCode(StringComparison.Ordinal) ^ frames);
+        // Not the hash code of the name, which is different each time the tests run.
+        var random = new Random(name.Sum(c => c) ^ frames);
         var samples = new float[frames * channels];
         for (var i = 0; i < samples.Length; i++)
             samples[i] = sample?.Invoke(i / channels, i % channels) ?? random.NextSingle() * 0.5f - 0.25f;

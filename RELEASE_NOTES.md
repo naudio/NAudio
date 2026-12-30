@@ -39,6 +39,7 @@ limit and fails the release build if exceeded.
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Removed the MixDiff sample app
+ * Added `SendBus.ReturnGain` to set how much of the effect is added to the mix
  * Fixed `FadeInOutSampleProvider` outputting `NaN` for a zero-length fade, and jumping in volume when a fade begins while another is in progress or when fading out from silence
  * `OffsetSampleProvider.DelayBy`, `SkipOver`, `Take` and `LeadOut` now throw `InvalidOperationException` if set after reading has started, as the sample-based versions already did
  * `OffsetSampleProvider` no longer allocates a buffer each time it skips over the start of its source

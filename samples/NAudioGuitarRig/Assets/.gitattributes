@@ -1,0 +1,2 @@
+# JSON, but keep the files byte-for-byte as published.
+*.nam -text

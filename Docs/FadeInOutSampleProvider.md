@@ -30,6 +30,8 @@ fade.BeginFadeOut(2000);
 
 Once the audio has faded out, the `FadeInOutSampleProvider` continues to read from its source but emits silence until it reaches its end, or until you call `BeginFadeIn` again.
 
+You can start a new fade while another is in progress. It carries on from the current volume, so there is no jump.
+
 ### Taking it further
 
 The `FadeInOutSampleProvider` is a very basic fade provider, and you may want additional features like:

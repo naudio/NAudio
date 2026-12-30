@@ -1,4 +1,5 @@
 ﻿using System;
+using NAudio.Dsp;
 using NAudio.Wave;
 
 namespace NAudio.Effects;
@@ -22,6 +23,8 @@ public sealed class SendBus
     // frames of effect tail left to flush since the last written input; a
     // fresh bus has no tail, so it idles until something is sent
     private long tailRemaining;
+    private readonly ParameterSmoother returnSmoother = new();
+    private float returnGain = 1f;
 
     /// <summary>
     /// Creates a send bus around an effect. The effect should be fully wet
@@ -35,6 +38,17 @@ public sealed class SendBus
 
     /// <summary>The hosted effect, exposed so callers can tweak or bypass it.</summary>
     public IAudioEffect Effect => effect;
+
+    /// <summary>
+    /// How much of the effect's output to add to the destination, as a linear gain. 1 (the
+    /// default) adds it unchanged and 0 adds nothing. Changes are smoothed, so moving this
+    /// while audio flows does not click. The effect still runs at 0, to keep its tail going.
+    /// </summary>
+    public float ReturnGain
+    {
+        get => returnGain;
+        set => returnGain = value < 0f ? 0f : value;
+    }
 
     /// <summary>
     /// How long (in frames) the effect keeps running after the last block of
@@ -64,6 +78,8 @@ public sealed class SendBus
         channels = format.Channels;
         buffer = new float[maxFrames * channels];
         effect.Configure(format);
+        returnSmoother.Configure(format.SampleRate);
+        returnSmoother.Reset(returnGain);
     }
 
     /// <summary>
@@ -104,19 +120,38 @@ public sealed class SendBus
         }
         else if (IdleTimeoutFrames > 0)
         {
-            if (tailRemaining <= 0) return; // tail fully flushed: skip the effect
+            if (tailRemaining <= 0)
+            {
+                // tail fully flushed: skip the effect
+                returnSmoother.Reset(returnGain);
+                return;
+            }
             tailRemaining -= frames;
         }
 
         var span = buffer.AsSpan(0, frames * channels);
         effect.Process(span);
-        for (int i = 0; i < span.Length; i++) destination[i] += span[i];
+        returnSmoother.SetTarget(returnGain);
+        if (returnSmoother.IsSettled && returnSmoother.Current == 1f)
+        {
+            for (int i = 0; i < span.Length; i++) destination[i] += span[i];
+            return;
+        }
+        for (int i = 0; i < span.Length; i += channels)
+        {
+            float gain = returnSmoother.Process();
+            for (int ch = 0; ch < channels; ch++) destination[i + ch] += span[i + ch] * gain;
+        }
     }
 
-    /// <summary>Clears the hosted effect's internal state (delay lines, etc.).</summary>
+    /// <summary>
+    /// Clears the hosted effect's internal state (delay lines, etc.), and finishes any
+    /// change of <see cref="ReturnGain"/>.
+    /// </summary>
     public void Reset()
     {
         effect.Reset();
+        returnSmoother.Reset(returnGain);
         tailRemaining = 0; // no state left, so no tail to flush
     }
 }

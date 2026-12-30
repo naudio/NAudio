@@ -13,6 +13,19 @@ namespace NAudioAsioFakeDriverTest;
 /// </summary>
 internal static unsafe class FakeAsioDriverChecks
 {
+    private static string? InitFailureMessage(AsioDriver driver)
+    {
+        try
+        {
+            _ = new AsioDriverExt(driver);
+            return null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+    }
+
     public static int Run(Action<string> log)
     {
         int failures = 0;
@@ -115,6 +128,17 @@ internal static unsafe class FakeAsioDriverChecks
             driver.DisposeBuffers();
             Check("DisposeBuffers twice is safe", FakeAsioDriver.DisposeBuffersCalls == 2, FakeAsioDriver.DisposeBuffersCalls);
             GC.KeepAlive(publicCallbacks.pbufferSwitch);
+
+            log("AsioDriverExt when Init fails:");
+            FakeAsioDriver.InitSucceeds = false;
+            var initError = InitFailureMessage(driver);
+            Check("The driver's own message is used", initError == FakeAsioDriver.ErrorMessage, initError);
+            FakeAsioDriver.CurrentErrorMessage = "";
+            initError = InitFailureMessage(driver);
+            Check("A driver that gives no message gets a hint", initError?.Contains("connected") == true, initError);
+            FakeAsioDriver.InitSucceeds = true;
+            FakeAsioDriver.CurrentErrorMessage = FakeAsioDriver.ErrorMessage;
+            FakeAsioDriver.InitCalls = 0;
 
             log("AsioDriverExt end to end:");
             var ext = new AsioDriverExt(driver);

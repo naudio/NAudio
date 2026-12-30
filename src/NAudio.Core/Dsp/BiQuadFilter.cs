@@ -116,6 +116,18 @@ public class BiQuadFilter
         y1 = y2 = 0f;
     }
 
+    /// <summary>
+    /// Takes over the sample history of another filter that has been running on the same signal,
+    /// so that this one carries on from it instead of from silence.
+    /// </summary>
+    internal void CopyStateFrom(BiQuadFilter other)
+    {
+        // leave a divergent run behind, as SetCoefficients does
+        if (!float.IsFinite(other.y1) || !float.IsFinite(other.y2) || !float.IsFinite(other.x1) || !float.IsFinite(other.x2))
+            return;
+        (x1, x2, y1, y2) = (other.x1, other.x2, other.y1, other.y2);
+    }
+
     private void SetCoefficients(double aa0, double aa1, double aa2, double b0, double b1, double b2)
     {
         // precompute the coefficients
@@ -383,6 +395,13 @@ public class BiQuadFilter
     /// wider band. Peak gain at the centre frequency is 0 dB regardless of Q.</param>
     public static BiQuadFilter BandPassFilterConstantPeakGain(float sampleRate, float centreFrequency, float q)
     {
+        var filter = new BiQuadFilter();
+        filter.SetBandPassFilterConstantPeakGain(sampleRate, centreFrequency, q);
+        return filter;
+    }
+
+    internal void SetBandPassFilterConstantPeakGain(float sampleRate, float centreFrequency, float q)
+    {
         ValidateParameters(sampleRate, centreFrequency, nameof(centreFrequency), q, nameof(q));
         // H(s) = (s/Q) / (s^2 + s/Q + 1)      (constant 0 dB peak gain)
         var w0 = 2 * Math.PI * centreFrequency / sampleRate;
@@ -393,10 +412,10 @@ public class BiQuadFilter
         var b0 = alpha;
         var b1 = 0;
         var b2 = -alpha;
-        var a0 = 1 + alpha;
-        var a1 = -2 * cosw0;
-        var a2 = 1 - alpha;
-        return new BiQuadFilter(a0, a1, a2, b0, b1, b2);
+        var aa0 = 1 + alpha;
+        var aa1 = -2 * cosw0;
+        var aa2 = 1 - alpha;
+        SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
     }
 
     /// <summary>
@@ -408,6 +427,13 @@ public class BiQuadFilter
     /// wider notch.</param>
     public static BiQuadFilter NotchFilter(float sampleRate, float centreFrequency, float q)
     {
+        var filter = new BiQuadFilter();
+        filter.SetNotchFilter(sampleRate, centreFrequency, q);
+        return filter;
+    }
+
+    internal void SetNotchFilter(float sampleRate, float centreFrequency, float q)
+    {
         ValidateParameters(sampleRate, centreFrequency, nameof(centreFrequency), q, nameof(q));
         // H(s) = (s^2 + 1) / (s^2 + s/Q + 1)
         var w0 = 2 * Math.PI * centreFrequency / sampleRate;
@@ -418,10 +444,10 @@ public class BiQuadFilter
         var b0 = 1;
         var b1 = -2 * cosw0;
         var b2 = 1;
-        var a0 = 1 + alpha;
-        var a1 = -2 * cosw0;
-        var a2 = 1 - alpha;
-        return new BiQuadFilter(a0, a1, a2, b0, b1, b2);
+        var aa0 = 1 + alpha;
+        var aa1 = -2 * cosw0;
+        var aa2 = 1 - alpha;
+        SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
     }
 
     /// <summary>
@@ -433,6 +459,13 @@ public class BiQuadFilter
     /// around the centre frequency.</param>
     public static BiQuadFilter AllPassFilter(float sampleRate, float centreFrequency, float q)
     {
+        var filter = new BiQuadFilter();
+        filter.SetAllPassFilter(sampleRate, centreFrequency, q);
+        return filter;
+    }
+
+    internal void SetAllPassFilter(float sampleRate, float centreFrequency, float q)
+    {
         ValidateParameters(sampleRate, centreFrequency, nameof(centreFrequency), q, nameof(q));
         //H(s) = (s^2 - s/Q + 1) / (s^2 + s/Q + 1)
         var w0 = 2 * Math.PI * centreFrequency / sampleRate;
@@ -443,10 +476,10 @@ public class BiQuadFilter
         var b0 = 1 - alpha;
         var b1 = -2 * cosw0;
         var b2 = 1 + alpha;
-        var a0 = 1 + alpha;
-        var a1 = -2 * cosw0;
-        var a2 = 1 - alpha;
-        return new BiQuadFilter(a0, a1, a2, b0, b1, b2);
+        var aa0 = 1 + alpha;
+        var aa1 = -2 * cosw0;
+        var aa2 = 1 - alpha;
+        SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
     }
 
     /// <summary>
@@ -476,6 +509,13 @@ public class BiQuadFilter
     /// <param name="dbGain">Gain in decibels</param>
     public static BiQuadFilter LowShelf(float sampleRate, float cutoffFrequency, float shelfSlope, float dbGain)
     {
+        var filter = new BiQuadFilter();
+        filter.SetLowShelf(sampleRate, cutoffFrequency, shelfSlope, dbGain);
+        return filter;
+    }
+
+    internal void SetLowShelf(float sampleRate, float cutoffFrequency, float shelfSlope, float dbGain)
+    {
         ValidateParameters(sampleRate, cutoffFrequency, nameof(cutoffFrequency), shelfSlope, nameof(shelfSlope));
         var w0 = 2 * Math.PI * cutoffFrequency / sampleRate;
         var cosw0 = Math.Cos(w0);
@@ -487,10 +527,10 @@ public class BiQuadFilter
         var b0 = a * ((a + 1) - (a - 1) * cosw0 + temp);
         var b1 = 2 * a * ((a - 1) - (a + 1) * cosw0);
         var b2 = a * ((a + 1) - (a - 1) * cosw0 - temp);
-        var a0 = (a + 1) + (a - 1) * cosw0 + temp;
-        var a1 = -2 * ((a - 1) + (a + 1) * cosw0);
-        var a2 = (a + 1) + (a - 1) * cosw0 - temp;
-        return new BiQuadFilter(a0, a1, a2, b0, b1, b2);
+        var aa0 = (a + 1) + (a - 1) * cosw0 + temp;
+        var aa1 = -2 * ((a - 1) + (a + 1) * cosw0);
+        var aa2 = (a + 1) + (a - 1) * cosw0 - temp;
+        SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
     }
 
     /// <summary>
@@ -503,6 +543,13 @@ public class BiQuadFilter
     /// <returns></returns>
     public static BiQuadFilter HighShelf(float sampleRate, float cutoffFrequency, float shelfSlope, float dbGain)
     {
+        var filter = new BiQuadFilter();
+        filter.SetHighShelf(sampleRate, cutoffFrequency, shelfSlope, dbGain);
+        return filter;
+    }
+
+    internal void SetHighShelf(float sampleRate, float cutoffFrequency, float shelfSlope, float dbGain)
+    {
         ValidateParameters(sampleRate, cutoffFrequency, nameof(cutoffFrequency), shelfSlope, nameof(shelfSlope));
         var w0 = 2 * Math.PI * cutoffFrequency / sampleRate;
         var cosw0 = Math.Cos(w0);
@@ -514,10 +561,10 @@ public class BiQuadFilter
         var b0 = a * ((a + 1) + (a - 1) * cosw0 + temp);
         var b1 = -2 * a * ((a - 1) + (a + 1) * cosw0);
         var b2 = a * ((a + 1) + (a - 1) * cosw0 - temp);
-        var a0 = (a + 1) - (a - 1) * cosw0 + temp;
-        var a1 = 2 * ((a - 1) - (a + 1) * cosw0);
-        var a2 = (a + 1) - (a - 1) * cosw0 - temp;
-        return new BiQuadFilter(a0, a1, a2, b0, b1, b2);
+        var aa0 = (a + 1) - (a - 1) * cosw0 + temp;
+        var aa1 = 2 * ((a - 1) - (a + 1) * cosw0);
+        var aa2 = (a + 1) - (a - 1) * cosw0 - temp;
+        SetCoefficients(aa0, aa1, aa2, b0, b1, b2);
     }
 
     private BiQuadFilter()

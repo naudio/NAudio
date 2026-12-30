@@ -1,0 +1,53 @@
+<Window x:Class="NAudioDaw.Plugins.PluginPicker"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add a VST 3 plug-in" Width="420" Height="560" MinWidth="320" MinHeight="300" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Panel}" Foreground="{StaticResource Text}" Loaded="OnLoaded" Closed="OnClosed" PreviewKeyDown="OnPreviewKeyDown">
+    <DockPanel Margin="12">
+        <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Padding="4,3" Margin="0,0,0,8" TextChanged="OnSearch" ToolTip="Type part of a name or maker" AutomationProperties.Name="Search" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="AddButton" DockPanel.Dock="Right" Content="Add" Click="OnAdd" IsEnabled="False" MinWidth="70" />
+            <Button x:Name="ScanButton" DockPanel.Dock="Right" Content="Scan again" Click="OnScan" Margin="0,0,6,0" ToolTip="Look at every plug-in again. New ones are found without this." />
+            <TextBlock x:Name="StatusText" Foreground="{StaticResource DimText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <ListBox x:Name="List" IsSynchronizedWithCurrentItem="False" Background="#FF242326" Foreground="{StaticResource Text}" BorderBrush="{StaticResource PanelEdge}" SelectionChanged="OnSelected" MouseDoubleClick="OnDoubleClick"
+                 VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="Plug-ins">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="12,3" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="#FF343136" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="#FF2F6B4A" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+            <ListBox.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource Gold}" FontWeight="SemiBold" Margin="4,8,0,2" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListBox.GroupStyle>
+        </ListBox>
+    </DockPanel>
+</Window>

@@ -90,7 +90,7 @@ This was a bug in the first draft of the design. The correct query order per buf
 
 `OffsetSampleProvider` only places audio at the right sub-sample offset *within* the buffer — it cannot rescue an event that the range filter dropped. The over-scan + post-filter is what stops swing-shifted events being silently lost.
 
-A live swing-knob change can in principle cause sub-millisecond timing wobble for an event straddling a buffer boundary at the moment of the change. That's musically imperceptible; not worth designing around.
+A live swing-knob change needs care too. If it moves an event from one side of the playback position to the other, the event is skipped, or played twice. So `EventBufferQuery` only lets `SwingTransform` take up a new amount while playback is outside the wait between an odd grid line and its swung position. That holds the change back by less than a grid step.
 
 ### 8. `OffsetSampleProvider` is good enough for milestone 1, not the long-term answer
 

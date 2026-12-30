@@ -12,6 +12,10 @@ Drop an audio file on a pad to load it. Drop several to fill that pad and the on
 Once a pad has a sound from a file, the arrows beside **Reset** step through the other sounds in the same folder,
 keeping the pad's settings. Each one plays as it loads, or you can leave the pattern running to hear it in place.
 
+A pad goes by the name of its sound until you give it a name of its own. Click the name at the bottom left, double-click
+it on a mixer channel, or press Ctrl+R. The new name stays when you load a different sound, and the line below it always
+shows which sound is loaded. Clear the name to go back to that of the sound.
+
 Click a pad to change its sound with the knobs at the bottom:
 
 * **Pitch** also changes how fast the sound plays, as on a classic sampler.
@@ -34,7 +38,7 @@ The app remembers the patterns, pads and mixer for next time.
 
 ## Kits
 
-**Kit** saves the pads as a `.drumkit` file: their sounds, knobs, levels and sends, but not the patterns,
+**Kit** saves the pads as a `.drumkit` file: their names, sounds, knobs, levels and sends, but not the patterns,
 effects, mutes or solos. Open one from the same menu, or drop it on the pads. It is a JSON file that refers to your
 audio files by their full paths, so a pad goes back to its built-in sound if its file has moved.
 

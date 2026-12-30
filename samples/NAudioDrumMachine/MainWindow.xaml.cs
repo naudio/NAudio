@@ -14,6 +14,7 @@ namespace NAudioDrumMachine;
 
 public partial class MainWindow : Window
 {
+    private const double StripRenameWidth = 130;
     private const string KitFilter = "Drum kits|*" + KitFile.Extension;
 
     public MainWindow()
@@ -43,6 +44,22 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (Machine.SelectedPad.IsRenaming)
+        {
+            // Everything else is typing.
+            if (e.Key is Key.Enter or Key.Escape)
+            {
+                Machine.SelectedPad.FinishRenaming(e.Key == Key.Enter);
+                Focus();
+                e.Handled = true;
+            }
+            return;
+        }
+        if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            StartRenaming();
+            e.Handled = true;
+        }
         if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != 0)
             return;
         if (e.Key == Key.Space)
@@ -65,6 +82,46 @@ public partial class MainWindow : Window
     }
 
     private static string KeyName(Key key) => key is >= Key.D0 and <= Key.D9 ? (key - Key.D0).ToString() : key.ToString();
+
+    /// <summary>Clicking away saves the name. The pads never take the focus, so losing it isn't enough to go by.</summary>
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!PanelRename.IsMouseOver && !StripRename.IsMouseOver)
+            Machine.SelectedPad.FinishRenaming(true);
+    }
+
+    private void OnRename(object sender, RoutedEventArgs e) => StartRenaming();
+
+    private void OnStripMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2)
+            return;
+        // The first click has selected and played the pad.
+        Machine.SelectedPad = PadOf(sender);
+        StartRenaming();
+        e.Handled = true;
+    }
+
+    private void StartRenaming()
+    {
+        // The strips are too narrow to type in, so a wider box goes over the top.
+        var strip = Strips.ActualWidth / Machine.Pads.Count;
+        var left = (Machine.SelectedPad.Number - 0.5) * strip - StripRenameWidth / 2;
+        StripRename.Width = StripRenameWidth;
+        StripRename.Margin = new Thickness(Math.Clamp(left, 0, Math.Max(0, Strips.ActualWidth - StripRenameWidth)), 5, 0, 0);
+        Machine.SelectedPad.StartRenaming();
+    }
+
+    private void OnRenameBoxShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        var box = (TextBox)sender;
+        if (!box.IsVisible)
+            return;
+        box.Focus();
+        box.SelectAll();
+    }
+
+    private void OnRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e) => PadOf(sender).FinishRenaming(true);
 
     private void OnPadClick(object sender, RoutedEventArgs e) => Machine.SelectedPad = PadOf(sender);
 

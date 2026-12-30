@@ -17,11 +17,13 @@ namespace NAudioDrumMachine.Engine;
 /// <param name="DelaySend">From 0 to 1.</param>
 /// <param name="IsMuted">Whether the pad is muted.</param>
 /// <param name="IsSoloed">Whether the pad is soloed.</param>
+/// <param name="Name">What the pad has been renamed to. Null if it goes by the name of its sound.</param>
 public sealed record PadSettings(string? File, float Pitch, float Attack, float Decay, float LowCut, float HighCut,
-    float Level, float Pan, int ChokeGroup, float ReverbSend = 0f, float DelaySend = 0f, bool IsMuted = false, bool IsSoloed = false)
+    float Level, float Pan, int ChokeGroup, float ReverbSend = 0f, float DelaySend = 0f, bool IsMuted = false, bool IsSoloed = false,
+    string? Name = null)
 {
     public static PadSettings Capture(DrumPad pad) => new(pad.Sound.Path, pad.PitchSemitones, pad.AttackSeconds, pad.DecaySeconds,
-        pad.LowCut, pad.HighCut, pad.LevelDb, pad.Pan, pad.ChokeGroup, pad.ReverbSend, pad.DelaySend, pad.IsMuted, pad.IsSoloed);
+        pad.LowCut, pad.HighCut, pad.LevelDb, pad.Pan, pad.ChokeGroup, pad.ReverbSend, pad.DelaySend, pad.IsMuted, pad.IsSoloed, pad.CustomName);
 
     /// <summary>Loads the sound, or gives null for the built-in one.</summary>
     /// <param name="missing">Gets the file if it couldn't be loaded.</param>
@@ -57,5 +59,6 @@ public sealed record PadSettings(string? File, float Pitch, float Attack, float 
         pad.DelaySend = Math.Clamp(DelaySend, 0f, 1f);
         pad.IsMuted = IsMuted;
         pad.IsSoloed = IsSoloed;
+        pad.CustomName = Name;
     }
 }

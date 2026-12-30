@@ -5,7 +5,7 @@
         xmlns:shared="clr-namespace:NAudioSamples.Shared"
         Title="NAudio Drum Machine" Width="1240" Height="800" MinWidth="1060" MinHeight="680"
         WindowStartupLocation="CenterScreen" Background="#FF121113" Foreground="{StaticResource Text}"
-        PreviewKeyDown="OnPreviewKeyDown">
+        PreviewKeyDown="OnPreviewKeyDown" PreviewMouseDown="OnPreviewMouseDown">
     <Window.Resources>
         <Style TargetType="Border" x:Key="Section">
             <Setter Property="Background" Value="{StaticResource Panel}" />
@@ -23,7 +23,7 @@
             <Setter Property="Margin" Value="5" />
             <Setter Property="Command" Value="{Binding HitCommand}" />
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-            <Setter Property="ToolTip" Value="Click to play. Drop audio files here to load them." />
+            <Setter Property="ToolTip" Value="{Binding PadHint}" />
             <Setter Property="ToolTipService.InitialShowDelay" Value="1500" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -193,6 +193,57 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The selected pad's name, which turns into a box when it is clicked. -->
+        <Style TargetType="Button" x:Key="PadTitle">
+            <Setter Property="Cursor" Value="IBeam" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="ToolTip" Value="Click to rename this pad (Ctrl+R)" />
+            <Setter Property="AutomationProperties.Name" Value="Rename pad" />
+            <Setter Property="AutomationProperties.ItemStatus" Value="{Binding Name}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock Text="{Binding Name}" MaxWidth="176" FontSize="16" FontWeight="SemiBold" Foreground="{Binding Colour}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="Pencil" Text="&#x270E;" FontFamily="Segoe UI Symbol" FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{StaticResource DimText}" Opacity="0" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pencil" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Pencil" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                    <Setter Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="TextBox" x:Key="RenameBox">
+            <Setter Property="Text" Value="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" />
+            <Setter Property="MaxLength" Value="40" />
+            <Setter Property="Background" Value="#FF0D0C0E" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="CaretBrush" Value="{StaticResource Text}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Gold}" />
+            <Setter Property="Padding" Value="2,1" />
+            <!-- Its menu would take the focus, which ends the renaming. -->
+            <Setter Property="ContextMenu" Value="{x:Null}" />
+            <Setter Property="AutomationProperties.Name" Value="Pad name" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <EventSetter Event="LostKeyboardFocus" Handler="OnRenameBoxLostFocus" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <!-- A small knob for one of a pad's sends. -->
         <DataTemplate x:Key="SendKnob">
             <shared:Knob Width="34" Height="34" CapBrush="{StaticResource KnobBlack}" MarkBrush="{StaticResource DimText}"
@@ -206,7 +257,8 @@
             <Border Background="#FF242327" CornerRadius="4" Margin="1.5,0" Padding="1,0,1,5">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Height="4" CornerRadius="2" Background="{Binding Colour}" />
-                    <Button DockPanel.Dock="Top" Style="{StaticResource StripName}" Click="OnPadClick" ToolTip="{Binding Name}" />
+                    <Button DockPanel.Dock="Top" Style="{StaticResource StripName}" Click="OnPadClick" ToolTip="{Binding StripHint}"
+                            PreviewMouseLeftButtonDown="OnStripMouseDown" />
                     <ContentControl DockPanel.Dock="Top" Focusable="False" Content="{Binding ReverbKnob}" ContentTemplate="{StaticResource SendKnob}" HorizontalAlignment="Center" />
                     <TextBlock DockPanel.Dock="Top" Text="Reverb" Style="{StaticResource StripCaption}" />
                     <ContentControl DockPanel.Dock="Top" Focusable="False" Content="{Binding DelayKnob}" ContentTemplate="{StaticResource SendKnob}" HorizontalAlignment="Center" />
@@ -360,7 +412,12 @@
                 <DockPanel DataContext="{Binding SelectedPad}"
                            Visibility="{Binding DataContext.IsPatternShown, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel DockPanel.Dock="Left" Width="200" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{Binding Colour}" TextTrimming="CharacterEllipsis" />
+                        <Grid>
+                            <Button Style="{StaticResource PadTitle}" Click="OnRename" />
+                            <TextBox x:Name="PanelRename" Style="{StaticResource RenameBox}" FontSize="14" Margin="-5,-1,8,-1" IsVisibleChanged="OnRenameBoxShown" />
+                        </Grid>
+                        <TextBlock Text="{Binding SoundText}" FontSize="12" Foreground="{StaticResource Text}" Margin="0,3,6,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Sound.Path}" />
                         <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" Margin="0,2,0,8" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Load…" Click="OnLoad" ToolTip="Choose an audio file for this pad" />
@@ -471,7 +528,7 @@
                     </DockPanel>
                 </DockPanel>
                 <Grid>
-                <ItemsControl ItemsSource="{Binding Pads}" ItemTemplate="{StaticResource Strip}" Focusable="False"
+                <ItemsControl x:Name="Strips" ItemsSource="{Binding Pads}" ItemTemplate="{StaticResource Strip}" Focusable="False"
                               Visibility="{Binding IsMixerShown, Converter={StaticResource BoolToVisibility}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -479,6 +536,10 @@
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+                <Grid Visibility="{Binding IsMixerShown, Converter={StaticResource BoolToVisibility}}">
+                    <TextBox x:Name="StripRename" DataContext="{Binding SelectedPad}" Style="{StaticResource RenameBox}" FontSize="12"
+                             HorizontalAlignment="Left" VerticalAlignment="Top" IsVisibleChanged="OnRenameBoxShown" />
+                </Grid>
                 <DockPanel Visibility="{Binding IsPatternShown, Converter={StaticResource BoolToVisibility}}">
                 <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Pads}" Width="110" Focusable="False">
                     <ItemsControl.ItemsPanel>

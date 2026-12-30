@@ -32,6 +32,7 @@ public class DrumSessionTests
         machine.Pattern[15, 15] = 101;
         var pad = machine.Pads[4];
         pad.Sound = DrumSound.Load(sound);
+        pad.CustomName = "Beep";
         (pad.PitchSemitones, pad.AttackSeconds, pad.DecaySeconds, pad.LowCut) = (3, 0.1f, 0.4f, 150);
         (pad.HighCut, pad.LevelDb, pad.Pan, pad.ChokeGroup) = (9000, -4, 0.3f, 3);
         (pad.ReverbSend, pad.DelaySend, pad.IsMuted, pad.IsSoloed) = (0.6f, 0.7f, true, true);
@@ -54,7 +55,7 @@ public class DrumSessionTests
         Assert.That(restored.Pads[4].Sound.Name, Is.EqualTo("blip"));
         var again = DrumSession.Capture(restored, "keys");
         Assert.That(again.Pads, Is.EqualTo(session.Pads));
-        Assert.That(again.Pads[4], Is.EqualTo(new PadSettings(sound, 3, 0.1f, 0.4f, 150, 9000, -4, 0.3f, 3, 0.6f, 0.7f, true, true)));
+        Assert.That(again.Pads[4], Is.EqualTo(new PadSettings(sound, 3, 0.1f, 0.4f, 150, 9000, -4, 0.3f, 3, 0.6f, 0.7f, true, true, "Beep")));
         foreach (var (before, after) in machine.Effects.All.Zip(restored.Effects.All))
         {
             Assert.That(after.IsOn, Is.EqualTo(before.IsOn), before.Name);

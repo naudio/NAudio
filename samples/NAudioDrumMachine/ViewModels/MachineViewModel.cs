@@ -159,6 +159,8 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         get => selectedPad;
         set
         {
+            if (value != selectedPad)
+                selectedPad.FinishRenaming(true);
             selectedPad.IsSelected = false;
             value.IsSelected = true;
             Set(ref selectedPad, value);
@@ -227,7 +229,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
                 problem = $"Could not load {Path.GetFileName(file)}: {ex.Message}";
             }
         }
-        Status = problem ?? (loaded == 1 ? $"Loaded {first.Name}." : $"Loaded {loaded} sounds.");
+        Status = problem ?? (loaded == 1 ? $"Loaded {first.Sound.Name}." : $"Loaded {loaded} sounds.");
     }
 
     /// <summary>
@@ -315,6 +317,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        SelectedPad.FinishRenaming(true);
         // If the remembered MIDI device is unplugged today, keep it for next time.
         DrumSession.Capture(machine, Midi.Selected.Id ?? wantedMidiInput, KitName).Save(sessionPath);
         Midi.Dispose();

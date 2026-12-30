@@ -34,6 +34,7 @@ public sealed class DrumPad
     private readonly float defaultDelaySend;
     private float peak;
     private volatile DrumSound sound;
+    private string? customName;
     private float attackSeconds;
     private float decaySeconds;
     private float lowCut;
@@ -65,6 +66,24 @@ public sealed class DrumPad
     {
         get => sound;
         set => sound = value;
+    }
+
+    /// <summary>What to call the pad: its own name if it has been given one, or that of its sound.</summary>
+    public string Name => CustomName ?? Sound.Name;
+
+    /// <summary>
+    /// A name that stays with the pad when its sound changes. Null if it hasn't been given one, and
+    /// a blank name is the same as none.
+    /// </summary>
+    public string? CustomName
+    {
+        get => customName;
+        set
+        {
+            // On one line, as there is only room for that.
+            var words = value?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            customName = words is { Length: > 0 } ? string.Join(' ', words) : null;
+        }
     }
 
     public float PitchSemitones { get; set; }
@@ -121,9 +140,10 @@ public sealed class DrumPad
     /// </summary>
     public int ChokeGroup { get; set; }
 
-    /// <summary>Puts everything but the sound back to how it started.</summary>
+    /// <summary>Puts everything but the sound back to how it started, including the name.</summary>
     public void ResetControls()
     {
+        CustomName = null;
         PitchSemitones = 0;
         AttackSeconds = 0;
         DecaySeconds = FullDecay;

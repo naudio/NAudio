@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows.Media;
 using NAudioDrumMachine.Engine;
 using NAudioSamples.Shared;
@@ -32,6 +33,8 @@ public sealed class PadViewModel : ObservableObject
     private double light;
     private double level;
     private bool isSilenced;
+    private bool isRenaming;
+    private string newName = "";
 
     public PadViewModel(DrumMachine machine, int index, string key)
     {
@@ -75,7 +78,28 @@ public sealed class PadViewModel : ObservableObject
     /// <summary>The key on the computer's keyboard that plays this pad.</summary>
     public string Key { get; }
 
-    public string Name => Pad.Sound.Name;
+    public string Name => Pad.Name;
+
+    /// <summary>Which sound is loaded, whatever the pad is called.</summary>
+    public string SoundText => Sound.Path is { } path ? Path.GetFileName(path) : $"Built-in: {Sound.Name}";
+
+    public string PadHint => $"{Name}\n{SoundText}\n\nClick to play. Drop audio files here to load them.";
+
+    public string StripHint => $"{Name}\n{SoundText}\n\nClick to play. Double-click to rename.";
+
+    /// <summary>Whether the name is being edited.</summary>
+    public bool IsRenaming
+    {
+        get => isRenaming;
+        private set => Set(ref isRenaming, value);
+    }
+
+    /// <summary>The text in the box while <see cref="IsRenaming"/>.</summary>
+    public string NewName
+    {
+        get => newName;
+        set => Set(ref newName, value);
+    }
 
     public DrumSound Sound => Pad.Sound;
 
@@ -194,6 +218,25 @@ public sealed class PadViewModel : ObservableObject
         hitsSeen = hits;
     }
 
+    public void StartRenaming()
+    {
+        NewName = Name;
+        IsRenaming = true;
+    }
+
+    /// <summary>Stops editing the name. A blank one goes back to the name of the sound.</summary>
+    public void FinishRenaming(bool save)
+    {
+        if (!IsRenaming)
+            return;
+        IsRenaming = false;
+        // Left as it was, the name should still follow the sound.
+        if (!save || NewName == Name)
+            return;
+        Pad.CustomName = NewName;
+        NotifyName();
+    }
+
     public void Load(DrumSound sound)
     {
         Pad.Sound = sound;
@@ -224,10 +267,18 @@ public sealed class PadViewModel : ObservableObject
     private void NotifySound()
     {
         Notify(nameof(Sound));
-        Notify(nameof(Name));
+        Notify(nameof(SoundText));
+        NotifyName();
         Notify(nameof(Details));
         Notify(nameof(CanBrowse));
         Notify(nameof(Shape));
+    }
+
+    private void NotifyName()
+    {
+        Notify(nameof(Name));
+        Notify(nameof(PadHint));
+        Notify(nameof(StripHint));
     }
 
     // Gives most of a fader's travel to the levels that matter, as on a real mixer.

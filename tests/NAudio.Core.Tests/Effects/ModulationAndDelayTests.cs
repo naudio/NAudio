@@ -134,6 +134,75 @@ public class DelayEffectTests
         Assert.That(delay.EffectiveDelayMs, Is.EqualTo(250f).Within(0.5f));
     }
 
+    [TestCase(1, false)]
+    [TestCase(2, false)]
+    [TestCase(2, true)]
+    public void ChangingTheDelayTimeWhilePlayingDoesNotClick(int channels, bool pingPong)
+    {
+        var delay = new DelayEffect { DelayMs = 100f, Feedback = 0.4f, PingPong = pingPong, Mix = 1f };
+        delay.Configure(WaveFormat.CreateIeeeFloatWaveFormat(48000, channels));
+        var frame = 0;
+        var last = new float[channels];
+        var steady = LargestStep(48000);
+        delay.DelayMs = 152f;
+        Assert.That(LargestStep(48000), Is.LessThan(steady * 1.5f));
+        delay.DelayMs = 100f;
+        Assert.That(LargestStep(48000), Is.LessThan(steady * 1.5f));
+
+        // How far a tone moves between one sample and the next, once the echoes have built up.
+        float LargestStep(int frames)
+        {
+            var buffer = new float[480 * channels];
+            var largest = 0f;
+            for (var done = 0; done < frames; done += 480)
+            {
+                for (var i = 0; i < buffer.Length; i++)
+                    buffer[i] = MathF.Sin((frame + i / channels) * 0.03f);
+                frame += 480;
+                delay.Process(buffer);
+                for (var i = 0; i < buffer.Length; i++)
+                {
+                    if (frame > 24000)
+                        largest = MathF.Max(largest, MathF.Abs(buffer[i] - last[i % channels]));
+                    last[i % channels] = buffer[i];
+                }
+            }
+            return largest;
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheDelayTimeReachesItsNewValueExactly(bool tempoSync)
+    {
+        var delay = new DelayEffect { DelayMs = 500f, TempoSync = tempoSync, Tempo = 120, Feedback = 0f, Mix = 1f };
+        delay.Configure(Mono);
+        delay.Process(new float[4800]);
+        delay.DelayMs = 250f;
+        delay.Tempo = 240;
+        delay.Process(new float[48000 * 3]);
+
+        var buffer = new float[24000];
+        buffer[0] = 1f;
+        delay.Process(buffer);
+        Assert.That(buffer[12000], Is.EqualTo(1f));
+    }
+
+    [Test]
+    public void ResetGoesStraightToANewDelayTime()
+    {
+        var delay = new DelayEffect { DelayMs = 500f, Feedback = 0f, Mix = 1f };
+        delay.Configure(Mono);
+        delay.Process(new float[4800]);
+        delay.DelayMs = 250f;
+        delay.Reset();
+
+        var buffer = new float[24000];
+        buffer[0] = 1f;
+        delay.Process(buffer);
+        Assert.That(buffer[12000], Is.EqualTo(1f));
+    }
+
     [Test]
     public void PingPongBouncesAMonoSourceBetweenChannels()
     {

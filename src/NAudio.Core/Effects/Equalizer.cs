@@ -18,7 +18,10 @@ public class Equalizer : AudioEffect
     private CrossfadingBiQuadFilter[,]? filters;
     private int channels;
     private int crossfadeSamples = 1;
+    private int crossfadeRemaining;
     private volatile bool updatePending;
+    // what each band's filters were last tuned to, to tell which bands have changed since
+    private BandSettings[] tuned = [];
 
     /// <summary>
     /// Creates an equaliser with the given bands. The list is taken by reference so
@@ -40,7 +43,7 @@ public class Equalizer : AudioEffect
     /// the new one. Call after changing any band's properties. The change is made by
     /// the next <see cref="AudioEffect.Process"/>, or once any crossfade already in
     /// progress has finished, so this can be called as often as you like, from any
-    /// thread, and never allocates.
+    /// thread, and never allocates. Bands that haven't changed cost nothing extra.
     /// </summary>
     public void Update()
     {
@@ -54,13 +57,16 @@ public class Equalizer : AudioEffect
         channels = format.Channels;
         crossfadeSamples = Math.Max(1, format.SampleRate / 100);
         updatePending = false;
+        crossfadeRemaining = 0;
+        tuned = new BandSettings[bands.Count];
         filters = new CrossfadingBiQuadFilter[channels, bands.Count];
         for (var band = 0; band < bands.Count; band++)
         {
+            tuned[band] = new BandSettings(bands[band]);
             for (var ch = 0; ch < channels; ch++)
             {
                 filters[ch, band] = new CrossfadingBiQuadFilter(
-                    CreateFilter(bands[band]), CreateFilter(bands[band]), crossfadeSamples);
+                    CreateFilter(tuned[band]), CreateFilter(tuned[band]), crossfadeSamples);
             }
         }
     }
@@ -75,8 +81,10 @@ public class Equalizer : AudioEffect
             return;
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
-            // every filter crossfades in step, so any one of them speaks for all
-            if (updatePending && !filters[0, 0].IsCrossfading)
+            // the bands that are crossfading all do so in step
+            if (crossfadeRemaining > 0)
+                crossfadeRemaining--;
+            if (updatePending && crossfadeRemaining == 0)
                 BeginUpdate(filters);
 
             for (var ch = 0; ch < channels; ch++)
@@ -93,17 +101,19 @@ public class Equalizer : AudioEffect
     public override void Reset()
     {
         base.Reset();
-        if (filters == null || bands.Count == 0)
+        if (filters == null)
             return;
         // go straight to the latest settings, rather than back to the ones before a crossfade
-        var isChanging = updatePending || filters[0, 0].IsCrossfading;
+        var isPending = updatePending;
         updatePending = false;
+        crossfadeRemaining = 0;
         for (var band = 0; band < bands.Count; band++)
         {
+            if (isPending)
+                tuned[band] = new BandSettings(bands[band]);
             for (var ch = 0; ch < channels; ch++)
             {
-                if (isChanging)
-                    Tune(filters[ch, band].Active, bands[band]);
+                Tune(filters[ch, band].Active, tuned[band]);
                 filters[ch, band].Reset();
             }
         }
@@ -114,24 +124,29 @@ public class Equalizer : AudioEffect
         updatePending = false; // first, so that a change made during this isn't missed
         for (var band = 0; band < bands.Count; band++)
         {
+            var settings = new BandSettings(bands[band]);
+            if (settings == tuned[band])
+                continue;
+            tuned[band] = settings;
+            crossfadeRemaining = crossfadeSamples;
             for (var ch = 0; ch < channels; ch++)
             {
                 var filter = filters[ch, band];
-                Tune(filter.Standby, bands[band]);
+                Tune(filter.Standby, settings);
                 filter.Standby.CopyStateFrom(filter.Active);
                 filter.BeginCrossfade();
             }
         }
     }
 
-    private BiQuadFilter CreateFilter(EqualizerBand band)
+    private BiQuadFilter CreateFilter(in BandSettings band)
     {
         var filter = BiQuadFilter.PeakingEQ(SampleRate, SampleRate * 0.25f, 1f, 0f);
         Tune(filter, band);
         return filter;
     }
 
-    private void Tune(BiQuadFilter filter, EqualizerBand band)
+    private void Tune(BiQuadFilter filter, in BandSettings band)
     {
         var sampleRate = SampleRate;
         var frequency = Clamp(band.Frequency, 1f, sampleRate * 0.5f - 1f);
@@ -168,4 +183,13 @@ public class Equalizer : AudioEffect
 
     private static float Clamp(float value, float min, float max)
         => value < min ? min : value > max ? max : value;
+
+    /// <summary>A copy of a band's settings at one moment.</summary>
+    private readonly record struct BandSettings(EqualizerBandType Type, float Frequency, float Q, float GainDb, float ShelfSlope)
+    {
+        public BandSettings(EqualizerBand band)
+            : this(band.Type, band.Frequency, band.Q, band.GainDb, band.ShelfSlope)
+        {
+        }
+    }
 }

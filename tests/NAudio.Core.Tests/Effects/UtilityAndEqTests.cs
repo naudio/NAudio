@@ -404,6 +404,49 @@ public class EqualizerTests
     }
 
     [TestCase(0)]
+    [TestCase(100)] // while the first is still crossfading
+    [TestCase(480)] // as it finishes
+    [TestCase(1000)]
+    public void BandsCanChangeAtDifferentTimes(int framesBetween)
+    {
+        var eq = new Equalizer(EqualizerBand.LowShelf(200f, 0f), EqualizerBand.Peaking(1000f, 1f, 3f), EqualizerBand.HighShelf(5000f, 0f));
+        eq.Configure(Mono);
+        eq.Process(new float[480]);
+        eq.Bands[0].GainDb = 9f;
+        eq.Update();
+        eq.Process(new float[framesBetween]);
+        eq.Bands[2].Frequency = 4000f;
+        eq.Bands[2].GainDb = -9f;
+        eq.Update();
+        eq.Process(new float[4800]);
+
+        // Silence so far, so this is only right if every band has got to its new settings.
+        var fresh = new Equalizer(EqualizerBand.LowShelf(200f, 9f), EqualizerBand.Peaking(1000f, 1f, 3f), EqualizerBand.HighShelf(4000f, -9f));
+        fresh.Configure(Mono);
+        var actual = new float[1000];
+        actual[0] = 1f;
+        var expected = (float[])actual.Clone();
+        eq.Process(actual);
+        fresh.Process(expected);
+        Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void AnEditWaitsForUpdate([Values] bool reset)
+    {
+        var eq = new Equalizer(EqualizerBand.Peaking(1000f, 1f, 0f));
+        eq.Configure(Mono);
+        eq.Bands[0].GainDb = 12f;
+        if (reset)
+            eq.Reset();
+        var buffer = new float[1000];
+        buffer[0] = 1f;
+        var expected = (float[])buffer.Clone();
+        eq.Process(buffer);
+        Assert.That(buffer, Is.EqualTo(expected));
+    }
+
+    [TestCase(0)]
     [TestCase(100)] // part of the way through the crossfade
     public void ResetGoesStraightToTheLatestSettings(int framesAfterUpdate)
     {

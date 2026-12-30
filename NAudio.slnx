@@ -49,6 +49,7 @@
     <Project Path="samples/MidiFileConverter/MidiFileConverter.csproj" />
     <Project Path="samples/NAudioConsoleTest/NAudioConsoleTest.csproj" />
     <Project Path="samples/NAudioDemo/NAudioDemo.csproj" />
+    <Project Path="samples/NAudioDaw/NAudioDaw.csproj" />
     <Project Path="samples/NAudioDrumMachine/NAudioDrumMachine.csproj" />
     <Project Path="samples/NAudioGuitarRig/NAudioGuitarRig.csproj" />
     <Project Path="samples/NAudioWpfDemo/NAudioWpfDemo.csproj" />

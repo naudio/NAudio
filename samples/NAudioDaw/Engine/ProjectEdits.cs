@@ -4,6 +4,16 @@ using System.Linq;
 
 namespace NAudioDaw.Engine;
 
+/// <summary>The parts of a clip that can be dragged.</summary>
+public enum ClipPart
+{
+    Body,
+    Start,
+    End,
+    FadeIn,
+    FadeOut,
+}
+
 /// <summary>The edits that can be made to a project. Each returns a new one, or the same one if there was nothing to do.</summary>
 public static class ProjectEdits
 {
@@ -75,6 +85,28 @@ public static class ProjectEdits
     /// <summary>The fades can meet, but not overlap.</summary>
     public static Project SetFades(this Project project, Guid clip, long fadeIn, long fadeOut) => project.ReplaceClip(clip, c =>
         [FitFades(c with { FadeIn = Math.Max(0, fadeIn), FadeOut = Math.Max(0, fadeOut) })]);
+
+    /// <summary>Drags part of a clip. Its edges snap to the grid, but fades don't, as they are usually much shorter.</summary>
+    /// <param name="project">The project before the drag began.</param>
+    /// <param name="clip">The clip.</param>
+    /// <param name="part">What is being dragged.</param>
+    /// <param name="by">How far it has gone from where it began.</param>
+    /// <param name="grid">What to snap to.</param>
+    /// <param name="toTrack">The track to move it to, if the whole clip is being dragged.</param>
+    public static Project DragClip(this Project project, Guid clip, ClipPart part, long by, GridSize grid, Guid? toTrack = null)
+    {
+        if (project.FindClip(clip) is not { } original)
+            return project;
+        var time = new TimeGrid(project);
+        return part switch
+        {
+            ClipPart.Start => project.TrimStart(clip, time.Snap(original.Start + by, grid)),
+            ClipPart.End => project.TrimEnd(clip, time.Snap(original.End + by, grid)),
+            ClipPart.FadeIn => project.SetFades(clip, Math.Min(original.FadeIn + by, original.Length - original.FadeOut), original.FadeOut),
+            ClipPart.FadeOut => project.SetFades(clip, original.FadeIn, original.FadeOut - by),
+            _ => project.MoveClip(clip, time.Snap(original.Start + by, grid), toTrack),
+        };
+    }
 
     private static Clip FitFades(Clip clip)
     {

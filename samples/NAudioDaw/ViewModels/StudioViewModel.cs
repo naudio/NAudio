@@ -1,0 +1,681 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using NAudioDaw.Engine;
+using NAudioSamples.Shared;
+
+namespace NAudioDaw.ViewModels;
+
+/// <summary>Connects the window to the open project and its player.</summary>
+public sealed class StudioViewModel : ObservableObject, IDisposable
+{
+    /// <summary>How long a knob has to stay still for its next change to be a separate step to undo.</summary>
+    private static readonly TimeSpan AdjustPause = TimeSpan.FromMilliseconds(600);
+
+    private readonly string unsavedFolder;
+    private readonly Action<string> recycle;
+    private readonly DispatcherTimer clock;
+    private readonly DispatcherTimer adjustTimer;
+
+    private ProjectFolder folder;
+    private UndoHistory history;
+    private Project savedProject;
+    private ProjectPlayer player = null!;
+    private AudioOutput output = null!;
+    private (string Name, Guid Target)? adjusting;
+    private CancellationTokenSource? working;
+    private Task work = Task.CompletedTask;
+    private Guid? selectedClip;
+    private GridSize grid = GridSize.Beat;
+    private long position;
+    private int dropouts;
+    private int problems;
+    private string status = "";
+    private bool isReady;
+
+    /// <summary>Starts with a new project.</summary>
+    /// <param name="unsavedFolder">Where to keep projects until they are saved.</param>
+    /// <param name="recycle">Sends a folder to the Recycle Bin.</param>
+    public StudioViewModel(string unsavedFolder, Action<string> recycle)
+    {
+        this.unsavedFolder = unsavedFolder;
+        this.recycle = recycle;
+        savedProject = Project.Create(DefaultSampleRate);
+        history = new UndoHistory(savedProject);
+        folder = ProjectFolder.CreateUnsaved(unsavedFolder, savedProject);
+
+        Master = new KnobViewModel("Master", Project.SilentDb, Project.HighestLevelDb, () => Project.MasterDb,
+            x => Adjust("Change master level", default, p => p with { MasterDb = x }), KnobViewModel.FormatDecibels);
+        ClipGain = new KnobViewModel("Clip gain", Project.SilentDb, Project.HighestLevelDb, () => SelectedClip?.GainDb ?? 0,
+            x => { if (selectedClip is { } clip) Adjust("Change clip gain", clip, p => p.SetClipGain(clip, x)); }, KnobViewModel.FormatDecibels);
+
+        clock = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(25) };
+        clock.Tick += (_, _) => UpdatePosition();
+        adjustTimer = new DispatcherTimer { Interval = AdjustPause };
+        adjustTimer.Tick += (_, _) => FinishAdjusting();
+        Use(folder, savedProject);
+        Status = "Drop audio files on the timeline to begin.";
+        clock.Start();
+    }
+
+    public const int DefaultSampleRate = 48000;
+
+    /// <summary>Raised when the clips need to be drawn again.</summary>
+    public event Action? ClipsChanged;
+
+    public TimeView View { get; } = new();
+
+    public WaveformStore Waveforms { get; } = new();
+
+    public ObservableCollection<TrackViewModel> Tracks { get; } = [];
+
+    public KnobViewModel Master { get; }
+
+    public KnobViewModel ClipGain { get; }
+
+    public Project Project => history.Current;
+
+    public string Title => $"{Name}{(!folder.IsUnsaved && HasUnsavedChanges ? "*" : "")} - NAudio DAW";
+
+    public string Name => folder.IsUnsaved ? "New project" : Path.GetFileNameWithoutExtension(folder.File);
+
+    public string Format => $"{Project.SampleRate / 1000.0:0.#} kHz";
+
+    public bool IsUnsaved => folder.IsUnsaved;
+
+    /// <summary>Whether closing the project now would lose anything.</summary>
+    public bool HasUnsavedChanges => folder.IsUnsaved ? !ProjectFolder.IsEmpty(folder.Folder) : history.Current != savedProject;
+
+    public string Status
+    {
+        get => status;
+        set => Set(ref status, value);
+    }
+
+    /// <summary>False while a project is being moved or closed, when nothing can be changed.</summary>
+    public bool IsReady
+    {
+        get => isReady;
+        private set => Set(ref isReady, value);
+    }
+
+    /// <summary>Files are being imported or exported.</summary>
+    public bool IsBusy => working != null;
+
+    public IReadOnlyList<Choice<GridSize>> GridSizes { get; } =
+        [new("Off", GridSize.Off), new("Bars", GridSize.Bar), new("Beats", GridSize.Beat), new("1/2 beats", GridSize.HalfBeat), new("1/4 beats", GridSize.QuarterBeat)];
+
+    public GridSize Grid
+    {
+        get => grid;
+        set
+        {
+            if (Set(ref grid, value))
+                ClipsChanged?.Invoke();
+        }
+    }
+
+    public double Tempo
+    {
+        get => Project.Tempo;
+        set
+        {
+            if (double.IsFinite(value))
+                Do("Change tempo", p => p with { Tempo = Math.Clamp(value, 20, 400) });
+            Notify();
+        }
+    }
+
+    public IReadOnlyList<int> BeatsPerBarChoices { get; } = [2, 3, 4, 5, 6, 7, 8, 9, 12];
+
+    public int BeatsPerBar
+    {
+        get => Project.BeatsPerBar;
+        set => Do("Change beats in a bar", p => p with { BeatsPerBar = value });
+    }
+
+    public bool IsPlaying
+    {
+        get => player.IsPlaying;
+        set
+        {
+            if (value == player.IsPlaying)
+                return;
+            if (value)
+                Play();
+            else
+                player.Stop();
+            Notify();
+        }
+    }
+
+    /// <summary>The next frame to play.</summary>
+    public long Position
+    {
+        get => position;
+        private set
+        {
+            if (!Set(ref position, value))
+                return;
+            Notify(nameof(PositionText));
+            Notify(nameof(TimeText));
+        }
+    }
+
+    public string PositionText => new TimeGrid(Project).FormatBeat(position);
+
+    public string TimeText => new TimeGrid(Project).FormatTime(position);
+
+    public string DropoutText => dropouts == 0 ? "" : $"The disk was too slow {dropouts} times";
+
+    public Guid? SelectedClipId
+    {
+        get => selectedClip;
+        set
+        {
+            if (selectedClip == value)
+                return;
+            FinishAdjusting();
+            selectedClip = value;
+            NotifySelection();
+            ClipsChanged?.Invoke();
+        }
+    }
+
+    public Clip? SelectedClip => selectedClip is { } id ? Project.FindClip(id) : null;
+
+    public bool HasSelection => SelectedClip != null;
+
+    public string SelectedClipName => SelectedClip is { } clip ? Path.GetFileNameWithoutExtension(clip.File) : "No clip selected";
+
+    public string SelectedClipText => SelectedClip is { } clip
+        ? $"Length {Seconds(clip.Length)}, fade in {Seconds(clip.FadeIn)}, fade out {Seconds(clip.FadeOut)}"
+        : "Click a clip to change it.";
+
+    public string UndoText => history.UndoName is { } name ? $"Undo: {name} (Ctrl+Z)" : "Nothing to undo";
+
+    public string RedoText => history.RedoName is { } name ? $"Redo: {name} (Ctrl+Y)" : "Nothing to redo";
+
+    public bool CanUndo => history.UndoName != null;
+
+    public bool CanRedo => history.RedoName != null;
+
+    public string GetFullPath(Clip clip) => Path.GetFullPath(clip.File, folder.Folder);
+
+    /// <summary>Makes an edit that is a step of its own to undo.</summary>
+    public void Do(string name, Func<Project, Project> edit)
+    {
+        FinishAdjusting();
+        history.Do(name, edit);
+        AfterStep();
+    }
+
+    /// <summary>Changes a value that keeps changing while a knob turns. That is all one step to undo.</summary>
+    /// <param name="name">What to call it.</param>
+    /// <param name="target">What it belongs to.</param>
+    /// <param name="edit">Sets the latest value.</param>
+    public void Adjust(string name, Guid target, Func<Project, Project> edit)
+    {
+        if (adjusting != (name, target))
+            FinishAdjusting();
+        adjusting = (name, target);
+        history.Preview(edit);
+        adjustTimer.Stop();
+        adjustTimer.Start();
+    }
+
+    /// <summary>Shows the project as it would be if a drag ended now.</summary>
+    public void PreviewDrag(Func<Project, Project> edit)
+    {
+        FinishAdjusting();
+        history.Preview(edit);
+    }
+
+    public void CommitDrag(string name)
+    {
+        history.Commit(name);
+        AfterStep();
+    }
+
+    public void CancelDrag() => history.Cancel();
+
+    public void Undo()
+    {
+        FinishAdjusting();
+        history.Undo();
+        AfterStep();
+    }
+
+    public void Redo()
+    {
+        FinishAdjusting();
+        history.Redo();
+        AfterStep();
+    }
+
+    public void AddTrack() => Do("Add track", p => p.AddTrack(new Track($"Track {p.Tracks.Length + 1}")));
+
+    /// <summary>Splits the selected clip where the playhead is, or every clip there if none is selected.</summary>
+    public void Split()
+    {
+        var clips = SelectedClip is { } selected ? [selected] : Project.Tracks.SelectMany(t => t.Clips).ToArray();
+        var at = Position;
+        var cut = clips.Where(c => c.Start < at && at < c.End).ToArray();
+        if (cut.Length == 0)
+            Status = selectedClip != null ? "Move the playhead over the selected clip to split it." : "Move the playhead over a clip to split it.";
+        else
+            Do(cut.Length == 1 ? "Split clip" : "Split clips", p => cut.Aggregate(p, (project, clip) => project.SplitClip(clip.Id, at)));
+    }
+
+    public void Duplicate()
+    {
+        if (SelectedClip is not { } clip)
+            return;
+        var before = Project.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
+        Do("Duplicate clip", p => p.DuplicateClip(clip.Id));
+        SelectedClipId = Project.Tracks.SelectMany(t => t.Clips).First(c => !before.Contains(c.Id)).Id;
+    }
+
+    public void Delete()
+    {
+        if (SelectedClip is { } clip)
+            Do("Delete clip", p => p.RemoveClip(clip.Id));
+    }
+
+    public void Seek(long frame)
+    {
+        player.Seek(frame);
+        UpdatePosition();
+        ShowPlayhead();
+    }
+
+    /// <summary>Adds audio files at a place on the timeline.</summary>
+    /// <param name="paths">The first goes on the track, and the others on new ones.</param>
+    /// <param name="at">Where to put them.</param>
+    /// <param name="track">The track, or null for a new one.</param>
+    public Task ImportAsync(IReadOnlyList<string> paths, long at, Guid? track) => WorkAsync(async cancellation =>
+    {
+        var clips = new List<(string Name, Clip Clip)>();
+        var problems = new List<string>();
+        foreach (var path in paths)
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            Status = $"Importing {name}...";
+            try
+            {
+                var clip = await Task.Run(() => AudioImporter.Import(path, Project.SampleRate, folder.Folder, cancellation), cancellation);
+                clips.Add((name, clip with { Start = at }));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Which exception depends on the format, and it could be any file at all.
+                problems.Add($"Could not import {Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+        if (clips.Count > 0)
+        {
+            Do(clips.Count == 1 ? "Import" : "Import files", p =>
+            {
+                foreach (var (name, clip) in clips)
+                {
+                    p = clip == clips[0].Clip && track is { } id && p.Tracks.Any(t => t.Id == id)
+                        ? p.AddClip(id, clip)
+                        : p.AddTrack(new Track(name) { Clips = [clip] });
+                }
+                return p;
+            });
+            SelectedClipId = clips[0].Clip.Id;
+        }
+        Status = problems.Count > 0 ? string.Join(" ", problems) : clips.Count == 1 ? $"Imported {clips[0].Name}." : $"Imported {clips.Count} files.";
+    });
+
+    public Task ExportAsync(string path) => WorkAsync(async cancellation =>
+    {
+        FinishAdjusting();
+        var project = Project;
+        var progress = new Progress<double>(x =>
+        {
+            if (IsBusy)
+                Status = $"Exporting: {x:P0}";
+        });
+        try
+        {
+            var peak = await Task.Run(() => ProjectExporter.Export(project, folder.Folder, path, new EveryPercent(progress), cancellation), cancellation);
+            Status = peak > 0
+                ? $"Exported {Path.GetFileName(path)}, but it is {peak:0.0} dB too loud and will distort. Turn down the master level."
+                : $"Exported {Path.GetFileName(path)}. Its loudest point is {peak:0.0} dB.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Status = "Could not export: " + ex.Message;
+        }
+    });
+
+    /// <summary>Saves the project where it is. One that is new has to be given a place with <see cref="SaveAsync"/>.</summary>
+    /// <returns>Whether it worked.</returns>
+    public bool Save()
+    {
+        FinishAdjusting();
+        if (!TryFile("save", () => folder.Save(Project)))
+            return false;
+        savedProject = Project;
+        Status = $"Saved {Name}.";
+        Notify(nameof(Title));
+        return true;
+    }
+
+    /// <summary>Saves a new project for the first time, in a folder of its own.</summary>
+    /// <param name="path">Where the user would like the project file. The folder is made next to it.</param>
+    /// <returns>Whether it worked.</returns>
+    public async Task<bool> SaveAsync(string path)
+    {
+        if (IsBusy)
+        {
+            Status = "Wait for the import or export to finish.";
+            return false;
+        }
+        FinishAdjusting();
+        var at = Position;
+        var saved = false;
+        await WorkAsync(async _ =>
+        {
+            // The folder can't move while any of its files are open.
+            await StopUsingFilesAsync();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    folder.Save(Project);
+                    folder.MoveTo(path);
+                });
+                savedProject = Project;
+                saved = true;
+                Status = $"Saved {Name} in {folder.Folder}.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Status = "Could not save: " + ex.Message;
+            }
+            StartPlayer();
+            player.Seek(at);
+            Refresh();
+        });
+        return saved;
+    }
+
+    /// <summary>Closes this project, whatever state it is in, and starts another.</summary>
+    /// <param name="discard">Send it to the Recycle Bin, if it was never saved.</param>
+    /// <param name="sampleRate">The rate of the new one.</param>
+    public async Task NewAsync(bool discard, int sampleRate)
+    {
+        ProjectFolder? created = null;
+        var project = Project.Create(sampleRate);
+        if (!TryFile("start a project", () => created = ProjectFolder.CreateUnsaved(unsavedFolder, project)))
+            return;
+        await CloseAsync(discard);
+        Use(created!, project);
+        Status = $"This is a new project, at {Format}.";
+    }
+
+    /// <summary>Closes this project, whatever state it is in, and opens another. This one stays if the other can't be opened.</summary>
+    /// <param name="path">The project file.</param>
+    /// <param name="discard">Send this one to the Recycle Bin, if it was never saved.</param>
+    /// <param name="isUnsaved">The other is one that was found after a crash.</param>
+    public async Task OpenAsync(string path, bool discard, bool isUnsaved = false)
+    {
+        Project? project = null;
+        ProjectFolder? opened = null;
+        if (!TryFile("open the project", () =>
+        {
+            project = ProjectFile.Load(path);
+            opened = isUnsaved ? ProjectFolder.Reopen(path) : ProjectFolder.Open(path);
+        }))
+            return;
+        await CloseAsync(discard);
+        Use(opened!, project!);
+        View.Fit();
+        Status = isUnsaved ? "Reopened the project that wasn't saved." : $"Opened {Name}.";
+    }
+
+    public IReadOnlyList<string> FindAbandoned() => ProjectFolder.FindAbandoned(unsavedFolder);
+
+    /// <summary>Sends a project that was found after a crash to the Recycle Bin.</summary>
+    public void DiscardAbandoned(string file) => TryFile("discard the project", () => recycle(Path.GetDirectoryName(file)!));
+
+    /// <summary>Stops everything and lets go of the project. Nothing else can be used until another is opened.</summary>
+    public async Task CloseAsync(bool discard)
+    {
+        FinishAdjusting();
+        working?.Cancel();
+        await work;
+        await StopUsingFilesAsync();
+        if (folder.Close() && discard)
+            TryFile("discard the project", () => recycle(folder.Folder));
+    }
+
+    /// <summary>Only after <see cref="CloseAsync"/>.</summary>
+    public void Dispose()
+    {
+        clock.Stop();
+        output.Dispose();
+        player.Dispose();
+        Waveforms.Dispose();
+    }
+
+    private static string Seconds(long frames, int rate) => $"{(double)frames / rate:0.00} s";
+
+    private string Seconds(long frames) => Seconds(frames, Project.SampleRate);
+
+    private void Use(ProjectFolder newFolder, Project project)
+    {
+        folder = newFolder;
+        savedProject = project;
+        history = new UndoHistory(project);
+        history.Changed += OnProjectChanged;
+        selectedClip = null;
+        StartPlayer();
+        View.Scroll = 0;
+        Refresh();
+    }
+
+    private void StartPlayer()
+    {
+        player = new ProjectPlayer(Project, folder.Folder);
+        problems = 0;
+        output = new AudioOutput(player);
+        output.Stopped += OnOutputStopped;
+        IsReady = true;
+    }
+
+    private async Task StopUsingFilesAsync()
+    {
+        IsReady = false;
+        output.Dispose();
+        player.Stop();
+        player.Dispose();
+        Notify(nameof(IsPlaying));
+        await Waveforms.ClearAsync();
+    }
+
+    private void Play()
+    {
+        // From the end, there would be nothing to hear.
+        if (player.Position >= Project.Length)
+            Seek(0);
+        try
+        {
+            output.Start();
+            player.Play();
+        }
+        catch (Exception ex)
+        {
+            Status = "Could not open the audio output: " + ex.Message;
+        }
+    }
+
+    private void OnOutputStopped(Exception? problem)
+    {
+        IsPlaying = false;
+        Status = "The audio output stopped. Press Play to start it again. " + problem?.Message;
+    }
+
+    private void OnProjectChanged()
+    {
+        player.SetProject(Project, folder.Folder);
+        Refresh();
+    }
+
+    /// <summary>A step to undo has been added or used, and nothing is still being dragged.</summary>
+    private void AfterStep()
+    {
+        if (folder.IsUnsaved)
+            TryFile("save", () => folder.Save(Project));
+        NotifyHistory();
+    }
+
+    private void FinishAdjusting()
+    {
+        adjustTimer.Stop();
+        if (adjusting is not { } last)
+            return;
+        adjusting = null;
+        history.Commit(last.Name);
+        AfterStep();
+    }
+
+    private void Refresh()
+    {
+        var tracks = Project.Tracks;
+        for (var i = 0; i < tracks.Length; i++)
+        {
+            while (i < Tracks.Count && Tracks[i].Id != tracks[i].Id && tracks.All(t => t.Id != Tracks[i].Id))
+                Tracks.RemoveAt(i);
+            if (i < Tracks.Count && Tracks[i].Id == tracks[i].Id)
+                Tracks[i].Refresh(tracks[i], i);
+            else
+                Tracks.Insert(i, new TrackViewModel(this, tracks[i], i));
+        }
+        while (Tracks.Count > tracks.Length)
+            Tracks.RemoveAt(Tracks.Count - 1);
+
+        if (SelectedClip == null)
+            selectedClip = null;
+        View.Length = Project.Length;
+        Master.Refresh();
+        foreach (var name in new[] { nameof(Tempo), nameof(BeatsPerBar), nameof(Format), nameof(PositionText) })
+            Notify(name);
+        NotifySelection();
+        NotifyHistory();
+        ClipsChanged?.Invoke();
+    }
+
+    private void NotifySelection()
+    {
+        ClipGain.Refresh();
+        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedClipName), nameof(SelectedClipText) })
+            Notify(name);
+    }
+
+    private void NotifyHistory()
+    {
+        foreach (var name in new[] { nameof(UndoText), nameof(RedoText), nameof(CanUndo), nameof(CanRedo), nameof(Title) })
+            Notify(name);
+    }
+
+    private void UpdatePosition()
+    {
+        var wasShowing = View.ToX(position) is >= 0 and var x && x <= View.Width;
+        var last = position;
+        Position = player.Position;
+        if (dropouts != player.Dropouts)
+        {
+            dropouts = player.Dropouts;
+            Notify(nameof(DropoutText));
+        }
+        if (player.Problems is var found && found.Count != problems)
+        {
+            if (found.Count > problems)
+                Status = "Some audio can't be played. " + string.Join(" ", found);
+            problems = found.Count;
+        }
+        if (!player.IsPlaying)
+            return;
+        // Follow it, unless the user has scrolled away.
+        if (wasShowing)
+            ShowPlayhead();
+        if (last < Project.Length && position >= Project.Length)
+            IsPlaying = false;
+    }
+
+    private void ShowPlayhead()
+    {
+        var x = View.ToX(position);
+        if (x < 0 || x > View.Width)
+            View.Scroll += x - View.Width * 0.1;
+    }
+
+    /// <summary>Does something slow with files, one at a time.</summary>
+    private async Task WorkAsync(Func<CancellationToken, Task> action)
+    {
+        if (IsBusy)
+        {
+            Status = "Wait for the import or export to finish.";
+            return;
+        }
+        using var cancellation = working = new CancellationTokenSource();
+        Notify(nameof(IsBusy));
+        var done = new TaskCompletionSource();
+        work = done.Task;
+        try
+        {
+            await action(cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Cancelled.";
+        }
+        finally
+        {
+            working = null;
+            Notify(nameof(IsBusy));
+            done.SetResult();
+        }
+    }
+
+    private bool TryFile(string what, Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Status = $"Could not {what}: {ex.Message}";
+            return false;
+        }
+    }
+
+    /// <summary>The exporter reports every block, which would keep the window busy.</summary>
+    private sealed class EveryPercent(IProgress<double> target) : IProgress<double>
+    {
+        private int last;
+
+        public void Report(double value)
+        {
+            var percent = (int)(value * 100);
+            if (percent == last)
+                return;
+            last = percent;
+            target.Report(value);
+        }
+    }
+}
+
+/// <summary>Something to choose from a list.</summary>
+public sealed record Choice<T>(string Name, T Value);

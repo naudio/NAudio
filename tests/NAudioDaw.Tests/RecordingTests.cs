@@ -132,21 +132,26 @@ public sealed class RecordingTests : IDisposable
     [Test]
     public void RecordingDoesNotAllocateOnTheAudioThread()
     {
-        var project = Noise(4);
-        using var player = new ProjectPlayer(project, files.Folder);
-        var id = project.Tracks[0].Id;
-        var live = new LiveAudio(player, 2, 480) { Routes = [new InputRoute(id, 0, 1, true)] };
-        using var recorder = new Recorder(files.Folder, Rate, [(project.Tracks[0], live.Routes[0])], 0, 4800, 100);
-        live.Recorder = recorder;
-        SpinWait.SpinUntil(() => player.IsReady && player.BufferedTo > Rate, 5000);
-        player.HasMetronome = true;
-        player.Play(4800);
-        var output = new float[960];
-        live.Process(output);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 90; i++)
+        Allocations.AssertNone(Run);
+
+        long Run()
+        {
+            var project = Noise(4);
+            using var player = new ProjectPlayer(project, files.Folder);
+            var id = project.Tracks[0].Id;
+            var live = new LiveAudio(player, 2, 480) { Routes = [new InputRoute(id, 0, 1, true)] };
+            using var recorder = new Recorder(files.Folder, Rate, [(project.Tracks[0], live.Routes[0])], 0, 4800, 100);
+            live.Recorder = recorder;
+            SpinWait.SpinUntil(() => player.IsReady && player.BufferedTo > Rate, 5000);
+            player.HasMetronome = true;
+            player.Play(4800);
+            var output = new float[960];
             live.Process(output);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 90; i++)
+                live.Process(output);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Test]

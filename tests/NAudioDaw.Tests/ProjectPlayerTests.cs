@@ -267,24 +267,29 @@ public sealed class ProjectPlayerTests : IDisposable
     [Test]
     public void TheAudioThreadDoesNotAllocate()
     {
-        var project = Tone(20);
-        using var player = new ProjectPlayer(project, files.Folder);
-        player.Play();
-        Read(player, 9600, 480);
-        var buffer = new float[960];
-        long allocated = 0;
-        for (var i = 0; i < 200; i++)
+        Allocations.AssertNone(Run);
+
+        long Run()
         {
-            if (i % 20 == 10)
-                player.SetProject(i % 40 == 10 ? project with { MasterDb = -3 } : project.SetClipGain(project.Tracks[0].Clips[0].Id, -i / 20f), files.Folder);
-            if (i % 50 == 25)
-                player.Seek(i * 3000);
-            WaitFor(() => player.IsReady);
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            player.Read(buffer);
-            allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            var project = Tone(20);
+            using var player = new ProjectPlayer(project, files.Folder);
+            player.Play();
+            Read(player, 9600, 480);
+            var buffer = new float[960];
+            long allocated = 0;
+            for (var i = 0; i < 200; i++)
+            {
+                if (i % 20 == 10)
+                    player.SetProject(i % 40 == 10 ? project with { MasterDb = -3 } : project.SetClipGain(project.Tracks[0].Clips[0].Id, -i / 20f), files.Folder);
+                if (i % 50 == 25)
+                    player.Seek(i * 3000);
+                WaitFor(() => player.IsReady);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                player.Read(buffer);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            return allocated;
         }
-        Assert.That(allocated, Is.Zero);
     }
 
     [Test]

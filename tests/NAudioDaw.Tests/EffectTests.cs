@@ -242,37 +242,42 @@ public sealed class EffectTests : IDisposable
     [Test]
     public void EffectsDoNotAllocateOnTheAudioThread()
     {
-        var project = Noise(20);
-        var track = project.Tracks[0].Id;
-        foreach (var type in EffectCatalog.ForTracks)
-            project = project.AddEffect(track, new EffectSlot(type));
-        project = project.ChangeTrack(track, t => t with { ReverbDb = -10, DelayDb = -10 });
-        using var player = new ProjectPlayer(project, files.Folder);
-        player.Play();
-        Read(player, 9600);
-        var buffer = new float[960];
-        long allocated = 0;
-        for (var i = 0; i < 200; i++)
+        Allocations.AssertNone(Run);
+
+        long Run()
         {
-            if (i % 5 == 0)
+            var project = Noise(20);
+            var track = project.Tracks[0].Id;
+            foreach (var type in EffectCatalog.ForTracks)
+                project = project.AddEffect(track, new EffectSlot(type));
+            project = project.ChangeTrack(track, t => t with { ReverbDb = -10, DelayDb = -10 });
+            using var player = new ProjectPlayer(project, files.Folder);
+            player.Play();
+            Read(player, 9600);
+            var buffer = new float[960];
+            long allocated = 0;
+            for (var i = 0; i < 200; i++)
             {
-                // One of each kind of change in turn.
-                var effect = project.Tracks[0].Effects[i / 5 % project.Tracks[0].Effects.Length];
-                project = (i / 5 % 4) switch
+                if (i % 5 == 0)
                 {
-                    0 => project.MoveEffect(effect.Id, 1),
-                    1 => project.ChangeEffect(effect.Id, e => e with { IsOn = !e.IsOn }),
-                    2 => project.RemoveEffect(effect.Id).AddEffect(track, new EffectSlot(effect.Type)),
-                    _ => project.ChangeEffect(effect.Id, e => e with { Settings = Jumble(e, i) }),
-                };
-                player.SetProject(project, files.Folder);
+                    // One of each kind of change in turn.
+                    var effect = project.Tracks[0].Effects[i / 5 % project.Tracks[0].Effects.Length];
+                    project = (i / 5 % 4) switch
+                    {
+                        0 => project.MoveEffect(effect.Id, 1),
+                        1 => project.ChangeEffect(effect.Id, e => e with { IsOn = !e.IsOn }),
+                        2 => project.RemoveEffect(effect.Id).AddEffect(track, new EffectSlot(effect.Type)),
+                        _ => project.ChangeEffect(effect.Id, e => e with { Settings = Jumble(e, i) }),
+                    };
+                    player.SetProject(project, files.Folder);
+                }
+                WaitFor(() => player.IsReady);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                player.Read(buffer);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
             }
-            WaitFor(() => player.IsReady);
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            player.Read(buffer);
-            allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            return allocated;
         }
-        Assert.That(allocated, Is.Zero);
 
         static ImmutableSortedDictionary<string, float> Jumble(EffectSlot effect, int seed)
         {

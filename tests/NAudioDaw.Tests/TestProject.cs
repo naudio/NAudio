@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using NAudio.Wave;
 using NAudioDaw.Engine;
+using NUnit.Framework;
 
 namespace NAudioDaw.Tests;
 
@@ -10,6 +11,31 @@ namespace NAudioDaw.Tests;
 internal static class TestEdits
 {
     public static Project SwitchLimiter(this Project project, bool isOn) => project.ChangeEffect(project.Limiter.Id, e => e with { IsOn = isOn });
+}
+
+/// <summary>Checks that the audio thread doesn't allocate.</summary>
+internal static class Allocations
+{
+    private const int MaxRuns = 3;
+
+    /// <summary>
+    /// Passes as soon as a run allocates nothing. The runtime can allocate a little on this thread the
+    /// first time it runs some code, or when it recompiles it, and no warm-up is sure to get that out of
+    /// the way. Each run must start again with a new player, so that anything the engine itself allocates
+    /// shows up in all of them, even if it only does so once for each player.
+    /// </summary>
+    /// <param name="run">Does everything from the start, and returns the bytes allocated.</param>
+    public static void AssertNone(Func<long> run)
+    {
+        var allocated = new long[MaxRuns];
+        for (var i = 0; i < MaxRuns; i++)
+        {
+            allocated[i] = run();
+            if (allocated[i] == 0)
+                return;
+        }
+        Assert.Fail($"Every run allocated: {string.Join(", ", allocated)} bytes");
+    }
 }
 
 /// <summary>A project folder that is deleted afterwards, and audio to put in it.</summary>

@@ -39,6 +39,7 @@ limit and fails the release build if exceeded.
  * Improved `Oversampler`, used by `SaturationEffect` and `LimiterEffect`: much steeper filters give less aliasing and no longer dull the treble, at a lower CPU cost. It also supports 8x
  * Fixed `Equalizer` and `GraphicEqualizer` clicking, or ignoring changes until they stopped, when updated again within 10 ms, as when dragging a gain. `Equalizer.Update` also no longer allocates
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
+ * Fixed a faint tick when `Equalizer`, `GraphicEqualizer` or `CrossfadingBiQuadFilter` changes by a large amount at once: the crossfade now eases in and out
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Removed the MixDiff sample app
  * Added `SendBus.ReturnGain` to set how much of the effect is added to the mix

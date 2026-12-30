@@ -8,7 +8,7 @@ namespace NAudio.Dsp;
 /// deliberately resets its state on every coefficient change (to recover from a
 /// divergent NaN/Inf run), so retuning it in place is discontinuous. Instead,
 /// reconfigure the <see cref="Standby"/> filter to the new settings, call
-/// <see cref="BeginCrossfade"/>, and the output linearly crossfades from the old
+/// <see cref="BeginCrossfade"/>, and the output smoothly crossfades from the old
 /// response to the new one over a short window.
 /// </summary>
 public sealed class CrossfadingBiQuadFilter
@@ -86,6 +86,7 @@ public sealed class CrossfadingBiQuadFilter
         var a = active.Transform(input);
         var b = standby.Transform(input);
         var t = (float)crossfadePosition / crossfadeSamples;
+        t *= t * (3f - 2f * t); // ease in and out, as a straight line ticks where it stops
         var output = a + (b - a) * t;
 
         if (++crossfadePosition >= crossfadeSamples)

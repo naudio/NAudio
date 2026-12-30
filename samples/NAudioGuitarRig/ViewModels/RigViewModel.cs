@@ -13,6 +13,7 @@ using Microsoft.Win32;
 using NAudio.Wave;
 using NAudioGuitarRig.Engine;
 using NAudioGuitarRig.Tone3000;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

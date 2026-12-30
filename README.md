@@ -54,7 +54,7 @@ Installing the [`NAudio`](https://www.nuget.org/packages/NAudio/) meta-package i
 * **[Migrating from NAudio 2](Docs/MigratingFromNAudio2.md)** — every breaking change, with before/after code.
 * **[NAudio articles on Mark Heath's blog](http://markheath.net/category/naudio)**.
 
-NAudio comes with several demo applications, which are the quickest way to see how the various features fit together: [NAudioDemo](samples/NAudioDemo) (WinForms), [NAudioWpfDemo](samples/NAudioWpfDemo), [NAudioGuitarRig](samples/NAudioGuitarRig) (a live guitar pedalboard and amp), and the smaller [NAudioConsoleTest](samples/NAudioConsoleTest), [AudioFileInspector](samples/AudioFileInspector) and [MidiFileConverter](samples/MidiFileConverter) tools. They have the advantage of being kept up to date, whilst some of the tutorials you will find on the internet refer to old versions of NAudio.
+NAudio comes with several demo applications, which are the quickest way to see how the various features fit together: [NAudioDemo](samples/NAudioDemo) (WinForms), [NAudioWpfDemo](samples/NAudioWpfDemo), [NAudioGuitarRig](samples/NAudioGuitarRig) (a live guitar pedalboard and amp), [NAudioDrumMachine](samples/NAudioDrumMachine) (pads, a step sequencer and a mixer), and the smaller [NAudioConsoleTest](samples/NAudioConsoleTest), [AudioFileInspector](samples/AudioFileInspector) and [MidiFileConverter](samples/MidiFileConverter) tools. They have the advantage of being kept up to date, whilst some of the tutorials you will find on the internet refer to old versions of NAudio.
 
 ## Features
 

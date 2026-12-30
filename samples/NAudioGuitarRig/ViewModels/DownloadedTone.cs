@@ -1,5 +1,6 @@
 ﻿using System;
 using NAudioGuitarRig.Tone3000;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

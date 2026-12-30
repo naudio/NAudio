@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NAudioGuitarRig.Tone3000;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

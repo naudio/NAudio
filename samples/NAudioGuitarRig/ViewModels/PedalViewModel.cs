@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Media;
 using NAudio.Effects;
 using NAudioGuitarRig.Engine;
+using NAudioSamples.Shared;
 
 namespace NAudioGuitarRig.ViewModels;
 

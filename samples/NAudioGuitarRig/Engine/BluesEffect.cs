@@ -1,4 +1,5 @@
 ﻿using System;
+using NAudio.Dsp;
 
 namespace NAudioGuitarRig.Engine;
 
@@ -28,14 +29,13 @@ public sealed class BluesEffect : DriveEffect
         private readonly float inputCoefficient;
         private readonly float betweenCoefficient;
         private readonly float blockCoefficient;
-        private readonly ToneFilter body;
+        private readonly BiQuadFilter body;
         private float firstGain;
         private float secondGain;
         private float toneCoefficient;
         private float input;
         private float between;
         private float block;
-        private (float, float) bodyState;
         private float treble;
 
         public Blues(float sampleRate, float highRate)
@@ -45,7 +45,7 @@ public sealed class BluesEffect : DriveEffect
             betweenCoefficient = OnePole(12000f, highRate);
             blockCoefficient = OnePole(15f, sampleRate);
             // The low-end weight that the original adds after its clipping.
-            body = ToneFilter.Peak(134f, 0.7f, 5f, (int)sampleRate);
+            body = BiQuadFilter.PeakingEQ(sampleRate, 134f, 0.7f, 5f);
         }
 
         public override void SetKnobs(float drive, float tone)
@@ -70,16 +70,14 @@ public sealed class BluesEffect : DriveEffect
         public override float Filter(float volts)
         {
             block += blockCoefficient * (volts - block);
-            Span<float> x = [volts - block];
-            body.Process(x, 0, 1, ref bodyState);
-            treble += toneCoefficient * (x[0] - treble);
+            treble += toneCoefficient * (body.Transform(volts - block) - treble);
             return 1.25f * treble;
         }
 
         public override void Reset()
         {
             input = between = block = treble = 0f;
-            bodyState = default;
+            body.ResetState();
         }
 
         private static float Stage(float volts, float limit) => limit * (Round(volts / limit + Bias) - BiasOutput);

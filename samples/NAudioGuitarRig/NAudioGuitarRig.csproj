@@ -8,6 +8,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Shared" />
+    <Page Include="..\Shared\*.xaml" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\NAudio.Asio\NAudio.Asio.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Core\NAudio.Core.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Nam\NAudio.Nam.csproj" />

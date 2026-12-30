@@ -6,7 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace NAudioGuitarRig.Controls;
+namespace NAudioSamples.Shared;
 
 /// <summary>
 /// A rotary knob. Drag up or down (hold Shift for fine control), use the mouse wheel or

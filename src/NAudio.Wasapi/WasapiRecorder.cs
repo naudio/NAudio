@@ -753,7 +753,8 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
     public void Dispose()
     {
         StopRecording();
-        captureThread?.Join();
+        if (captureThread != Thread.CurrentThread)
+            captureThread?.Join();
         audioClient?.Dispose();
         audioClient = null;
         frameEvent?.Dispose();
@@ -766,7 +767,7 @@ public class WasapiRecorder : IDisposable, IAsyncDisposable, IWaveLatency
     public async ValueTask DisposeAsync()
     {
         StopRecording();
-        if (captureThread != null)
+        if (captureThread != null && captureThread != Thread.CurrentThread)
             await Task.Run(() => captureThread.Join());
         audioClient?.Dispose();
         audioClient = null;

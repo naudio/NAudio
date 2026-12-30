@@ -59,6 +59,38 @@ public partial class WasapiRecorderPacketTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DisposeFromRecordingStoppedHandlerDoesNotDeadlock(bool disposeAsync)
+    {
+        // NUnit's context would raise RecordingStopped on another thread; without one it is raised on the capture thread.
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            using var captureClient = new FakeCaptureClient((480, AudioClientBufferFlags.None));
+            var recorder = CreateRecorder(captureClient, eventSync: false);
+            var disposed = new ManualResetEventSlim();
+            recorder.RecordingStopped += (_, _) =>
+            {
+                if (disposeAsync)
+                    recorder.DisposeAsync().AsTask().Wait();
+                else
+                    recorder.Dispose();
+                disposed.Set();
+            };
+
+            recorder.StartRecording();
+            recorder.StopRecording();
+
+            Assert.That(disposed.Wait(5000), Is.True, "Dispose did not return when called from the RecordingStopped handler.");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
     [TestCase(AudioClientShareMode.Shared, false)]
     [TestCase(AudioClientShareMode.Shared, true)]
     [TestCase(AudioClientShareMode.Exclusive, false)]

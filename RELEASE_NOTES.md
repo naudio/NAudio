@@ -53,6 +53,7 @@ limit and fails the release build if exceeded.
  * `OffsetSampleProvider.DelayBy`, `SkipOver`, `Take` and `LeadOut` now throw `InvalidOperationException` if set after reading has started, as the sample-based versions already did
  * `OffsetSampleProvider` no longer allocates a buffer each time it skips over the start of its source
  * Fixed sequenced events being skipped or played twice when the amount or grid of a `SwingTransform` changed during playback, and swung events being lost when their delay took them past the end of a loop
+ * Fixed `WasapiRecorder.Dispose()` and `DisposeAsync()` deadlocking when called from a `RecordingStopped` handler running on the capture thread
 
 ### 3.4.0 (17 Dec 2026)
 

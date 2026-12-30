@@ -32,14 +32,14 @@ internal sealed class DiskCache : IDisposable
             states.Remove(id);
             clips.Remove(id);
         }
-        return new RenderPlan(tracks, ToGain(project.MasterDb), problems);
+        return new RenderPlan(tracks, ToGain(project.MasterDb), new TimeGrid(project), problems);
 
         TrackPlan MakeTrack(Track track)
         {
             var gain = (anySoloed ? track.IsSoloed : !track.IsMuted) ? ToGain(track.LevelDb) : 0f;
             var (left, right) = Balance(track.Pan);
             if (!states.TryGetValue(track.Id, out var state))
-                states[track.Id] = state = new TrackState(project.SampleRate, gain * left, gain * right);
+                states[track.Id] = state = new TrackState(track.Id, project.SampleRate, gain * left, gain * right);
             var plans = track.Clips.Select(MakeClip).OfType<ClipPlan>().ToArray();
             // Using the same array again tells the mixer that there is nothing to fade between.
             if (clips.TryGetValue(track.Id, out var before) && before.AsSpan().SequenceEqual(plans))

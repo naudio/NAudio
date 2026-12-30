@@ -9,7 +9,7 @@ namespace NAudioDaw.Engine;
 /// <summary>
 /// Plays a project, which can be edited at the same time. Three threads work together: the window's
 /// thread asks for changes, a disk thread opens files and loads audio ahead of time, and the audio
-/// thread calls <see cref="Read"/>, which never waits for either of them.
+/// thread calls <see cref="Read(Span{float})"/>, which never waits for either of them.
 /// </summary>
 /// <remarks>
 /// The disk thread passes each change on only when it has loaded what is needed to play it, so edits
@@ -24,6 +24,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private readonly int aheadFrames;
     private readonly DiskCache cache = new();
     private readonly Mixer mixer;
+    private readonly Metronome metronome;
     private readonly Thread diskThread;
     private readonly AutoResetEvent wake = new(false);
     private readonly Lock gate = new();
@@ -36,6 +37,8 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private volatile int requested; // counts the changes that have been asked for
     private volatile int requestedSeek;
     private volatile bool wantsPlaying;
+    private volatile bool wantsMetronome;
+    private volatile int wantedCountIn;
     private volatile bool isDisposed;
     private volatile Cue? cue;
 
@@ -44,6 +47,9 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private Voice voice;
     private Voice old;
     private int faded = int.MaxValue;
+    private bool isCountingIn;
+    private int countIn; // frames left
+    private volatile bool isRunning;
     private volatile int appliedSeek;
     private long position;
     private long bufferedTo;
@@ -57,6 +63,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         nearFrames = project.SampleRate / 4;
         aheadFrames = project.SampleRate * 2;
         mixer = new Mixer(project.SampleRate);
+        metronome = new Metronome(project.SampleRate);
         requested = 1;
         diskThread = new Thread(LoadAudio) { IsBackground = true, Name = "DAW disk" };
         diskThread.Start();
@@ -66,7 +73,17 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
 
     public bool IsPlaying => wantsPlaying;
 
-    /// <summary>The next frame to play.</summary>
+    /// <summary>Whether the audio thread is playing or counting in. It takes a moment to notice <see cref="Play"/> and <see cref="Stop"/>.</summary>
+    public bool IsRunning => isRunning;
+
+    /// <summary>Click on each beat. A count-in always does.</summary>
+    public bool HasMetronome
+    {
+        get => wantsMetronome;
+        set => wantsMetronome = value;
+    }
+
+    /// <summary>The next frame to play. During a count-in, it runs up to where playing starts, and can be less than zero.</summary>
     public long Position
     {
         get
@@ -103,7 +120,12 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     }
 
     /// <summary>Starts as soon as the audio is loaded.</summary>
-    public void Play() => wantsPlaying = true;
+    /// <param name="countInFrames">How long to count in for first, with only the metronome playing.</param>
+    public void Play(int countInFrames = 0)
+    {
+        wantedCountIn = countInFrames;
+        wantsPlaying = true;
+    }
 
     /// <summary>Stops where it is.</summary>
     public void Stop() => wantsPlaying = false;
@@ -119,8 +141,15 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         wake.Set();
     }
 
-    public int Read(Span<float> buffer)
+    public int Read(Span<float> buffer) => Read(buffer, null, out _);
+
+    /// <summary>Plays the next part along with the inputs.</summary>
+    /// <param name="buffer">Stereo output.</param>
+    /// <param name="live">Has the inputs for the same frames, or null if there are none.</param>
+    /// <param name="running">When it was playing or counting in.</param>
+    internal int Read(Span<float> buffer, LiveAudio? live, out RunningPart running)
     {
+        running = default;
         var done = 0;
         while (done < buffer.Length)
         {
@@ -129,13 +158,27 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
             var frames = Math.Min((buffer.Length - done) / 2, Mixer.MaxFrames);
             if (faded < mixer.FadeFrames)
                 frames = Math.Min(frames, mixer.FadeFrames - faded);
+            if (isCountingIn)
+                frames = Math.Min(frames, countIn);
             if (frames == 0)
                 break;
-            if (!mixer.Render(buffer.Slice(done, frames * 2), voice, old, faded))
+            var part = buffer.Slice(done, frames * 2);
+            if (!mixer.Render(part, voice, old, faded, live, done / 2))
                 Interlocked.Increment(ref dropouts);
+            if (voice.IsPlaying || isCountingIn)
+            {
+                var at = voice.Position - countIn;
+                if (isCountingIn || wantsMetronome)
+                    metronome.Mix(part, at, voice.Plan!.Grid);
+                if (running.Frames == 0)
+                    running = new RunningPart(done / 2, frames, at);
+                else if (running.Position + running.Frames == at)
+                    running = running with { Frames = running.Frames + frames };
+            }
             voice = voice.Advance(frames);
             old = old.Advance(frames);
-            Interlocked.Exchange(ref position, voice.Position);
+            countIn = Math.Max(0, countIn - frames);
+            Interlocked.Exchange(ref position, voice.Position - countIn);
             if (faded < mixer.FadeFrames)
                 faded += frames;
             done += frames * 2;
@@ -171,7 +214,22 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
             }
         }
         // Once started, it goes on through later changes. To start, it must have them all.
-        next = next with { IsPlaying = wantsPlaying && (voice.IsPlaying || (latest != null && latest.Revision == requested)) };
+        var isReady = voice.IsPlaying || isCountingIn || (latest != null && latest.Revision == requested);
+        if (!wantsPlaying)
+        {
+            (isCountingIn, countIn) = (false, 0);
+        }
+        else if (isReady && !voice.IsPlaying && !isCountingIn)
+        {
+            countIn = wantedCountIn;
+            isCountingIn = countIn > 0;
+        }
+        next = next with { IsPlaying = wantsPlaying && isReady && countIn == 0 };
+        if (next.IsPlaying)
+            isCountingIn = false;
+        isRunning = next.IsPlaying || isCountingIn;
+        if (!isRunning || isCountingIn)
+            Interlocked.Exchange(ref position, next.Position - countIn);
         // After the position, so that nobody sees the old one.
         if (hasSought)
             appliedSeek = latest!.Seek;

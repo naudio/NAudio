@@ -26,12 +26,19 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = new StudioViewModel(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDaw", "Unsaved"),
-            folder => FileSystem.DeleteDirectory(folder, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin));
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDaw"), Recycle);
         Loaded += OnLoaded;
     }
 
     private StudioViewModel Studio => (StudioViewModel)DataContext;
+
+    private static void Recycle(string path)
+    {
+        if (Directory.Exists(path))
+            FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+        else
+            FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+    }
 
     /// <summary>Offers any projects that a crash left unsaved.</summary>
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -87,6 +94,7 @@ public partial class MainWindow : Window
         Action? action = key switch
         {
             (ModifierKeys.None, Key.Space) => () => Studio.IsPlaying = !Studio.IsPlaying,
+            (ModifierKeys.None, Key.R) => () => OnRecord(this, e),
             (ModifierKeys.None, Key.Home) => () => Studio.Seek(0),
             (ModifierKeys.None, Key.S) => Studio.Split,
             (ModifierKeys.None, Key.Delete) => Studio.Delete,
@@ -206,6 +214,8 @@ public partial class MainWindow : Window
     /// <returns>Whether to discard it, or null if it should stay open.</returns>
     private async Task<bool?> AskToCloseAsync()
     {
+        // A recording counts as a change, so it has to be in the project first.
+        Studio.StopRecording();
         if (!Studio.HasUnsavedChanges)
             return false;
         var answer = MessageBox.Show(this, $"Save {Studio.Name} before closing it?"
@@ -238,6 +248,27 @@ public partial class MainWindow : Window
         }
         isAsking = false;
     }
+
+    private void OnCleanUp(object sender, RoutedEventArgs e)
+    {
+        const int Shown = 15;
+        var files = Studio.FindUnusedFiles();
+        if (files.Count == 0)
+            return;
+        var list = string.Join('\n', files.Take(Shown).Select(f => $"{f.Name}  ({f.Length / 1048576.0:0.0} MB)"));
+        if (files.Count > Shown)
+            list += $"\nand {files.Count - Shown} more";
+        var answer = MessageBox.Show(this,
+            $"No clip uses these files in the project's Audio folder, {files.Sum(f => f.Length) / 1048576.0:0.0} MB in all:\n\n{list}\n\n"
+            + "Move them to the Recycle Bin? You won't be able to undo any earlier edits afterwards.",
+            "Clean up unused recordings", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+        if (answer == MessageBoxResult.OK)
+            Studio.RemoveUnusedFiles(files);
+    }
+
+    private async void OnRecord(object sender, RoutedEventArgs e) => await Studio.ToggleRecordingAsync();
+
+    private void OnControlPanel(object sender, RoutedEventArgs e) => Studio.ShowControlPanel();
 
     private void OnMenuButtonClick(object sender, RoutedEventArgs e)
     {

@@ -45,12 +45,14 @@ public readonly record struct TimeGrid(int SampleRate, double Tempo, int BeatsPe
     {
         // A beat rarely starts exactly on a frame, so it counts from the nearest one.
         var beat = (long)Math.Floor((frame + 0.5) / FramesPerBeat);
-        return $"{beat / BeatsPerBar + 1}.{beat % BeatsPerBar + 1}";
+        // A count-in can start before the first bar.
+        var bar = (long)Math.Floor((double)beat / BeatsPerBar);
+        return $"{bar + 1}.{beat - bar * BeatsPerBar + 1}";
     }
 
     public string FormatTime(long frame)
     {
-        var tenths = frame * 10 / SampleRate;
+        var tenths = Math.Max(0, frame) * 10 / SampleRate;
         return string.Create(CultureInfo.InvariantCulture, $"{tenths / 600}:{tenths / 10 % 60:00}.{tenths % 10}");
     }
 }

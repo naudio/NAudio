@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NAudio\NAudio.csproj" />
+    <ProjectReference Include="..\..\src\NAudio.Asio\NAudio.Asio.csproj" />
     <ProjectReference Include="..\..\src\NAudio.Wasapi\NAudio.Wasapi.csproj" />
   </ItemGroup>
 

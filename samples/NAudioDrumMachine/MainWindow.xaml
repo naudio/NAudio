@@ -275,7 +275,7 @@
                                       Minimum="{Binding Minimum, Mode=OneTime}" Maximum="{Binding Maximum, Mode=OneTime}"
                                       DefaultValue="{Binding DefaultValue, Mode=OneTime}" Value="{Binding Value, Mode=TwoWay}"
                                       AutomationProperties.Name="Level" ToolTip="Drag up or down. Double-click to reset." />
-                        <controls:LevelMeter Width="6" Level="{Binding Level}" />
+                        <shared:LevelMeter Width="6" Level="{Binding Level}" />
                     </StackPanel>
                 </DockPanel>
             </Border>

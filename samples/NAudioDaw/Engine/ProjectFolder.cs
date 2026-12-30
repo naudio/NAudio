@@ -113,6 +113,18 @@ public sealed class ProjectFolder : IDisposable
         File = renamed;
     }
 
+    /// <summary>Finds the files in the project's own audio folder that no clip uses.</summary>
+    /// <param name="projects">Any project that might still be wanted, such as the last one saved.</param>
+    public IReadOnlyList<FileInfo> FindUnused(params Project[] projects)
+    {
+        var audio = new DirectoryInfo(Path.Combine(Folder, ProjectFile.AudioFolder));
+        if (!audio.Exists)
+            return [];
+        var used = projects.SelectMany(p => p.Tracks).SelectMany(t => t.Clips)
+            .Select(c => Path.GetFullPath(c.File, Folder)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. audio.GetFiles().Where(f => !used.Contains(f.FullName)).OrderBy(f => f.Name)];
+    }
+
     /// <summary>Lets go of the folder, and removes it if it is unsaved and nothing was ever put in it.</summary>
     /// <returns>True if there is an unsaved project left behind.</returns>
     public bool Close()

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using NAudio.Wave;
 using NAudioDaw.Engine;
 using NAudioSamples.Shared;
 
@@ -17,7 +18,11 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     /// <summary>How long a knob has to stay still for its next change to be a separate step to undo.</summary>
     private static readonly TimeSpan AdjustPause = TimeSpan.FromMilliseconds(600);
 
+    private const string NeedsAsio = "Recording needs an ASIO device. Choose one with the Audio button.";
+    private const string WindowsDevice = "Windows output (can't record)";
+
     private readonly string unsavedFolder;
+    private readonly string settingsPath;
     private readonly Action<string> recycle;
     private readonly DispatcherTimer clock;
     private readonly DispatcherTimer adjustTimer;
@@ -26,7 +31,10 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private UndoHistory history;
     private Project savedProject;
     private ProjectPlayer player = null!;
-    private AudioOutput output = null!;
+    private IAudioDevice output = null!;
+    private Recorder? recorder;
+    private long recordingStart;
+    private AppSettings settings;
     private (string Name, Guid Target)? adjusting;
     private CancellationTokenSource? working;
     private Task work = Task.CompletedTask;
@@ -39,11 +47,14 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private bool isReady;
 
     /// <summary>Starts with a new project.</summary>
-    /// <param name="unsavedFolder">Where to keep projects until they are saved.</param>
-    /// <param name="recycle">Sends a folder to the Recycle Bin.</param>
-    public StudioViewModel(string unsavedFolder, Action<string> recycle)
+    /// <param name="dataFolder">Where to keep settings, and projects until they are saved.</param>
+    /// <param name="recycle">Sends a file or folder to the Recycle Bin.</param>
+    public StudioViewModel(string dataFolder, Action<string> recycle)
     {
-        this.unsavedFolder = unsavedFolder;
+        unsavedFolder = Path.Combine(dataFolder, "Unsaved");
+        settingsPath = Path.Combine(dataFolder, "settings.json");
+        settings = AppSettings.Load(settingsPath);
+        Devices = [WindowsDevice, .. AsioDevice.GetDriverNames()];
         this.recycle = recycle;
         savedProject = Project.Create(DefaultSampleRate);
         history = new UndoHistory(savedProject);
@@ -83,6 +94,70 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     public string Title => $"{Name}{(!folder.IsUnsaved && HasUnsavedChanges ? "*" : "")} - NAudio DAW";
 
     public string Name => folder.IsUnsaved ? "New project" : Path.GetFileNameWithoutExtension(folder.File);
+
+    /// <summary>The ASIO drivers, after the Windows output.</summary>
+    public IReadOnlyList<string> Devices { get; }
+
+    public string Device
+    {
+        get => settings.AsioDriver ?? WindowsDevice;
+        set
+        {
+            if (value != null && value != Device && !IsRecording && IsReady)
+            {
+                IsPlaying = false;
+                output.Dispose();
+                settings = settings with { AsioDriver = value == WindowsDevice ? null : value };
+                CreateDevice();
+                // Find out now whether it works, while the user is still choosing.
+                if (StartDevice())
+                    SaveSettings();
+            }
+            NotifyDevice();
+        }
+    }
+
+    public bool IsAsio => settings.AsioDriver != null;
+
+    public string DeviceText => output.Description;
+
+    /// <summary>Moves recordings earlier, in milliseconds, for a driver that reports the wrong latency.</summary>
+    public double RecordingOffset
+    {
+        get => settings.RecordingOffsetMs;
+        set
+        {
+            if (double.IsFinite(value))
+                settings = settings with { RecordingOffsetMs = Math.Clamp(value, -500, 500) };
+            SaveSettings();
+            Notify();
+        }
+    }
+
+    public bool HasMetronome
+    {
+        get => settings.HasMetronome;
+        set
+        {
+            settings = settings with { HasMetronome = value };
+            player.HasMetronome = value;
+            SaveSettings();
+            Notify();
+        }
+    }
+
+    public bool HasCountIn
+    {
+        get => settings.HasCountIn;
+        set
+        {
+            settings = settings with { HasCountIn = value };
+            SaveSettings();
+            Notify();
+        }
+    }
+
+    public bool IsRecording => recorder != null;
 
     public string Format => $"{Project.SampleRate / 1000.0:0.#} kHz";
 
@@ -148,6 +223,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
                 return;
             if (value)
                 Play();
+            else if (IsRecording)
+                StopRecording();
             else
                 player.Stop();
             Notify();
@@ -258,7 +335,150 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         AfterStep();
     }
 
-    public void AddTrack() => Do("Add track", p => p.AddTrack(new Track($"Track {p.Tracks.Length + 1}")));
+    /// <summary>Adds an empty track, which starts with the same input as the last one.</summary>
+    public void AddTrack() => Do("Add track", p =>
+    {
+        var last = p.Tracks.LastOrDefault();
+        return p.AddTrack(new Track($"Track {p.Tracks.Length + 1}") { Input = last?.Input ?? 0, IsInputStereo = last?.IsInputStereo ?? false });
+    });
+
+    /// <summary>The inputs that a track can choose from. The one that it has is always there, even if the device isn't.</summary>
+    public IReadOnlyList<InputChoice> GetInputs(Track track)
+    {
+        var names = output.Inputs;
+        var choices = new List<InputChoice>();
+        for (var i = 0; i < names.Count; i++)
+            choices.Add(new InputChoice(i, false, $"{i + 1}: {names[i]}"));
+        for (var i = 0; i + 1 < names.Count; i += 2)
+            choices.Add(new InputChoice(i, true, $"{i + 1}+{i + 2}: stereo"));
+        if (!choices.Any(c => c.First == track.Input && c.IsStereo == track.IsInputStereo))
+            choices.Add(new InputChoice(track.Input, track.IsInputStereo, track.IsInputStereo ? $"{track.Input + 1}+{track.Input + 2}" : $"{track.Input + 1}"));
+        return choices;
+    }
+
+    /// <summary>A track has been armed or monitored, or stopped being.</summary>
+    public void OnInputsUsed(bool isUsed)
+    {
+        if (isUsed && !IsAsio)
+            Status = NeedsAsio;
+        else if (isUsed)
+            StartDevice();
+        UpdateRoutes();
+    }
+
+    /// <summary>Opens the driver's own settings.</summary>
+    public void ShowControlPanel()
+    {
+        if (!StartDevice())
+            return;
+        try
+        {
+            (output as AsioAudio)?.ShowControlPanel();
+        }
+        catch (Exception ex)
+        {
+            Status = "Could not open the driver's settings: " + ex.Message;
+        }
+    }
+
+    /// <summary>Records the armed tracks from the playhead, or stops.</summary>
+    public async Task ToggleRecordingAsync()
+    {
+        if (IsRecording)
+        {
+            StopRecording();
+            return;
+        }
+        if (IsBusy || !IsReady)
+            return;
+        var armed = Tracks.Where(t => t.IsArmed).ToArray();
+        if (!IsAsio || armed.Length == 0)
+        {
+            Status = !IsAsio ? NeedsAsio : "Arm a track first, with the red button beside it.";
+            return;
+        }
+        if (!StartDevice() || output.Live is not { } live)
+            return;
+        if (armed.FirstOrDefault(t => t.Route.Right >= live.Inputs.Length) is { } wrong)
+        {
+            Status = $"Choose another input for {wrong.Name}. This device doesn't have that one.";
+            return;
+        }
+        FinishAdjusting();
+        // The audio thread has to stop before it can start again with a count-in.
+        player.Stop();
+        for (var i = 0; player.IsRunning && i < 100; i++)
+            await Task.Delay(10);
+        if (IsRecording || !IsReady || output.Live != live || player.IsRunning)
+            return;
+
+        var countIn = HasCountIn ? (int)Math.Round(new TimeGrid(Project).FramesPerBar) : 0;
+        var latency = output.Latency + (long)Math.Round(RecordingOffset * Project.SampleRate / 1000);
+        recordingStart = player.Position;
+        if (!TryFile("record", () => recorder = new Recorder(folder.Folder, Project.SampleRate,
+            armed.Select(t => (Project.Tracks.First(x => x.Id == t.Id), t.Route)), recordingStart, countIn, latency)))
+            return;
+        live.Recorder = recorder;
+        player.Play(countIn);
+        Status = armed.Length == 1 ? $"Recording {armed[0].Name}." : $"Recording {armed.Length} tracks.";
+        NotifyRecording();
+    }
+
+    /// <summary>Ends any recording, and adds it to the project. The playhead goes back to where it began.</summary>
+    public void StopRecording()
+    {
+        if (recorder is not { } ending)
+            return;
+        recorder = null;
+        if (output.Live is { } live)
+            live.Recorder = null;
+        player.Stop();
+        var takes = ending.Finish();
+        ending.Dispose();
+        if (takes.Count > 0)
+        {
+            Do("Record", p => p.AddTakes(takes));
+            SelectedClipId = takes[0].Clip.Id;
+        }
+        TryFile("tidy up", () => Recorder.ForgetNotes(folder.Folder));
+        Status = ending.Problem is { } problem ? "The recording stopped early, as it couldn't be saved: " + problem
+            : ending.LostFrames > 0 ? $"Recorded, but the disk was too slow, so {Seconds(ending.LostFrames)} is silent."
+            : takes.Count == 0 ? "Stopped before there was anything to keep."
+            : "Recorded. Press Play to hear it, or undo to try again.";
+        NotifyRecording();
+        Seek(recordingStart);
+    }
+
+    /// <summary>The clips being recorded, as they are so far.</summary>
+    public IEnumerable<(Guid Track, Clip Clip, Func<long, long, Peak> FindPeak)> GetRecordingProgress() => recorder?.GetProgress() ?? [];
+
+    /// <summary>Finds the recordings and converted files that no clip uses, now or in the last save.</summary>
+    public IReadOnlyList<FileInfo> FindUnusedFiles()
+    {
+        IReadOnlyList<FileInfo> files = [];
+        if (IsRecording || IsBusy)
+            Status = "Wait for the recording, import or export to finish.";
+        else if (TryFile("look for unused files", () => files = folder.FindUnused(Project, savedProject)) && files.Count == 0)
+            Status = "There are no unused recordings."
+                + (!folder.IsUnsaved && HasUnsavedChanges ? " If you have just deleted some, save the project first." : "");
+        return files;
+    }
+
+    /// <summary>Sends unused files to the Recycle Bin. Nothing can be undone after that, as it might need one of them.</summary>
+    public void RemoveUnusedFiles(IReadOnlyList<FileInfo> files)
+    {
+        FinishAdjusting();
+        history.Clear();
+        NotifyHistory();
+        var removed = 0;
+        foreach (var file in files)
+        {
+            if (TryFile("remove a file", () => recycle(file.FullName)))
+                removed++;
+        }
+        if (removed == files.Count)
+            Status = removed == 1 ? "Moved 1 file to the Recycle Bin." : $"Moved {removed} files to the Recycle Bin.";
+    }
 
     /// <summary>Splits the selected clip where the playhead is, or every clip there if none is selected.</summary>
     public void Split()
@@ -289,6 +509,9 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     public void Seek(long frame)
     {
+        // A recording has to stay lined up with what it began with.
+        if (IsRecording)
+            return;
         player.Seek(frame);
         UpdatePosition();
         ShowPlayhead();
@@ -374,6 +597,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     /// <returns>Whether it worked.</returns>
     public async Task<bool> SaveAsync(string path)
     {
+        StopRecording();
         if (IsBusy)
         {
             Status = "Wait for the import or export to finish.";
@@ -438,8 +662,15 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             return;
         await CloseAsync(discard);
         Use(opened!, project!);
-        View.Fit();
         Status = isUnsaved ? "Reopened the project that wasn't saved." : $"Opened {Name}.";
+        var interrupted = Recorder.FindInterrupted(folder.Folder, Project.SampleRate);
+        if (interrupted.Count > 0)
+        {
+            Do("Recover recording", p => p.AddTakes(interrupted));
+            Status = $"Opened {Name}, and recovered what was being recorded when the app closed.";
+        }
+        TryFile("tidy up", () => Recorder.ForgetNotes(folder.Folder));
+        View.Fit();
     }
 
     public IReadOnlyList<string> FindAbandoned() => ProjectFolder.FindAbandoned(unsavedFolder);
@@ -450,6 +681,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     /// <summary>Stops everything and lets go of the project. Nothing else can be used until another is opened.</summary>
     public async Task CloseAsync(bool discard)
     {
+        StopRecording();
         FinishAdjusting();
         working?.Cancel();
         await work;
@@ -462,6 +694,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         clock.Stop();
+        recorder?.Dispose();
         output.Dispose();
         player.Dispose();
         Waveforms.Dispose();
@@ -485,11 +718,46 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     private void StartPlayer()
     {
-        player = new ProjectPlayer(Project, folder.Folder);
+        player = new ProjectPlayer(Project, folder.Folder) { HasMetronome = HasMetronome };
         problems = 0;
-        output = new AudioOutput(player);
-        output.Stopped += OnOutputStopped;
+        CreateDevice();
         IsReady = true;
+        if (Tracks.Any(t => t.IsMonitored))
+            StartDevice();
+    }
+
+    private void CreateDevice()
+    {
+        output = settings.AsioDriver is { } driver ? new AsioAudio(player, driver) : new WindowsAudio(player);
+        output.Stopped += OnOutputStopped;
+        output.Interrupted += OnOutputInterrupted;
+        NotifyDevice();
+    }
+
+    private bool StartDevice()
+    {
+        try
+        {
+            output.Start();
+            UpdateRoutes();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Status = "Could not open the audio device: " + ex.Message;
+            return false;
+        }
+        finally
+        {
+            NotifyDevice();
+        }
+    }
+
+    /// <summary>Tells the audio thread which inputs go to which tracks.</summary>
+    private void UpdateRoutes()
+    {
+        if (output.Live is { } live)
+            live.Routes = [.. Tracks.Select(t => t.Route).Where(r => r.Right < live.Inputs.Length)];
     }
 
     private async Task StopUsingFilesAsync()
@@ -507,21 +775,24 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         // From the end, there would be nothing to hear.
         if (player.Position >= Project.Length)
             Seek(0);
-        try
-        {
-            output.Start();
+        if (StartDevice())
             player.Play();
-        }
-        catch (Exception ex)
-        {
-            Status = "Could not open the audio output: " + ex.Message;
-        }
     }
 
     private void OnOutputStopped(Exception? problem)
     {
         IsPlaying = false;
-        Status = "The audio output stopped. Press Play to start it again. " + problem?.Message;
+        Status = "The audio device stopped. Press Play to start it again. " + problem?.Message;
+        NotifyDevice();
+    }
+
+    /// <summary>The driver's settings are changing. It will carry on playing afterwards.</summary>
+    private void OnOutputInterrupted()
+    {
+        if (!IsRecording)
+            return;
+        StopRecording();
+        Status = "The recording ended because the driver's settings changed.";
     }
 
     private void OnProjectChanged()
@@ -565,6 +836,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
         if (SelectedClip == null)
             selectedClip = null;
+        UpdateRoutes();
         View.Length = Project.Length;
         Master.Refresh();
         foreach (var name in new[] { nameof(Tempo), nameof(BeatsPerBar), nameof(Format), nameof(PositionText) })
@@ -580,6 +852,24 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         foreach (var name in new[] { nameof(HasSelection), nameof(SelectedClipName), nameof(SelectedClipText) })
             Notify(name);
     }
+
+    private void NotifyRecording()
+    {
+        Notify(nameof(IsRecording));
+        Notify(nameof(IsPlaying));
+        View.Length = Project.Length;
+        ClipsChanged?.Invoke();
+    }
+
+    private void NotifyDevice()
+    {
+        foreach (var name in new[] { nameof(Device), nameof(DeviceText), nameof(IsAsio) })
+            Notify(name);
+        foreach (var track in Tracks)
+            track.RefreshInputs();
+    }
+
+    private void SaveSettings() => settings.Save(settingsPath);
 
     private void NotifyHistory()
     {
@@ -597,6 +887,9 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             dropouts = player.Dropouts;
             Notify(nameof(DropoutText));
         }
+        ShowInputs();
+        if (recorder?.Problem != null)
+            StopRecording();
         if (player.Problems is var found && found.Count != problems)
         {
             if (found.Count > problems)
@@ -608,8 +901,25 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         // Follow it, unless the user has scrolled away.
         if (wasShowing)
             ShowPlayhead();
+        if (IsRecording)
+        {
+            View.Length = Math.Max(Project.Length, position);
+            ClipsChanged?.Invoke();
+            return;
+        }
         if (last < Project.Length && position >= Project.Length)
             IsPlaying = false;
+    }
+
+    private void ShowInputs()
+    {
+        // Two tracks can share an input, so each peak can only be taken once.
+        var live = output.Live;
+        var peaks = live == null ? [] : new float[live.Inputs.Length];
+        for (var i = 0; i < peaks.Length; i++)
+            peaks[i] = live!.TakePeak(i);
+        foreach (var track in Tracks)
+            track.ShowInput(track.Route.Right < peaks.Length ? Math.Max(peaks[track.Route.Left], peaks[track.Route.Right]) : 0);
     }
 
     private void ShowPlayhead()
@@ -622,9 +932,9 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     /// <summary>Does something slow with files, one at a time.</summary>
     private async Task WorkAsync(Func<CancellationToken, Task> action)
     {
-        if (IsBusy)
+        if (IsBusy || IsRecording)
         {
-            Status = "Wait for the import or export to finish.";
+            Status = "Wait for the recording, import or export to finish.";
             return;
         }
         using var cancellation = working = new CancellationTokenSource();

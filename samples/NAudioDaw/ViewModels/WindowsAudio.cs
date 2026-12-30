@@ -1,19 +1,34 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Windows.Threading;
 using NAudio.Wave;
+using NAudioDaw.Engine;
 
 namespace NAudioDaw.ViewModels;
 
-/// <summary>Plays through the default output, which is opened the first time that it's needed.</summary>
-public sealed class AudioOutput(ISampleProvider source) : IDisposable
+/// <summary>Plays through the default Windows output. It can't record.</summary>
+public sealed class WindowsAudio(ISampleProvider source) : IAudioDevice
 {
     private const int LatencyMs = 50;
 
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private WasapiPlayer? player;
 
-    /// <summary>Raised if the device is unplugged. The next <see cref="Start"/> opens the new default.</summary>
+    public event Action? Interrupted
+    {
+        add { }
+        remove { }
+    }
+
     public event Action<Exception?>? Stopped;
+
+    public IReadOnlyList<string> Inputs => [];
+
+    public LiveAudio? Live => null;
+
+    public int Latency => 0;
+
+    public string Description => "The Windows output can play, but not record.";
 
     public void Start()
     {

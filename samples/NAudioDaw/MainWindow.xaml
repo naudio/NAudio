@@ -133,6 +133,8 @@
                         <Separator />
                         <MenuItem Header="_Import audio..." Click="OnImport" InputGestureText="Ctrl+I" />
                         <MenuItem Header="_Export mix..." Click="OnExport" InputGestureText="Ctrl+E" />
+                        <Separator />
+                        <MenuItem Header="_Clean up unused recordings..." Click="OnCleanUp" />
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
@@ -155,6 +157,21 @@
                     </TextBlock.Style>
                 </TextBlock>
             </ToggleButton>
+            <Button Click="OnRecord" Width="82" Margin="4,0,0,0" ToolTip="Record the armed tracks from the playhead (R)">
+                <TextBlock>
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="&#x25CF; Record" />
+                            <Setter Property="Foreground" Value="#FFF0766E" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                    <Setter Property="Text" Value="&#x25A0; Stop" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Button>
             <TextBlock Style="{StaticResource Reading}" Text="{Binding PositionText}" MinWidth="70" Margin="16,0,0,0" ToolTip="Bar and beat" />
             <TextBlock Style="{StaticResource Reading}" Text="{Binding TimeText}" MinWidth="80" ToolTip="Minutes and seconds" />
             <Separator Style="{StaticResource Space}" />
@@ -165,9 +182,29 @@
             <TextBlock Style="{StaticResource Caption}" Text="Snap to" Margin="14,0,6,0" />
             <ComboBox ItemsSource="{Binding GridSizes}" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Grid}" Width="90"
                       DropDownClosed="OnDropDownClosed" AutomationProperties.Name="Snap to" ToolTip="Hold Alt while dragging to turn this off" />
-            <Button DockPanel.Dock="Right" Content="Fit" Click="OnFit" ToolTip="Show the whole project (F)" Margin="4,0,0,0" />
-            <Button DockPanel.Dock="Right" Content="+" Click="OnZoomIn" ToolTip="Zoom in (+, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom in" Margin="4,0,0,0" />
-            <Button DockPanel.Dock="Right" Content="&#x2212;" Click="OnZoomOut" ToolTip="Zoom out (-, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom out" />
+            <ToggleButton Style="{StaticResource LitToggle}" Content="Click" IsChecked="{Binding HasMetronome}" Margin="14,0,0,0" ToolTip="Hear a metronome. It is never recorded or exported." />
+            <ToggleButton Style="{StaticResource LitToggle}" Content="Count in" IsChecked="{Binding HasCountIn}" Margin="4,0,0,0" ToolTip="Count one bar in before recording" />
+            <ToggleButton x:Name="AudioButton" DockPanel.Dock="Right" Style="{StaticResource ButtonLook}" Content="Audio" ToolTip="Choose what to play through and record from" />
+            <Popup PlacementTarget="{Binding ElementName=AudioButton}" IsOpen="{Binding IsChecked, ElementName=AudioButton}" StaysOpen="False" AllowsTransparency="True">
+                <Border Background="{StaticResource Panel}" BorderBrush="#FF55505A" BorderThickness="1" CornerRadius="8" Padding="14" Width="340" Margin="0,4,0,0"
+                        TextElement.Foreground="{StaticResource Text}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Caption}" Text="Play and record with" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" AutomationProperties.Name="Audio device" />
+                        <TextBlock Text="{Binding DeviceText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                        <StackPanel Visibility="{Binding IsAsio, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="Driver settings..." Click="OnControlPanel" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Change the buffer size in the driver's own window" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <TextBlock Style="{StaticResource Caption}" Text="Move recordings earlier by" />
+                                <TextBox Text="{Binding RecordingOffset, UpdateSourceTrigger=LostFocus, StringFormat=0.##}" Width="50" Background="#FF0D0C0E" AutomationProperties.Name="Recording offset in milliseconds" />
+                                <TextBlock Style="{StaticResource Caption}" Text="ms" Margin="4,0,0,0" />
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource DimText}" Margin="0,4,0,0"
+                                       Text="The latency above is already allowed for. Only change this if your recordings are late, or use a minus if they are early." />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Popup>
         </DockPanel>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -205,7 +242,7 @@
 
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="236" />
+                <ColumnDefinition Width="284" />
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -214,13 +251,18 @@
                 <RowDefinition />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Button Content="+ Track" Click="OnAddTrack" HorizontalAlignment="Left" Padding="10,2" Margin="0,0,0,4" ToolTip="Add an empty track" />
+            <DockPanel LastChildFill="False" Margin="0,0,6,4">
+                <Button Content="+ Track" Click="OnAddTrack" Padding="10,2" ToolTip="Add an empty track" />
+                <Button DockPanel.Dock="Right" Content="Fit" Click="OnFit" Padding="8,2" ToolTip="Show the whole project (F)" Margin="3,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="+" Click="OnZoomIn" Padding="8,2" ToolTip="Zoom in (+, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom in" Margin="3,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="&#x2212;" Click="OnZoomOut" Padding="8,2" ToolTip="Zoom out (-, or Ctrl and the mouse wheel)" AutomationProperties.Name="Zoom out" />
+            </DockPanel>
             <controls:TimelineRuler Grid.Column="1" x:Name="Ruler" ToolTip="Click to move the playhead" ToolTipService.InitialShowDelay="1500" />
 
             <ScrollViewer Grid.Row="1" Grid.ColumnSpan="3" x:Name="TrackScroll" VerticalScrollBarVisibility="Visible" PreviewMouseWheel="OnTimelineWheel" Focusable="False">
                 <Grid MinHeight="{Binding ViewportHeight, ElementName=TrackScroll}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="284" />
                         <ColumnDefinition />
                     </Grid.ColumnDefinitions>
                     <!-- The space at the bottom is somewhere to drop files for a new track. -->
@@ -230,14 +272,20 @@
                                 <Border Height="92" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,0,1,1">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Width="5" Background="{Binding Colour}" />
+                                        <shared:LevelMeter DockPanel.Dock="Left" Width="5" Margin="3,5,0,5" Level="{Binding InputLevel}" ToolTip="The level of the input, while it is armed or being listened to" />
                                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding Pan}" VerticalAlignment="Center" />
                                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource LabelledKnob}" Content="{Binding Level}" VerticalAlignment="Center" />
-                                        <DockPanel Margin="5,7,0,8" LastChildFill="False">
+                                        <DockPanel Margin="4,3,0,4" LastChildFill="False">
                                             <TextBox DockPanel.Dock="Top" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" ToolTip="Click to rename the track" AutomationProperties.Name="Track name" />
-                                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
-                                                <ToggleButton Style="{StaticResource MuteToggle}" Content="M" IsChecked="{Binding IsMuted}" Padding="7,3" ToolTip="Mute" AutomationProperties.Name="Mute" />
-                                                <ToggleButton Style="{StaticResource LitToggle}" Content="S" IsChecked="{Binding IsSoloed}" Padding="8,3" Margin="3,0,0,0" ToolTip="Solo" AutomationProperties.Name="Solo" />
-                                                <Button Content="&#x2715;" Command="{Binding RemoveCommand}" Padding="7,3" Margin="3,0,0,0" ToolTip="Remove the track" AutomationProperties.Name="Remove track" />
+                                            <DockPanel DockPanel.Dock="Bottom">
+                                                <ToggleButton DockPanel.Dock="Left" Style="{StaticResource MuteToggle}" Content="&#x25CF;" IsChecked="{Binding IsArmed}" Padding="5,2" ToolTip="Arm: record this track" AutomationProperties.Name="Arm" />
+                                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource LitToggle}" Content="In" IsChecked="{Binding IsMonitored}" Padding="4,2" Margin="2,0,0,0" ToolTip="Listen to the input through this track. Use headphones if it is a microphone, and turn off direct monitoring." AutomationProperties.Name="Listen to the input" />
+                                                <ComboBox ItemsSource="{Binding Inputs}" SelectedItem="{Binding Input}" DisplayMemberPath="Name" Padding="4,1" FontSize="11" Margin="2,0,0,0" DropDownClosed="OnDropDownClosed" ToolTip="Which input to record" AutomationProperties.Name="Input" />
+                                            </DockPanel>
+                                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,0,0,3">
+                                                <ToggleButton Style="{StaticResource MuteToggle}" Content="M" IsChecked="{Binding IsMuted}" Padding="7,2" ToolTip="Mute" AutomationProperties.Name="Mute" />
+                                                <ToggleButton Style="{StaticResource LitToggle}" Content="S" IsChecked="{Binding IsSoloed}" Padding="8,2" Margin="3,0,0,0" ToolTip="Solo" AutomationProperties.Name="Solo" />
+                                                <Button Content="&#x2715;" Command="{Binding RemoveCommand}" Padding="7,2" Margin="3,0,0,0" ToolTip="Remove the track" AutomationProperties.Name="Remove track" />
                                             </StackPanel>
                                         </DockPanel>
                                     </DockPanel>

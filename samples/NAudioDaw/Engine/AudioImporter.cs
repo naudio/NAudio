@@ -66,7 +66,8 @@ public static class AudioImporter
         return (converted, frames);
     }
 
-    private static string MakeUnique(string folder, string name)
+    /// <summary>Finds a name for a WAV file that isn't taken.</summary>
+    internal static string MakeUnique(string folder, string name)
     {
         var path = Path.Combine(folder, name + ".wav");
         for (var i = 2; File.Exists(path); i++)

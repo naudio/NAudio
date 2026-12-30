@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -33,6 +34,18 @@ public static class ProjectEdits
 
     public static Project AddClip(this Project project, Guid track, Clip clip) =>
         project.ChangeTrack(track, t => t with { Clips = t.Clips.Add(clip) });
+
+    /// <summary>Adds what has been recorded. If a track has been removed since then, it gets a new one.</summary>
+    public static Project AddTakes(this Project project, IEnumerable<(Take Take, Clip Clip)> takes)
+    {
+        foreach (var (take, clip) in takes)
+        {
+            project = project.Tracks.Any(t => t.Id == take.Track)
+                ? project.AddClip(take.Track, clip)
+                : project.AddTrack(new Track(take.TrackName) { Clips = [clip] });
+        }
+        return project;
+    }
 
     public static Project RemoveClip(this Project project, Guid clip) => project.ReplaceClip(clip, _ => []);
 

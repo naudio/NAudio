@@ -43,6 +43,12 @@ public sealed record Track(string Name)
 
     public bool IsMuted { get; init; }
 
+    /// <summary>The first input to record from, starting at zero.</summary>
+    public int Input { get; init; }
+
+    /// <summary>Record from the input after it as well.</summary>
+    public bool IsInputStereo { get; init; }
+
     /// <summary>While any track is soloed, only those that are can be heard. This overrides muting.</summary>
     public bool IsSoloed { get; init; }
 }

@@ -35,8 +35,10 @@ internal sealed class Mixer
     /// <param name="next">What to play.</param>
     /// <param name="old">What was playing before.</param>
     /// <param name="faded">The number of frames since the change.</param>
+    /// <param name="live">Has the inputs of any tracks that are being monitored.</param>
+    /// <param name="liveOffset">Where these frames start in the inputs.</param>
     /// <returns>False if some of the audio wasn't in memory. That part is silent.</returns>
-    public bool Render(Span<float> output, in Voice next, in Voice old, int faded)
+    public bool Render(Span<float> output, in Voice next, in Voice old, int faded, LiveAudio? live = null, int liveOffset = 0)
     {
         output.Clear();
         if (next.Plan == null)
@@ -68,6 +70,7 @@ internal sealed class Mixer
                 if (before != null)
                     complete &= AddFaded(mix, before, old, false);
             }
+            live?.AddMonitor(mix, track.State, liveOffset);
             AddToOutput(output, mix, track);
         }
         if (isFading && old.Plan != null && old.Plan != next.Plan)

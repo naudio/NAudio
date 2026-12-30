@@ -23,6 +23,7 @@ public sealed class TimelineLanes : TimelineElement
     private static readonly Brush Label = MakeBrush(0x12, 0x11, 0x13);
     private static readonly Brush Missing = MakeBrush(0xE0, 0x50, 0x3F);
     private static readonly Brush Hint = MakeBrush(0x8C, 0x86, 0x7E);
+    private static readonly Brush Recording = MakeBrush(0xE8, 0x5A, 0x50);
     private static readonly Pen BarLine = MakePen(MakeBrush(0x3E, 0x3B, 0x42));
     private static readonly Pen BeatLine = MakePen(MakeBrush(0x25, 0x23, 0x28));
     private static readonly Pen TrackLine = MakePen(MakeBrush(0x3A, 0x37, 0x3A));
@@ -177,6 +178,11 @@ public sealed class TimelineLanes : TimelineElement
             foreach (var clip in tracks[i].Clips)
                 DrawClip(dc, studio, clip, i);
             dc.Pop();
+            foreach (var (track, clip, findPeak) in studio.GetRecordingProgress())
+            {
+                if (track == tracks[i].Id)
+                    DrawRecording(dc, studio.View, clip, findPeak, i);
+            }
             var y = (i + 1) * TrackHeight - 0.5;
             dc.DrawLine(TrackLine, new Point(0, y), new Point(ActualWidth, y));
         }
@@ -213,7 +219,7 @@ public sealed class TimelineLanes : TimelineElement
 
     private void DrawClip(DrawingContext dc, StudioViewModel studio, Clip clip, int track)
     {
-        var box = GetBox(studio, clip, track);
+        var box = GetBox(studio.View, clip, track);
         if (box.Right < 0 || box.Left > ActualWidth)
             return;
         // Clips can be millions of pixels long when zoomed in, which is too much for WPF.
@@ -226,7 +232,7 @@ public sealed class TimelineLanes : TimelineElement
         dc.Pop();
         dc.DrawRoundedRectangle(hasFailed ? Missing : colour, null, new Rect(visible.X, visible.Y, visible.Width, NameHeight), 3, 3);
         if (waveform != null)
-            DrawWaveform(dc, studio.View, clip, waveform, colour, visible, box.Top + NameHeight, box.Height - NameHeight);
+            DrawWaveform(dc, studio.View, clip, waveform.Find, colour, visible, box.Top + NameHeight, box.Height - NameHeight);
         DrawFades(dc, studio.View, clip, box);
         if (clip.Id == studio.SelectedClipId)
             dc.DrawRoundedRectangle(null, Selected, visible, 3, 3);
@@ -242,8 +248,20 @@ public sealed class TimelineLanes : TimelineElement
         dc.DrawText(name, new Point(left, box.Top + 0.5));
     }
 
+    private void DrawRecording(DrawingContext dc, TimeView view, Clip clip, Func<long, long, Peak> findPeak, int track)
+    {
+        var box = GetBox(view, clip, track);
+        var visible = Rect.Intersect(box, new Rect(-10, box.Top, ActualWidth + 20, box.Height));
+        if (visible.IsEmpty)
+            return;
+        dc.PushOpacity(0.3);
+        dc.DrawRoundedRectangle(Recording, null, visible, 3, 3);
+        dc.Pop();
+        DrawWaveform(dc, view, clip, findPeak, Recording, visible, box.Top + NameHeight, box.Height - NameHeight);
+    }
+
     /// <summary>As it will sound, with the gain and fades.</summary>
-    private static void DrawWaveform(DrawingContext dc, TimeView view, Clip clip, WaveformPeaks waveform, Brush colour, Rect visible, double top, double height)
+    private static void DrawWaveform(DrawingContext dc, TimeView view, Clip clip, Func<long, long, Peak> findPeak, Brush colour, Rect visible, double top, double height)
     {
         var first = (int)Math.Floor(Math.Max(visible.Left, 0));
         var count = (int)Math.Ceiling(visible.Right) - first;
@@ -261,7 +279,7 @@ public sealed class TimelineLanes : TimelineElement
                 var from = (long)((first + i + view.Scroll) * view.FramesPerPixel) - clip.Start;
                 var to = Math.Min(clip.Length, from + (long)view.FramesPerPixel);
                 from = Math.Max(0, from);
-                var peak = from < to ? waveform.Find(clip.Offset + from, clip.Offset + to) : default;
+                var peak = from < to ? findPeak(clip.Offset + from, clip.Offset + to) : default;
                 var scale = gain * GetFade(clip, (from + to) / 2) * height / 2;
                 context.LineTo(new Point(first + i, middle - Math.Clamp(peak.High * scale, -height / 2, height / 2) - 0.4), true, false);
                 bottoms[i] = new Point(first + i, middle - Math.Clamp(peak.Low * scale, -height / 2, height / 2) + 0.4);
@@ -292,10 +310,10 @@ public sealed class TimelineLanes : TimelineElement
 
     private static bool HasFadeHandles(Rect box) => box.Width > 40;
 
-    private static Rect GetBox(StudioViewModel studio, Clip clip, int track)
+    private static Rect GetBox(TimeView view, Clip clip, int track)
     {
-        var left = studio.View.ToX(clip.Start);
-        return new Rect(left, track * TrackHeight + Gap, Math.Max(2, studio.View.ToX(clip.End) - left), TrackHeight - Gap * 2 - 1);
+        var left = view.ToX(clip.Start);
+        return new Rect(left, track * TrackHeight + Gap, Math.Max(2, view.ToX(clip.End) - left), TrackHeight - Gap * 2 - 1);
     }
 
     /// <summary>Later clips are drawn over earlier ones, so they are found first.</summary>
@@ -306,7 +324,7 @@ public sealed class TimelineLanes : TimelineElement
             return null;
         foreach (var clip in studio.Project.Tracks[index].Clips.Reverse())
         {
-            var box = GetBox(studio, clip, index);
+            var box = GetBox(studio.View, clip, index);
             if (point.X < box.Left - 2 || point.X > box.Right + 2)
                 continue;
             if (HasFadeHandles(box) && Math.Abs(point.Y - box.Top - NameHeight) <= EdgeReach)

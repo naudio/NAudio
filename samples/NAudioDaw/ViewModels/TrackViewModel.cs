@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Media;
 using NAudioDaw.Engine;
 using NAudioSamples.Shared;
@@ -17,6 +19,9 @@ public sealed class TrackViewModel : ObservableObject
     private readonly StudioViewModel studio;
     private Track track;
     private int index;
+    private bool isArmed;
+    private bool isMonitored;
+    private double inputLevel;
 
     public TrackViewModel(StudioViewModel studio, Track track, int index)
     {
@@ -63,6 +68,65 @@ public sealed class TrackViewModel : ObservableObject
         set => studio.Do(value ? "Solo" : "Unsolo", p => p.ChangeTrack(Id, t => t with { IsSoloed = value }));
     }
 
+    /// <summary>It will be recorded. This and <see cref="IsMonitored"/> aren't part of the project.</summary>
+    public bool IsArmed
+    {
+        get => isArmed;
+        set
+        {
+            if (!studio.IsRecording && Set(ref isArmed, value))
+                studio.OnInputsUsed(value);
+            Notify();
+        }
+    }
+
+    /// <summary>Its input can be heard.</summary>
+    public bool IsMonitored
+    {
+        get => isMonitored;
+        set
+        {
+            if (Set(ref isMonitored, value))
+                studio.OnInputsUsed(value);
+        }
+    }
+
+    public IReadOnlyList<InputChoice> Inputs => studio.GetInputs(track);
+
+    public InputChoice? Input
+    {
+        get => Inputs.First(i => i.First == track.Input && i.IsStereo == track.IsInputStereo);
+        set
+        {
+            // The list sets it to null while it is being replaced.
+            if (value != null && !studio.IsRecording && (value.First != track.Input || value.IsStereo != track.IsInputStereo))
+                studio.Do("Change input", p => p.ChangeTrack(Id, t => t with { Input = value.First, IsInputStereo = value.IsStereo }));
+            Notify();
+        }
+    }
+
+    public InputRoute Route => new(Id, track.Input, track.Input + (track.IsInputStereo ? 1 : 0), isMonitored);
+
+    /// <summary>From 0 to 1.</summary>
+    public double InputLevel
+    {
+        get => inputLevel;
+        private set => Set(ref inputLevel, value);
+    }
+
+    /// <summary>Shows a new peak at once, and then lets it fall.</summary>
+    public void ShowInput(float peak)
+    {
+        var level = isArmed || isMonitored ? Math.Clamp(1 + 20 * Math.Log10(Math.Max(peak, 1e-6)) / 60, 0, 1) : 0;
+        InputLevel = Math.Max(level, inputLevel - 0.03);
+    }
+
+    public void RefreshInputs()
+    {
+        Notify(nameof(Inputs));
+        Notify(nameof(Input));
+    }
+
     public static Brush GetColour(int index) => Colours[index % Colours.Length];
 
     public void Refresh(Track newTrack, int newIndex)
@@ -83,3 +147,6 @@ public sealed class TrackViewModel : ObservableObject
         return brush;
     }
 }
+
+/// <summary>An input, or two together for stereo.</summary>
+public sealed record InputChoice(int First, bool IsStereo, string Name);

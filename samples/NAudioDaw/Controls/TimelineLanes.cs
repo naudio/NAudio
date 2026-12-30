@@ -8,7 +8,7 @@ using NAudioDaw.ViewModels;
 
 namespace NAudioDaw.Controls;
 
-/// <summary>Draws the clips, and lets the mouse move, trim and fade them.</summary>
+/// <summary>Draws the clips, and lets the mouse move, copy, trim and fade them.</summary>
 public sealed class TimelineLanes : TimelineElement
 {
     public const double TrackHeight = 92;
@@ -69,6 +69,13 @@ public sealed class TimelineLanes : TimelineElement
         if (hadMoved)
             Studio?.CancelDrag();
         return true;
+    }
+
+    /// <summary>Ctrl or Alt has been pressed or let go, which can change what a drag does.</summary>
+    public void UpdateDrag()
+    {
+        if (drag is { HasMoved: true })
+            DragTo(drag.To);
     }
 
     protected override void Connect(StudioViewModel studio)
@@ -138,9 +145,18 @@ public sealed class TimelineLanes : TimelineElement
             };
             return;
         }
-        if (!drag.HasMoved && (point - drag.From).Length < DragThreshold)
+        if (drag.HasMoved || (point - drag.From).Length >= DragThreshold)
+            DragTo(point);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e) => UpdateDrag();
+
+    private void DragTo(Point point)
+    {
+        if (Studio is not { } studio || drag == null)
             return;
         drag.HasMoved = true;
+        drag.To = point;
         if (point.X < 0 || point.X > ActualWidth)
             studio.View.Scroll += point.X < 0 ? -20 : 20;
         var (clip, part, _, fromFrame) = drag;
@@ -151,7 +167,10 @@ public sealed class TimelineLanes : TimelineElement
             (by, grid) = (0, GridSize.Off);
         var tracks = studio.Project.Tracks;
         var track = tracks[(int)Math.Clamp(point.Y / TrackHeight, 0, tracks.Length - 1)].Id;
-        studio.PreviewDrag(p => p.DragClip(clip, part, by, grid, track));
+        // Holding Ctrl leaves the original behind.
+        drag.IsCopying = part == ClipPart.Body && Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        Guid? copy = drag.IsCopying ? drag.Copy : null;
+        studio.PreviewDrag(p => p.DragClip(clip, part, by, grid, track, copy));
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -159,14 +178,17 @@ public sealed class TimelineLanes : TimelineElement
         var ended = drag;
         drag = null;
         ReleaseMouseCapture();
-        if (ended is { HasMoved: true })
+        if (ended is { HasMoved: true } && Studio is { } studio)
         {
-            Studio?.CommitDrag(ended.Part switch
+            studio.CommitDrag(ended.Part switch
             {
+                _ when ended.IsCopying => "Copy clip",
                 ClipPart.Body => "Move clip",
                 ClipPart.Start or ClipPart.End => "Trim clip",
                 _ => "Change fade",
             });
+            if (studio.Project.FindClip(ended.Copy) != null)
+                studio.SelectedClipId = ended.Copy;
         }
     }
 
@@ -366,5 +388,12 @@ public sealed class TimelineLanes : TimelineElement
     private sealed record Drag(Guid Clip, ClipPart Part, Point From, long FromFrame)
     {
         public bool HasMoved { get; set; }
+
+        public Point To { get; set; }
+
+        public bool IsCopying { get; set; }
+
+        /// <summary>The ID that a copy will have.</summary>
+        public Guid Copy { get; } = Guid.NewGuid();
     }
 }

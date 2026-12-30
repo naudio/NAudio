@@ -29,15 +29,18 @@ public readonly record struct TimeGrid(int SampleRate, double Tempo, int BeatsPe
     {
         if (size == GridSize.Off)
             return frame;
-        var step = size switch
-        {
-            GridSize.Bar => FramesPerBar,
-            GridSize.HalfBeat => FramesPerBeat / 2,
-            GridSize.QuarterBeat => FramesPerBeat / 4,
-            _ => FramesPerBeat,
-        };
+        var step = GetStep(size);
         // From the start each time, so that rounding doesn't build up.
         return (long)Math.Round(Math.Round(frame / step) * step);
+    }
+
+    /// <summary>The next step, unless it is on one already, give or take the rounding of where clips start and end.</summary>
+    public long SnapForward(long frame, GridSize size)
+    {
+        if (size == GridSize.Off)
+            return frame;
+        var step = GetStep(size);
+        return (long)Math.Round(Math.Ceiling((frame - 2) / step) * step);
     }
 
     /// <summary>The bar and beat, which both count from 1.</summary>
@@ -49,6 +52,14 @@ public readonly record struct TimeGrid(int SampleRate, double Tempo, int BeatsPe
         var bar = (long)Math.Floor((double)beat / BeatsPerBar);
         return $"{bar + 1}.{beat - bar * BeatsPerBar + 1}";
     }
+
+    private double GetStep(GridSize size) => size switch
+    {
+        GridSize.Bar => FramesPerBar,
+        GridSize.HalfBeat => FramesPerBeat / 2,
+        GridSize.QuarterBeat => FramesPerBeat / 4,
+        _ => FramesPerBeat,
+    };
 
     public string FormatTime(long frame)
     {

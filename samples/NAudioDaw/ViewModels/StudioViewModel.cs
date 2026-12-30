@@ -40,6 +40,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? working;
     private Task work = Task.CompletedTask;
     private Guid? selectedClip;
+    private (Clip Clip, Guid Track, string TrackName)? copied;
     private EffectViewModel? selectedEffect;
     private bool isMixerOpen;
     private double masterLeft;
@@ -596,6 +597,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         FinishAdjusting();
         history.Clear();
         NotifyHistory();
+        if (copied is { } c && files.Any(f => string.Equals(f.FullName, GetFullPath(c.Clip), StringComparison.OrdinalIgnoreCase)))
+            copied = null;
         var removed = 0;
         foreach (var file in files)
         {
@@ -625,6 +628,60 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         var before = Project.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
         Do("Duplicate clip", p => p.DuplicateClip(clip.Id));
         SelectedClipId = Project.Tracks.SelectMany(t => t.Clips).First(c => !before.Contains(c.Id)).Id;
+    }
+
+    public void Copy()
+    {
+        if (SelectedClip is not { } clip)
+        {
+            Status = "Select a clip to copy.";
+            return;
+        }
+        var track = Project.Tracks.First(t => t.Clips.Contains(clip));
+        copied = (clip, track.Id, track.Name);
+        Status = $"Copied {clip.DisplayName}. Paste puts it at the playhead.";
+    }
+
+    public void Cut()
+    {
+        Copy();
+        Delete();
+    }
+
+    /// <summary>
+    /// Adds what was copied at the playhead, on the track that it came from. The playhead moves on to
+    /// the next step of the grid after it, ready for another.
+    /// </summary>
+    public void Paste()
+    {
+        if (copied is not { } from)
+        {
+            Status = "Copy a clip first.";
+            return;
+        }
+        var time = new TimeGrid(Project);
+        // Nobody can hit the exact frame while it is moving.
+        var clip = from.Clip with { Id = Guid.NewGuid(), Start = player.IsRunning ? Math.Max(0, time.Snap(Position, Grid)) : Position };
+        Do("Paste clip", p => p.Tracks.Any(t => t.Id == from.Track)
+            ? p.AddClip(from.Track, clip)
+            : p.AddTrack(new Track(from.TrackName) { Clips = [clip] }));
+        SelectedClipId = clip.Id;
+        if (!player.IsRunning)
+            Seek(time.SnapForward(clip.End, Grid));
+    }
+
+    /// <summary>Fills the loop range with copies of the selected clip, or the rest of the project if there isn't one.</summary>
+    public void Repeat(RepeatStep step)
+    {
+        if (SelectedClip is not { } clip)
+            return;
+        var before = Project.Tracks.Sum(t => t.Clips.Length);
+        var range = LoopRange ?? new LoopRange(0, Project.Length);
+        Do("Repeat clip", p => p.RepeatClip(clip.Id, step, range.Start, range.End));
+        var added = Project.Tracks.Sum(t => t.Clips.Length) - before;
+        Status = added > 0 ? $"Added {(added == 1 ? "1 copy" : $"{added} copies")} of {clip.DisplayName}."
+            : LoopRange != null ? "There is no room for more copies after the clip in the loop range."
+            : "There is no room for more copies before the end of the project. Drag along the bar numbers to choose a range to fill.";
     }
 
     public void Delete()
@@ -837,6 +894,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         history = new UndoHistory(project);
         history.Changed += OnProjectChanged;
         selectedClip = null;
+        copied = null; // its file could belong to the old project
         SelectedEffect = null;
         // Not through the properties, as the old player has gone.
         (loopRange, isLooping) = (null, false);

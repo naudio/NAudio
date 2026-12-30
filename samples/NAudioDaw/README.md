@@ -13,6 +13,11 @@ will do.
 * Edges and clips snap to the beats. Choose the size of the steps with **Snap to**, or hold Alt to move freely.
 * **S** splits the selected clip at the playhead, or every clip there if none is selected. **Ctrl+D** duplicates it and
   **Delete** removes it.
+* Hold Ctrl while dragging a clip to leave it where it is and drag a copy. **Ctrl+C** copies the selected clip,
+  **Ctrl+X** cuts it, and **Ctrl+V** pastes at the playhead, on the track it came from.
+* Right-click a clip and choose **Repeat every** to add copies at regular steps, such as a snare on beats 2 and 4. They
+  fill the loop range if there is one, or carry on to the end of the project.
+* Copies all share one audio file.
 * Double-click a clip, or press F2, to rename it. Its file keeps its own name.
 * Ctrl and the mouse wheel zoom in and out, Shift and the wheel scroll, and **F** shows the whole project.
 * Everything can be undone, including the mixer. Your audio files are never changed.

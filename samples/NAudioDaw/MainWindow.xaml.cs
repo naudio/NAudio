@@ -88,6 +88,8 @@ public partial class MainWindow : Window
         {
             if (e.Key == Key.Escape)
                 Lanes.CancelDrag();
+            else
+                Lanes.UpdateDrag();
             // Including Alt, which would open the window's menu when it is let go.
             e.Handled = true;
             return;
@@ -106,6 +108,9 @@ public partial class MainWindow : Window
             (_, Key.OemPlus or Key.Add) => () => ZoomBy(ZoomStep),
             (_, Key.OemMinus or Key.Subtract) => () => ZoomBy(1 / ZoomStep),
             (ModifierKeys.Control, Key.D) => Studio.Duplicate,
+            (ModifierKeys.Control, Key.C) => Studio.Copy,
+            (ModifierKeys.Control, Key.X) => Studio.Cut,
+            (ModifierKeys.Control, Key.V) => Studio.Paste,
             (ModifierKeys.Control, Key.Z) => Studio.Undo,
             (ModifierKeys.Control, Key.Y) or (ModifierKeys.Control | ModifierKeys.Shift, Key.Z) => Studio.Redo,
             (ModifierKeys.Control, Key.S) => () => OnSave(this, e),
@@ -301,6 +306,14 @@ public partial class MainWindow : Window
     private void OnSplit(object sender, RoutedEventArgs e) => Studio.Split();
 
     private void OnDuplicate(object sender, RoutedEventArgs e) => Studio.Duplicate();
+
+    private void OnCopy(object sender, RoutedEventArgs e) => Studio.Copy();
+
+    private void OnCut(object sender, RoutedEventArgs e) => Studio.Cut();
+
+    private void OnPaste(object sender, RoutedEventArgs e) => Studio.Paste();
+
+    private void OnRepeat(object sender, RoutedEventArgs e) => Studio.Repeat((RepeatStep)((MenuItem)sender).Tag);
 
     private void OnRename(object sender, RoutedEventArgs e) => RenameClip();
 

@@ -86,6 +86,56 @@ public class ProjectEditTests
     }
 
     [Test]
+    public void ACopyLeavesTheOriginalAndSharesItsFile()
+    {
+        var other = new Track("Other");
+        var both = project.AddTrack(other);
+        var id = Guid.NewGuid();
+        var copied = both.DragClip(Part.Id, ClipPart.Body, 24100, GridSize.Beat, track.Id, id);
+        Assert.That(copied.Tracks[0].Clips, Is.EqualTo(new[] { Part, Part with { Id = id, Start = 24000 } }));
+        Assert.That(both.DragClip(Part.Id, ClipPart.Body, 0, GridSize.Off, track.Id, id), Is.SameAs(both), "it would be on top");
+        var across = both.DragClip(Part.Id, ClipPart.Body, 0, GridSize.Off, other.Id, id);
+        Assert.That((across.Tracks[0].Clips.Single(), across.Tracks[1].Clips.Single()), Is.EqualTo((Part, Part with { Id = id })));
+        Assert.That(both.CopyClip(Part.Id, id, -5, Guid.NewGuid()).FindClip(id)!.Start, Is.Zero);
+    }
+
+    [TestCase(RepeatStep.Beat, 7)]
+    [TestCase(RepeatStep.TwoBeats, 3)]
+    [TestCase(RepeatStep.Bar, 1)]
+    [TestCase(RepeatStep.TwoBars, 0)]
+    public void RepeatsFillUpToTheEnd(RepeatStep step, int copies)
+    {
+        // Neither a beat nor a bar is a whole number of frames.
+        var uneven = project.MoveClip(Part.Id, 0) with { Tempo = 97.3 };
+        var time = new TimeGrid(uneven);
+        var end = (long)Math.Round(time.FramesPerBar * 2);
+        var repeated = uneven.RepeatClip(Part.Id, step, 0, end);
+        var clips = repeated.Tracks[0].Clips;
+        Assert.That(clips, Has.Length.EqualTo(copies + 1));
+        Assert.That(clips.Select(c => c.Start), Is.EqualTo(clips.Select(c => time.Snap(c.Start, GridSize.Beat))));
+        Assert.That(clips.Select(c => c.Id).Distinct().Count(), Is.EqualTo(clips.Length));
+        Assert.That(repeated.RepeatClip(Part.Id, step, 0, end), Is.SameAs(repeated), "they are all there already");
+        // Only the ones in between are new.
+        Assert.That(repeated.RepeatClip(Part.Id, RepeatStep.Beat, 0, end).Tracks[0].Clips, Has.Length.EqualTo(8));
+    }
+
+    [Test]
+    public void RepeatsOnlyFillTheRange()
+    {
+        var snare = project.MoveClip(Part.Id, 24000);
+        Assert.That(snare.RepeatClip(Part.Id, RepeatStep.TwoBeats, 96000, 192000).Tracks[0].Clips.Select(c => c.Start), Is.EqualTo(new long[] { 24000, 120000, 168000 }));
+        Assert.That(snare.RepeatClip(Part.Id, RepeatStep.Beat, 0, 24000), Is.SameAs(snare), "the range is before it");
+    }
+
+    [TestCase(24000, GridSize.Beat, 24000)]
+    [TestCase(24002, GridSize.Beat, 24000)]
+    [TestCase(24003, GridSize.Beat, 48000)]
+    [TestCase(30000, GridSize.Bar, 96000)]
+    [TestCase(30001, GridSize.Off, 30001)]
+    public void SnappingForwardFindsTheNextStep(long frame, GridSize size, long expected) =>
+        Assert.That(new TimeGrid(48000, 120, 4).SnapForward(frame, size), Is.EqualTo(expected));
+
+    [Test]
     public void FadesCannotOverlap()
     {
         var clip = Only(project.SetFades(Part.Id, 400, 900));

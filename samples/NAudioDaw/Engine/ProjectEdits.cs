@@ -15,6 +15,15 @@ public enum ClipPart
     FadeOut,
 }
 
+/// <summary>How far apart to repeat a clip.</summary>
+public enum RepeatStep
+{
+    Beat,
+    TwoBeats,
+    Bar,
+    TwoBars,
+}
+
 /// <summary>The edits that can be made to a project. Each returns a new one, or the same one if there was nothing to do.</summary>
 public static class ProjectEdits
 {
@@ -121,6 +130,57 @@ public static class ProjectEdits
     public static Project DuplicateClip(this Project project, Guid clip) =>
         project.ReplaceClip(clip, c => [c, c with { Id = Guid.NewGuid(), Start = c.End }]);
 
+    /// <summary>Adds a copy of a clip somewhere else, which uses the same file. There is nothing to do if it would be on top of the original.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="clip">The clip to copy.</param>
+    /// <param name="copy">The ID for the copy.</param>
+    /// <param name="start">Where the copy starts.</param>
+    /// <param name="toTrack">The track to put it on, or null for the same one.</param>
+    public static Project CopyClip(this Project project, Guid clip, Guid copy, long start, Guid? toTrack = null)
+    {
+        if (project.FindClip(clip) is not { } original)
+            return project;
+        start = Math.Max(0, start);
+        var from = project.Tracks.First(t => t.Clips.Contains(original)).Id;
+        var to = project.Tracks.Any(t => t.Id == toTrack) ? toTrack!.Value : from;
+        return to == from && start == original.Start ? project : project.AddClip(to, original with { Id = copy, Start = start });
+    }
+
+    /// <summary>Adds copies of a clip after it at regular steps. It leaves out any that are there already.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="clip">The clip to repeat.</param>
+    /// <param name="step">How far apart they start.</param>
+    /// <param name="from">The first place that one can start.</param>
+    /// <param name="to">They all start before this.</param>
+    public static Project RepeatClip(this Project project, Guid clip, RepeatStep step, long from, long to)
+    {
+        // Places on the grid are rounded, so two that should be the same can be a frame or two apart.
+        const int Tolerance = 2;
+        if (project.FindClip(clip) is not { } original)
+            return project;
+        var time = new TimeGrid(project);
+        var frames = step switch
+        {
+            RepeatStep.TwoBeats => time.FramesPerBeat * 2,
+            RepeatStep.Bar => time.FramesPerBar,
+            RepeatStep.TwoBars => time.FramesPerBar * 2,
+            _ => time.FramesPerBeat,
+        };
+        var track = project.Tracks.First(t => t.Clips.Contains(original));
+        var same = track.Clips.Where(c => c.File == original.File && c.Offset == original.Offset).Select(c => c.Start).ToArray();
+        var copies = new List<Clip>();
+        for (var i = 1; ; i++)
+        {
+            // From the original each time, so that rounding doesn't build up.
+            var start = original.Start + (long)Math.Round(i * frames);
+            if (start >= to - Tolerance)
+                break;
+            if (start >= from - Tolerance && !same.Any(s => Math.Abs(s - start) <= Tolerance))
+                copies.Add(original with { Id = Guid.NewGuid(), Start = start });
+        }
+        return copies.Count == 0 ? project : project.ChangeTrack(track.Id, t => t with { Clips = t.Clips.AddRange(copies) });
+    }
+
     /// <summary>Gives a clip a name of its own. An empty one goes back to the name of the file, which never changes.</summary>
     public static Project RenameClip(this Project project, Guid clip, string name) => project.ReplaceClip(clip, c =>
     {
@@ -142,7 +202,8 @@ public static class ProjectEdits
     /// <param name="by">How far it has gone from where it began.</param>
     /// <param name="grid">What to snap to.</param>
     /// <param name="toTrack">The track to move it to, if the whole clip is being dragged.</param>
-    public static Project DragClip(this Project project, Guid clip, ClipPart part, long by, GridSize grid, Guid? toTrack = null)
+    /// <param name="copy">The ID for a copy, to leave the original where it is and drag that instead.</param>
+    public static Project DragClip(this Project project, Guid clip, ClipPart part, long by, GridSize grid, Guid? toTrack = null, Guid? copy = null)
     {
         if (project.FindClip(clip) is not { } original)
             return project;
@@ -153,6 +214,7 @@ public static class ProjectEdits
             ClipPart.End => project.TrimEnd(clip, time.Snap(original.End + by, grid)),
             ClipPart.FadeIn => project.SetFades(clip, Math.Min(original.FadeIn + by, original.Length - original.FadeOut), original.FadeOut),
             ClipPart.FadeOut => project.SetFades(clip, original.FadeIn, original.FadeOut - by),
+            _ when copy is { } id => project.CopyClip(clip, id, time.Snap(original.Start + by, grid), toTrack),
             _ => project.MoveClip(clip, time.Snap(original.Start + by, grid), toTrack),
         };
     }

@@ -58,4 +58,69 @@ public class SendBusTests
         var second = bus.PrepareSend(4);
         foreach (var s in second) Assert.That(s, Is.EqualTo(0f));
     }
+
+    [TestCase(0f, 0.5f)]
+    [TestCase(0.25f, 1f)]
+    [TestCase(2f, 4.5f)]
+    [TestCase(-1f, 0.5f)] // the same as 0
+    public void ReturnGainScalesOnlyTheWetSignal(float gain, float expected)
+    {
+        var bus = new SendBus(new GainEffect(2f)) { ReturnGain = gain };
+        bus.Configure(Stereo, 4);
+        Assert.That(Process(bus, 4), Is.All.EqualTo(expected).Within(1e-6f));
+    }
+
+    [Test]
+    public void ChangingReturnGainWhilePlayingIsSmooth()
+    {
+        var bus = new SendBus(new GainEffect(2f));
+        bus.Configure(Stereo, 480);
+        Assert.That(Process(bus, 480), Is.All.EqualTo(2.5f));
+
+        bus.ReturnGain = 0f;
+        var last = 2.5f;
+        for (var block = 0; block < 10; block++)
+        {
+            var output = Process(bus, 480);
+            for (var i = 0; i < output.Length; i += 2)
+            {
+                Assert.That(output[i + 1], Is.EqualTo(output[i]), "both channels together");
+                Assert.That(last - output[i], Is.InRange(0f, 0.01f));
+                last = output[i];
+            }
+        }
+        Assert.That(last, Is.EqualTo(0.5f), "only the dry signal is left");
+    }
+
+    [Test]
+    public void ResetFinishesAChangeOfReturnGain()
+    {
+        var bus = new SendBus(new GainEffect(2f));
+        bus.Configure(Stereo, 4);
+        Process(bus, 4);
+        bus.ReturnGain = 0f;
+        bus.Reset();
+        Assert.That(Process(bus, 4), Is.All.EqualTo(0.5f));
+    }
+
+    [Test]
+    public void ReturnGainChangedWhileIdleAppliesAtOnce()
+    {
+        var bus = new SendBus(new GainEffect(2f)) { IdleTimeoutFrames = 4 };
+        bus.Configure(Stereo, 4);
+        bus.ReturnGain = 0f;
+        bus.PrepareSend(4);
+        bus.ProcessReturn(new float[8], 4, inputWritten: false);
+        Assert.That(Process(bus, 4), Is.All.EqualTo(0.5f));
+    }
+
+    /// <summary>Sends a steady 1, and adds the return to a mix of 0.5.</summary>
+    private static float[] Process(SendBus bus, int frames)
+    {
+        bus.PrepareSend(frames).Fill(1f);
+        var destination = new float[frames * 2];
+        Array.Fill(destination, 0.5f);
+        bus.ProcessReturn(destination, frames);
+        return destination;
+    }
 }

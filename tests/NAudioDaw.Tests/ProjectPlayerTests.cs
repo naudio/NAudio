@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using NAudioDaw.Engine;
 using NUnit.Framework;
@@ -130,7 +131,11 @@ public sealed class ProjectPlayerTests : IDisposable
         using var player = new ProjectPlayer(project, files.Folder);
         WaitFor(() => player.IsReady);
         player.Play();
-        player.Read(new float[15 * Rate * 2]);
+        // The disk can keep up with this if the mixer hasn't been optimized yet. The disk thread takes
+        // the gate before it loads any more, and the audio thread never does, so holding it stalls the disk.
+        var gate = (Lock)typeof(ProjectPlayer).GetField("gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(player)!;
+        lock (gate)
+            player.Read(new float[15 * Rate * 2]);
         Assert.That(player.Dropouts, Is.GreaterThan(0));
         Assert.That(player.Position, Is.EqualTo(15 * Rate), "it keeps time");
         // The end of the gap is still on its way through the limiter.

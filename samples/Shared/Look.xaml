@@ -1,0 +1,125 @@
+<!-- The colours and controls that the sample apps have in common. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:shared="clr-namespace:NAudioSamples.Shared">
+
+    <SolidColorBrush x:Key="Panel" Color="#FF1C1B1D" />
+    <SolidColorBrush x:Key="PanelEdge" Color="#FF3A373A" />
+    <SolidColorBrush x:Key="Text" Color="#FFECE6DC" />
+    <SolidColorBrush x:Key="DimText" Color="#FFA9A198" />
+    <SolidColorBrush x:Key="Gold" Color="#FFD9B45F" />
+    <SolidColorBrush x:Key="KnobBlack" Color="#FF242326" />
+
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+    <Style TargetType="TextBlock" x:Key="Caption">
+        <Setter Property="Foreground" Value="{StaticResource DimText}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+    </Style>
+
+    <!-- Flat dark buttons; a toggle button lights up when it is on. -->
+    <Style TargetType="ButtonBase" x:Key="ButtonLook">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Background" Value="#FF333035" />
+        <Setter Property="BorderBrush" Value="#FF55505A" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Face" CornerRadius="4" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Gold}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource ButtonLook}" />
+
+    <Style TargetType="ToggleButton" x:Key="LitToggle" BasedOn="{StaticResource ButtonLook}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="#FF2F7D4F" />
+                <Setter Property="BorderBrush" Value="#FF59C987" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="ToggleButton" x:Key="MuteToggle" BasedOn="{StaticResource ButtonLook}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="#FFA8352F" />
+                <Setter Property="BorderBrush" Value="#FFF0766E" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="ComboBox">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style TargetType="ProgressBar" x:Key="Meter">
+        <Setter Property="Maximum" Value="1" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="#FF0D0C0E" CornerRadius="3" />
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="3">
+                            <!-- As wide as the whole meter, so the colour shows the level. -->
+                            <Border.Background>
+                                <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="160,0">
+                                    <GradientStop Color="#FF3FAE6A" Offset="0.6" />
+                                    <GradientStop Color="#FFE5C04B" Offset="0.85" />
+                                    <GradientStop Color="#FFE0503F" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A knob with its name above and its value below. Tag sets the lettering colour. -->
+    <Style TargetType="ContentControl" x:Key="LabelledKnob">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Tag" Value="{StaticResource Text}" />
+        <Setter Property="Width" Value="62" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <StackPanel DataContext="{TemplateBinding Content}">
+                        <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Bold"
+                                   Foreground="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <shared:Knob Width="58" Height="58" CapBrush="{StaticResource KnobBlack}"
+                                       MarkBrush="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Minimum="{Binding Minimum, Mode=OneTime}" Maximum="{Binding Maximum, Mode=OneTime}"
+                                       DefaultValue="{Binding DefaultValue, Mode=OneTime}" Value="{Binding Value, Mode=TwoWay}"
+                                       AutomationProperties.Name="{Binding Name}"
+                                       ToolTip="Drag up or down, or use the mouse wheel. Hold Shift for fine control. Double-click to reset." />
+                        <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" FontSize="10.5"
+                                   Foreground="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

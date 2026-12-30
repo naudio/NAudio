@@ -24,8 +24,9 @@ For another example, let's say we have an audio file and we want to skip over th
 ```c#
 var source = new AudioFileReader("example.mp3");
 var trimmed = new OffsetSampleProvider(source) {
-    SkipOver = TimeSpan.FromSeconds(30),
-    Take = TimeSpan.FromSeconds(60),
+    SkipOver = TimeSpan.FromSeconds(60),
+    Take = TimeSpan.FromSeconds(30)
+};
 WaveFileWriter.CreateWaveFile16(outputFilePath, trimmed);
 ```
 
@@ -35,8 +36,8 @@ NAudio also offers some helpful extension methods to simplify the above task. Sk
 
 ```c#
 var trimmed = new AudioFileReader("example.mp3")
-                   .Skip(TimeSpan.FromSeconds(30))
-                   .Take(TimeSpan.FromSeconds(60));
+                   .Skip(TimeSpan.FromSeconds(60))
+                   .Take(TimeSpan.FromSeconds(30));
 WaveFileWriter.CreateWaveFile16(outputFilePath, trimmed);
 ```
 
@@ -46,8 +47,8 @@ Note that `SkipOver` is implemented by simply reading that amount of audio from 
 
 ```c#
 var source = new AudioFileReader("example.mp3");
-source.CurrentTime = TimeSpan.FromSeconds(30);
-var trimmed = source.Take(TimeSpan.FromSeconds(60));
+source.CurrentTime = TimeSpan.FromSeconds(60);
+var trimmed = source.Take(TimeSpan.FromSeconds(30));
 WaveFileWriter.CreateWaveFile16(outputFilePath, trimmed);
 ```
 

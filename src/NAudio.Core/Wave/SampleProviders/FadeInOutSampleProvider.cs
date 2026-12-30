@@ -20,6 +20,8 @@ public class FadeInOutSampleProvider : ISampleProvider
     private readonly ISampleProvider source;
     private int fadeSamplePosition;
     private int fadeSampleCount;
+    private float fadeStartVolume;
+    private float volume; // as of the last sample read
     private FadeState fadeState;
 
     /// <summary>
@@ -31,32 +33,41 @@ public class FadeInOutSampleProvider : ISampleProvider
     {
         this.source = source;
         fadeState = initiallySilent ? FadeState.Silence : FadeState.FullVolume;
+        volume = initiallySilent ? 0.0f : 1.0f;
     }
 
     /// <summary>
-    /// Requests that a fade-in begins (will start on the next call to Read)
+    /// Requests that a fade-in begins (will start on the next call to Read).
+    /// If a fade is already in progress, this one carries on from the current volume.
+    /// Otherwise it starts from silence.
     /// </summary>
-    /// <param name="fadeDurationInMilliseconds">Duration of fade in milliseconds</param>
+    /// <param name="fadeDurationInMilliseconds">Duration of fade in milliseconds. If 0, the volume changes straight away</param>
     public void BeginFadeIn(double fadeDurationInMilliseconds)
     {
         lock (lockObject)
         {
             fadeSamplePosition = 0;
             fadeSampleCount = (int)((fadeDurationInMilliseconds * source.WaveFormat.SampleRate) / 1000);
+            // At full volume there is nothing to fade in from, so start again from silence.
+            if (fadeState == FadeState.FullVolume)
+                volume = 0.0f;
+            fadeStartVolume = volume;
             fadeState = FadeState.FadingIn;
         }
     }
 
     /// <summary>
-    /// Requests that a fade-out begins (will start on the next call to Read)
+    /// Requests that a fade-out begins (will start on the next call to Read).
+    /// It starts from the current volume, which may be part way through another fade.
     /// </summary>
-    /// <param name="fadeDurationInMilliseconds">Duration of fade in milliseconds</param>
+    /// <param name="fadeDurationInMilliseconds">Duration of fade in milliseconds. If 0, the volume changes straight away</param>
     public void BeginFadeOut(double fadeDurationInMilliseconds)
     {
         lock (lockObject)
         {
             fadeSamplePosition = 0;
             fadeSampleCount = (int)((fadeDurationInMilliseconds * source.WaveFormat.SampleRate) / 1000);
+            fadeStartVolume = volume;
             fadeState = FadeState.FadingOut;
         }
     }
@@ -114,10 +125,12 @@ public class FadeInOutSampleProvider : ISampleProvider
         int sample = 0;
         while (sample < sourceSamplesRead)
         {
-            float multiplier = 1.0f - (fadeSamplePosition / (float)fadeSampleCount);
+            volume = fadeSamplePosition < fadeSampleCount
+                ? fadeStartVolume * (1.0f - (fadeSamplePosition / (float)fadeSampleCount))
+                : 0.0f;
             for (int ch = 0; ch < source.WaveFormat.Channels; ch++)
             {
-                buffer[sample++] *= multiplier;
+                buffer[sample++] *= volume;
             }
             fadeSamplePosition++;
             if (fadeSamplePosition > fadeSampleCount)
@@ -134,10 +147,12 @@ public class FadeInOutSampleProvider : ISampleProvider
         int sample = 0;
         while (sample < sourceSamplesRead)
         {
-            float multiplier = (fadeSamplePosition / (float)fadeSampleCount);
+            volume = fadeSamplePosition < fadeSampleCount
+                ? fadeStartVolume + (1.0f - fadeStartVolume) * (fadeSamplePosition / (float)fadeSampleCount)
+                : 1.0f;
             for (int ch = 0; ch < source.WaveFormat.Channels; ch++)
             {
-                buffer[sample++] *= multiplier;
+                buffer[sample++] *= volume;
             }
             fadeSamplePosition++;
             if (fadeSamplePosition > fadeSampleCount)

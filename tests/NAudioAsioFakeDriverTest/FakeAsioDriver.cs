@@ -48,6 +48,8 @@ internal static unsafe class FakeAsioDriver
     public static int BufferInfoSize => 8 + 2 * IntPtr.Size;   // ASIOBool, long, void* buffers[2]
 
     public static double SampleRate;
+    public static bool InitSucceeds;
+    public static string CurrentErrorMessage = ErrorMessage;
     public static int InitCalls, ReleaseCalls, StartCalls, StopCalls, OutputReadyCalls;
     public static int DisposeBuffersCalls, ControlPanelCalls, ClockSourceSet;
     public static int CreateBuffersChannels, CreateBuffersSize;
@@ -66,6 +68,8 @@ internal static unsafe class FakeAsioDriver
         InitCalls = ReleaseCalls = StartCalls = StopCalls = OutputReadyCalls = 0;
         DisposeBuffersCalls = ControlPanelCalls = CreateBuffersChannels = CreateBuffersSize = 0;
         ClockSourceSet = -1;
+        InitSucceeds = true;
+        CurrentErrorMessage = ErrorMessage;
         Array.Clear(CallbackPointers);
 
         const int slotCount = 24;
@@ -148,7 +152,7 @@ internal static unsafe class FakeAsioDriver
     private static int Init(IntPtr self, IntPtr sysHandle)
     {
         InitCalls++;
-        return 1;
+        return InitSucceeds ? 1 : 0;
     }
 
     [UnmanagedCallersOnly]
@@ -158,7 +162,7 @@ internal static unsafe class FakeAsioDriver
     private static int GetDriverVersion(IntPtr self) => DriverVersion;
 
     [UnmanagedCallersOnly]
-    private static void GetErrorMessage(IntPtr self, byte* text) => WriteAnsi(text, ErrorMessage, 124);
+    private static void GetErrorMessage(IntPtr self, byte* text) => WriteAnsi(text, CurrentErrorMessage, 124);
 
     [UnmanagedCallersOnly]
     private static int Start(IntPtr self)

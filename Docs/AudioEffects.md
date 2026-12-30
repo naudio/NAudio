@@ -99,10 +99,10 @@ All of these live in `NAudio.Effects`. Parameter units are shown in brackets; ev
 | Effect | Key parameters |
 | --- | --- |
 | `DelayEffect` | `DelayMs`, `Feedback` (0 … <1), `Damping` (0–1), `PingPong`, `TempoSync` + `Tempo` + `Division` (`NoteDivision`); `EffectiveDelayMs` meter. |
-| `ChorusEffect` | `BaseDelayMs`, `DepthMs`, `RateHz`, `Feedback`. `SyncToTempo(bpm, division)`. |
+| `ChorusEffect` | `BaseDelayMs`, `DepthMs`, `RateHz`, `Feedback`, `StereoPhase` (degrees the right channel's sweep is ahead of the left's; 180 is widest). `SyncToTempo(bpm, division)`. |
 | `FlangerEffect` | `BaseDelayMs`, `DepthMs`, `RateHz`, `Feedback` (may be negative). `SyncToTempo(...)`. |
-| `PhaserEffect` | `Stages` (1–24), `MinFrequency`, `MaxFrequency` (Hz), `RateHz`, `Feedback`. `SyncToTempo(...)`. |
-| `TremoloEffect` | `Depth` (0–1), `RateHz`, `Waveform` (`LfoWaveform`), `AutoPan`. `SyncToTempo(...)`. |
+| `PhaserEffect` | `Stages` (1–24), `MinFrequency`, `MaxFrequency` (Hz), `RateHz`, `Feedback`, `StereoPhase`. `SyncToTempo(...)`. |
+| `TremoloEffect` | `Depth` (0–1), `RateHz`, `Waveform` (`LfoWaveform`), `AutoPan`, `StereoPhase`. `SyncToTempo(...)`. |
 
 ### Reverb
 
@@ -227,5 +227,5 @@ public sealed class HalfGainEffect : AudioEffect
 
 Effects are most easily built by **composing** the `NAudio.Dsp` kernels (and even other effects). The WPF demo's `RealtimeEffectsDemo/CustomEffects` folder has two worked examples:
 
-* `FilterEffect` — a cascadable HPF + LPF built directly from `BiQuadFilter` / `CrossfadingBiQuadFilter`, with click-free retuning and an `IParameterized` control list.
+* `FilterEffect` — a cascadable HPF + LPF built directly from `BiQuadFilter` and `ParameterSmoother`, with click-free retuning and an `IParameterized` control list.
 * `SevenBandEqEffect` — wraps the toolkit `Equalizer` (which takes a dynamic band list) as a fixed seven-band effect that a generic parameter panel *can* render, by exposing one `EffectParameter` per band.

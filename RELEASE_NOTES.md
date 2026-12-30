@@ -2,7 +2,7 @@
 
 <!--
 Bullets land here as PRs merge. The maintainer renames this section to
-"### X.Y.Z (date)" at release time. See CLAUDE.md and
+"### X.Y.Z (date)" at release time. See AGENTS.md and
 Docs/Architecture/ReleaseStrategy.md for the release-notes process.
 
 Keep this section a high-level summary — headline features and breaking
@@ -29,9 +29,26 @@ limit and fails the release build if exceeded.
  * Fixed `AiffFileWriter` labelling 32-bit IEEE float audio as integer samples, so it played back as noise: it is now written as AIFF-C (`fl32`), which `AiffFileReader` now also reads
  * Fixed `AiffFileWriter` treating a 32-bit `WaveFormatExtensible` with an IEEE float `SubFormat` as integer audio, so `Write` and `CreateAiffFile` produced noise: it is now written as float too, and `WriteSamples` accepts 16-bit samples for float files (#1540)
  * Fixed `ALawEncoder` and `MuLawEncoder` encoding the sample -32768 as near silence instead of full scale, which put a click on every negative peak of clipped audio
+ * Added `StereoPhase` to `ChorusEffect`, `PhaserEffect` and `TremoloEffect`, to offset the modulation between left and right for a wider sound. The default of 0 sounds the same as before
+ * Fixed a click in the echoes when `DelayEffect.PingPong` is changed while playing
+ * Fixed a click in the echoes when the delay time of `DelayEffect` is changed while playing: it now glides to the new time, bending the pitch of the echoes on the way as a tape delay does
  * Fixed exporting a `SmpteOffsetEvent` or `TrackSequenceNumberEvent` created in code: the meta event type and the length were both written as 0, so the MIDI file could not be read again
  * Fixed `WaveOffsetStream.Read` throwing `ArgumentOutOfRangeException` after seeking past the end of a clip trimmed with `SourceLength`, or after shortening `SourceLength` during playback: it now returns silence, as it does when playback runs past the end
+ * Fixed `MonoMakerEffect` clicking, or ignoring changes until they stopped, when `Frequency` is swept while playing
  * Added `WasapiRecorderBuilder.WithHiddenFromVolumeMixer()` to stop an app that is only recording from getting a slider in the Windows volume mixer, and added the `AUDCLNT_SESSIONFLAGS_XXX` values to `AudioClientStreamFlags` (#1544)
+ * Improved `Oversampler`, used by `SaturationEffect` and `LimiterEffect`: much steeper filters give less aliasing and no longer dull the treble, at a lower CPU cost. It also supports 8x
+ * Fixed `Equalizer` and `GraphicEqualizer` clicking, or ignoring changes until they stopped, when updated again within 10 ms, as when dragging a gain. `Equalizer.Update` also no longer allocates
+ * `Equalizer.Update` now crossfades only the bands that changed, so adjusting one band of a 31-band `GraphicEqualizer` takes much less CPU
+ * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
+ * Fixed a faint tick when `Equalizer`, `GraphicEqualizer` or `CrossfadingBiQuadFilter` changes by a large amount at once: the crossfade now eases in and out
+ * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
+ * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer, effects, saved kits, and WAV and MIDI export
+ * Removed the MixDiff sample app
+ * Added `SendBus.ReturnGain` to set how much of the effect is added to the mix
+ * Fixed `FadeInOutSampleProvider` outputting `NaN` for a zero-length fade, and jumping in volume when a fade begins while another is in progress or when fading out from silence
+ * `OffsetSampleProvider.DelayBy`, `SkipOver`, `Take` and `LeadOut` now throw `InvalidOperationException` if set after reading has started, as the sample-based versions already did
+ * `OffsetSampleProvider` no longer allocates a buffer each time it skips over the start of its source
+ * Fixed sequenced events being skipped or played twice when the amount or grid of a `SwingTransform` changed during playback, and swung events being lost when their delay took them past the end of a loop
  * Fixed `WasapiRecorder.Dispose()` and `DisposeAsync()` deadlocking when called from a `RecordingStopped` handler running on the capture thread
 
 ### 3.4.0 (17 Dec 2026)

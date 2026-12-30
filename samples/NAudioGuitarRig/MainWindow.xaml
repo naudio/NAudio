@@ -1,0 +1,199 @@
+<Window x:Class="NAudioGuitarRig.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NAudio Guitar Rig" Width="1280" Height="680" MinWidth="900" MinHeight="460"
+        WindowStartupLocation="CenterScreen" Foreground="{StaticResource Text}">
+    <Window.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FF3B2A20" Offset="0" />
+            <GradientStop Color="#FF1B130F" Offset="1" />
+        </LinearGradientBrush>
+    </Window.Background>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,0,0,1" Padding="14,10">
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2,18,2">
+                    <TextBlock Style="{StaticResource Caption}" Text="ASIO device" />
+                    <ComboBox Width="190" ItemsSource="{Binding Drivers}" SelectedItem="{Binding SelectedDriver}" IsEnabled="{Binding CanChangeDevice}"
+                              AutomationProperties.Name="ASIO device" />
+                    <TextBlock Style="{StaticResource Caption}" Text="Guitar input" Margin="12,0,6,0" />
+                    <TextBox Width="34" Text="{Binding InputNumber}" IsEnabled="{Binding CanChangeDevice}" VerticalContentAlignment="Center"
+                             HorizontalContentAlignment="Center" AutomationProperties.Name="Guitar input" />
+                    <TextBlock Style="{StaticResource Caption}" Text="Buffer" Margin="12,0,6,0" />
+                    <ComboBox Width="115" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding SelectedBuffer}" DisplayMemberPath="Label"
+                              IsEnabled="{Binding CanChangeDevice}" AutomationProperties.Name="Buffer size" />
+                    <ToggleButton Style="{StaticResource LitToggle}" Content="Play live" Margin="12,0,0,0" IsChecked="{Binding IsLive}" IsEnabled="{Binding HasDrivers}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,2,18,2">
+                    <ToggleButton Style="{StaticResource LitToggle}" Content="Play recording" IsChecked="{Binding IsPlayingRecording}"
+                                  ToolTip="Loops a dry guitar recording through the rig, using the default Windows output." />
+                    <Button Content="Choose…" Margin="6,0,0,0" Command="{Binding ChooseRecordingCommand}" />
+                </StackPanel>
+                <ToggleButton Style="{StaticResource MuteToggle}" Content="Mute" Margin="0,2" IsChecked="{Binding IsMuted}" />
+            </WrapPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,1,0,0" Padding="14,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Text="IN" />
+                    <ProgressBar Style="{StaticResource Meter}" Width="160" Value="{Binding InputLevel, Mode=OneWay}" AutomationProperties.Name="Input level" />
+                    <TextBlock Style="{StaticResource Caption}" Text="OUT" Margin="14,0,6,0" />
+                    <ProgressBar Style="{StaticResource Meter}" Width="160" Value="{Binding OutputLevel, Mode=OneWay}" AutomationProperties.Name="Output level" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Performance}" Foreground="{StaticResource Gold}" FontFamily="Consolas" FontSize="12"
+                           VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Text="{Binding Status}" Margin="18,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top" Background="#FF141315" BorderBrush="{StaticResource PanelEdge}" BorderThickness="0,0,0,1" Padding="14,6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource Caption}" Text="Preset" />
+                    <!-- Text search is off because it would load presets while a new name is being typed. -->
+                    <ComboBox Width="160" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Presets}" DisplayMemberPath="Name"
+                              TextSearch.TextPath="Name" SelectedItem="{Binding SelectedPreset}"
+                              Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Preset"
+                              ToolTip="Choose a preset, or type a new name and press Save." />
+                    <!-- The width is fixed so that the buttons don't move -->
+                    <TextBlock Width="56" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="#FFD56B" Text="{Binding PresetNote}"
+                               ToolTip="The pedals, amp or cabinet are different from the saved preset." />
+                    <Button Content="Save" Margin="0" Command="{Binding SavePresetCommand}" ToolTip="Save the pedals, amp and cabinet under this name" />
+                    <Button Content="Reload" Margin="6,0,0,0" Command="{Binding ReloadPresetCommand}" ToolTip="Undo your changes to this preset" />
+                    <Button Content="Delete" Margin="6,0,0,0" Command="{Binding DeletePresetCommand}" ToolTip="Delete this preset" />
+                </StackPanel>
+                <ContentControl Style="{StaticResource TunerDisplay}" Content="{Binding Tuner}" HorizontalAlignment="Right" Margin="16,0,0,0" />
+            </DockPanel>
+        </Border>
+
+        <!-- Pages, once there are too many pedals to show at a readable size -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0"
+                    Visibility="{Binding IsPaged, Converter={StaticResource BoolToVisibility}}">
+                <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsBeforePage}" Content="Guitar to amp" Tag="{Binding PedalsBeforeAmp}"
+                             AutomationProperties.Name="Pedals before the amp" />
+                <RadioButton Style="{StaticResource PageTab}" IsChecked="{Binding IsAfterPage}" Content="Amp to speakers" Tag="{Binding PedalsAfterAmp}"
+                             AutomationProperties.Name="Pedals after the amp" />
+        </StackPanel>
+
+        <Viewbox Stretch="Uniform" StretchDirection="Both" Margin="16" MaxHeight="760">
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,24">
+                <ItemsControl ItemsSource="{Binding PedalsBeforeAmp}" Focusable="False"
+                              Visibility="{Binding ShowBeforeAmp, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <Button Style="{StaticResource AddPedalButton}" Click="OnAddPedal" Tag="{Binding ChoicesBeforeAmp}"
+                        Visibility="{Binding CanAddBeforeAmp, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Add a pedal before the amp" AutomationProperties.Name="Add a pedal before the amp" />
+
+                <!-- Amp head on its cabinet -->
+                <Grid Width="430" Height="430" Margin="14,0">
+                    <Border CornerRadius="12" Background="#FF101010">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="26" ShadowDepth="10" Opacity="0.75" />
+                        </Border.Effect>
+                    </Border>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Height="212" CornerRadius="12,12,3,3" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
+                            <Border BorderBrush="{StaticResource Gold}" BorderThickness="1.5" CornerRadius="4">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FF34363B" Offset="0" />
+                                        <GradientStop Color="#FF1F2024" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <DockPanel Margin="10,8">
+                                    <DockPanel DockPanel.Dock="Top">
+                                        <TextBlock Text="NEURAL AMP" Foreground="{StaticResource Gold}" VerticalAlignment="Center" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource LogoButton}" Margin="5,0,0,0" Command="{Binding BrowseAmpTonesCommand}"
+                                                ToolTip="Choose an amp from TONE3000" AutomationProperties.Name="Choose an amp from TONE3000" />
+                                        <Button DockPanel.Dock="Right" Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadAmpCommand}"
+                                                ToolTip="Load a Neural Amp Modeler capture (.nam)" AutomationProperties.Name="Load a capture" />
+                                        <ComboBox ItemsSource="{Binding Amps}" SelectedItem="{Binding SelectedAmp}" DisplayMemberPath="Label" AutomationProperties.Name="Amp" />
+                                    </DockPanel>
+                                    <UniformGrid DockPanel.Dock="Bottom" Rows="1">
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding InputKnob}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[0]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[1]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding ToneKnobs[2]}" />
+                                        <ContentControl Style="{StaticResource LabelledKnob}" Content="{Binding MasterKnob}" />
+                                    </UniformGrid>
+                                    <Grid Height="36">
+                                        <TextBlock Text="{Binding AmpDescription}" Foreground="{StaticResource DimText}" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding AmpDescription}" />
+                                        <Button Style="{StaticResource ToneBadgeButton}" Content="{Binding AmpBadge}" Command="{Binding ShowAmpToneCommand}" />
+                                    </Grid>
+                                </DockPanel>
+                            </Border>
+                        </Border>
+                        <Border Margin="0,4,0,0" CornerRadius="3,3,12,12" Background="#FF17181A" BorderBrush="#FF2E3033" BorderThickness="2" Padding="12">
+                            <Border BorderBrush="{StaticResource Gold}" BorderThickness="1.5" CornerRadius="4">
+                                <Border.Background>
+                                    <!-- Woven grille cloth -->
+                                    <DrawingBrush TileMode="Tile" Viewport="0,0,8,8" ViewportUnits="Absolute">
+                                        <DrawingBrush.Drawing>
+                                            <DrawingGroup>
+                                                <GeometryDrawing Brush="#FF6E665A" Geometry="M0,0 H8 V8 H0 Z" />
+                                                <GeometryDrawing Brush="#FF8A8070" Geometry="M0,0 H4 V4 H0 Z M4,4 H8 V8 H4 Z" />
+                                                <GeometryDrawing Brush="#FF4C463D" Geometry="M0,3 H4 V4 H0 Z M4,7 H8 V8 H4 Z" />
+                                            </DrawingGroup>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Border.Background>
+                                <Grid>
+                                    <Ellipse Width="150" Height="150">
+                                        <Ellipse.Fill>
+                                            <RadialGradientBrush>
+                                                <GradientStop Color="#90000000" Offset="0" />
+                                                <GradientStop Color="#38000000" Offset="0.32" />
+                                                <GradientStop Color="#70000000" Offset="0.92" />
+                                                <GradientStop Color="#00000000" Offset="1" />
+                                            </RadialGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Border VerticalAlignment="Top" HorizontalAlignment="Center" Background="#E0201F22" CornerRadius="4" Margin="0,10,0,0" Width="230">
+                                        <Button Style="{StaticResource ToneBadgeButton}" Height="36" Content="{Binding CabinetBadge}" Command="{Binding ShowCabinetToneCommand}" />
+                                    </Border>
+                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#E0201F22" CornerRadius="4" Padding="8,6" Margin="0,0,0,10">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Caption}" Text="CABINET" />
+                                            <TextBlock Text="Included in the capture" Foreground="{StaticResource Text}" FontSize="12" VerticalAlignment="Center" Margin="0,5"
+                                                       Visibility="{Binding IsCabinetBuiltIn, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="This capture was made with a speaker cabinet, so the rig doesn't add another." />
+                                            <ComboBox Width="150" ItemsSource="{Binding Cabinets}" SelectedItem="{Binding SelectedCabinet}" DisplayMemberPath="Label"
+                                                      Visibility="{Binding CanChooseCabinet, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Cabinet" />
+                                            <Button Content="…" Padding="9,3" Margin="5,0,0,0" Command="{Binding LoadCabinetCommand}"
+                                                    Visibility="{Binding CanChooseCabinet, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTip="Load a cabinet impulse response (.wav)" AutomationProperties.Name="Load a cabinet" />
+                                            <Button Style="{StaticResource LogoButton}" Margin="8,0,0,0" Command="{Binding BrowseCabinetTonesCommand}"
+                                                    Visibility="{Binding CanChooseCabinet, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTip="Choose a cabinet from TONE3000" AutomationProperties.Name="Choose a cabinet from TONE3000" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Border>
+                    </DockPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding PedalsAfterAmp}" Focusable="False"
+                              Visibility="{Binding ShowAfterAmp, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <Button Style="{StaticResource AddPedalButton}" Click="OnAddPedal" Tag="{Binding ChoicesAfterAmp}"
+                        Visibility="{Binding CanAddAfterAmp, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Add a pedal after the amp" AutomationProperties.Name="Add a pedal after the amp" />
+            </StackPanel>
+        </Viewbox>
+    </DockPanel>
+</Window>

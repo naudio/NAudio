@@ -132,10 +132,9 @@ public static class PedalCatalog
 
     public static RigPedal CreateDelay()
     {
-        var effect = new DelayEffect { Feedback = 0.35f, Damping = 0.4f, Mix = 0.25f };
-        var time = SlowTime(380f, v => effect.DelayMs = v);
-        return new RigPedal("Blue Echo", effect, [time],
-            EffectParameter.Continuous("Time", "ms", 40f, 1000f, () => time.Target, v => time.Target = v),
+        var effect = new DelayEffect { DelayMs = 380f, Feedback = 0.35f, Damping = 0.4f, Mix = 0.25f };
+        return new RigPedal("Blue Echo", effect,
+            EffectParameter.Continuous("Time", "ms", 40f, 1000f, () => effect.DelayMs, v => effect.DelayMs = v),
             Dial("Repeats", () => effect.Feedback / MaxFeedback, v => effect.Feedback = v * MaxFeedback),
             Dial("Mix", () => effect.Mix, v => effect.Mix = v),
             EffectParameter.Toggle(StereoName, () => effect.PingPong, v => effect.PingPong = v));
@@ -148,13 +147,13 @@ public static class PedalCatalog
     /// </summary>
     public static RigPedal CreateAmpTone()
     {
-        var effect = new ThreeBandEqEffect(150f, 550f, 0.6f, 2200f);
-        var glides = new Glide[3];
-        for (var i = 0; i < glides.Length; i++)
+        const float rangeDb = 12f;
+        var effect = new Equalizer(EqualizerBand.LowShelf(150f, 0f), EqualizerBand.Peaking(550f, 0.6f, 0f), EqualizerBand.HighShelf(2200f, 0f));
+        var glides = effect.Bands.Select(band => Smooth(0.5f, v =>
         {
-            var band = i;
-            glides[i] = Smooth(0.5f, v => effect.SetGain(band, (v - 0.5f) * 2f * ThreeBandEqEffect.RangeDb));
-        }
+            band.GainDb = (v - 0.5f) * 2f * rangeDb;
+            effect.Update();
+        })).ToArray();
         return new RigPedal(AmpToneName, effect, glides, Dial("Bass", glides[0]), Dial("Middle", glides[1]), Dial("Treble", glides[2]));
     }
 
@@ -162,18 +161,12 @@ public static class PedalCatalog
     public static RigPedal CreateEqualizer()
     {
         var effect = new GraphicEqEffect();
-        var glides = new Glide[GraphicEqEffect.Frequencies.Count + 1];
-        var sliders = new EffectParameter[glides.Length];
-        for (var i = 0; i < glides.Length; i++)
-        {
-            var band = i;
-            var isLevel = band == GraphicEqEffect.Frequencies.Count;
-            var glide = Smooth(0f, isLevel ? effect.SetLevel : v => effect.SetGain(band, v));
-            glides[i] = glide;
-            var name = isLevel ? "Level" : GraphicEqEffect.Frequencies[band] is >= 1000 and var hz ? $"{hz / 1000:0.0}k" : $"{GraphicEqEffect.Frequencies[band]:0}";
-            sliders[i] = EffectParameter.Continuous(name, "dB", -15f, 15f, () => glide.Target, v => glide.Target = v);
-        }
-        return new RigPedal("White Lines", effect, glides, sliders);
+        var glides = GraphicEqEffect.Frequencies.Select((_, band) => Smooth(0f, v => effect.SetGain(band, v))).ToArray();
+        var sliders = GraphicEqEffect.Frequencies.Select((hz, band) =>
+            Slider(hz >= 1000f ? $"{hz / 1000:0.0}k" : $"{hz:0}", () => glides[band].Target, v => glides[band].Target = v));
+        return new RigPedal("White Lines", effect, glides, [.. sliders, Slider("Level", () => effect.LevelDb, v => effect.LevelDb = v)]);
+
+        static EffectParameter Slider(string name, Func<float> get, Action<float> set) => EffectParameter.Continuous(name, "dB", -15f, 15f, get, set);
     }
 
     /// <summary>A tape machine. Age brings on the wobble of a worn transport.</summary>
@@ -249,9 +242,7 @@ public static class PedalCatalog
     /// Slow enough to bend the pitch of the echoes, as turning this knob on a tape or
     /// analogue delay does.
     /// </summary>
-    private static Glide SlowTime(float milliseconds, Action<float> apply) => new(milliseconds, 120, apply);
-
-    private static Glide SlowTime(float milliseconds, VintageDelayEffect effect) => SlowTime(milliseconds, v => effect.DelayMs = v);
+    private static Glide SlowTime(float milliseconds, VintageDelayEffect effect) => new(milliseconds, 120, v => effect.DelayMs = v);
 
     private static EffectParameter DelayTime(Glide time, float shortest, float longest) =>
         EffectParameter.Continuous("Time", "ms", shortest, longest, () => time.Target, v => time.Target = v);

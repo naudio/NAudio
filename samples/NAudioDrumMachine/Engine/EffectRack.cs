@@ -17,6 +17,8 @@ public sealed class EffectRack
     /// <summary>Stops short of echoes that never end.</summary>
     private const float MaxFeedback = 0.9f;
 
+    private const float EqRangeDb = 12f;
+
     /// <summary>
     /// Far too quiet to hear, but added to every buffer. Without it the filters and echoes would die
     /// away to numbers so small that processors take much longer over them.
@@ -37,18 +39,14 @@ public sealed class EffectRack
     private readonly EffectUnit[] master; // an array, as going through a list with foreach allocates
     private readonly SendBus reverbBus;
     private readonly SendBus delayBus;
-    private readonly Glide delayTime;
-    private int delayTimeIndex = 4;
-    private double tempo = 120;
+    private readonly DelayEffect delay = new() { PingPong = true, Damping = 0.35f, TempoSync = true };
+    private int delayTime;
 
     public EffectRack()
     {
-        // Slow, so that a change bends the pitch of the echoes as a tape delay does, instead of clicking.
-        var delay = new DelayEffect { PingPong = true, Damping = 0.35f };
-        delayTime = new Glide(DelayMs, 120, ms => delay.DelayMs = ms);
-
+        SetDelayTime(4);
         Reverb = CreateReverb();
-        Delay = CreateDelay(delay);
+        Delay = CreateDelay();
         master = [CreateEq(), CreateDrive(), CreateCompressor()];
         reverbBus = new SendBus(Reverb);
         delayBus = new SendBus(Delay);
@@ -66,15 +64,9 @@ public sealed class EffectRack
     /// <summary>In beats per minute. The delay keeps in time with it.</summary>
     public double Tempo
     {
-        get => tempo;
-        set
-        {
-            tempo = value;
-            delayTime.Target = DelayMs;
-        }
+        get => delay.Tempo;
+        set => delay.Tempo = value;
     }
-
-    private float DelayMs => (float)(TempoTime.Seconds(tempo, DelayTimes[delayTimeIndex].Division) * 1000);
 
     internal void Configure(WaveFormat format, int maxFrames)
     {
@@ -103,42 +95,44 @@ public sealed class EffectRack
             unit.Process(mix);
     }
 
-    private static EffectUnit CreateReverb()
+    private EffectUnit CreateReverb()
     {
         var reverb = new FdnReverbEffect { DecaySeconds = 1.2f, Damping = 0.4f, PreDelayMs = 10f, Size = 0.7f };
         var decay = new Glide(reverb.DecaySeconds, 50, v => reverb.DecaySeconds = v);
         var tone = new Glide(1f - reverb.Damping, 50, v => reverb.Damping = 1f - v);
-        var output = new GainEffect();
-        return new EffectUnit("Reverb", reverb, [decay, tone], output,
+        return new EffectUnit("Reverb", reverb, [decay, tone],
             EffectParameter.Continuous("Decay", "s", 0.2f, 5f, () => decay.Target, v => decay.Target = v),
             Percent("Tone", () => tone.Target, v => tone.Target = v),
-            Level("Return", output));
+            Return(() => reverbBus));
     }
 
-    private EffectUnit CreateDelay(DelayEffect delay)
+    private EffectUnit CreateDelay()
     {
         var repeats = new Glide(0.35f, 20, v => delay.Feedback = v);
-        var output = new GainEffect();
-        return new EffectUnit("Delay", delay, [delayTime, repeats], output,
-            EffectParameter.Choice("Time", [.. DelayTimes.Select(t => t.Name)], () => delayTimeIndex, SetDelayTime),
+        return new EffectUnit("Delay", delay, [repeats],
+            EffectParameter.Choice("Time", [.. DelayTimes.Select(t => t.Name)], () => delayTime, SetDelayTime),
             Percent("Repeats", () => repeats.Target / MaxFeedback, v => repeats.Target = v * MaxFeedback),
-            Level("Return", output));
+            Return(() => delayBus));
     }
 
     private void SetDelayTime(int index)
     {
-        delayTimeIndex = index;
-        delayTime.Target = DelayMs;
+        delayTime = index;
+        delay.Division = DelayTimes[index].Division;
     }
 
     private static EffectUnit CreateEq()
     {
-        var eq = new ThreeBandEqEffect(bassHz: 100f, middleHz: 900f, middleQ: 0.6f, trebleHz: 6000f) { Bypass = true };
-        var glides = Enumerable.Range(0, 3).Select(band => new Glide(0f, 20, v => eq.SetGain(band, v))).ToArray();
-        return new EffectUnit("EQ", eq, glides, null, Band("Low", glides[0]), Band("Mid", glides[1]), Band("High", glides[2]));
+        var eq = new Equalizer(EqualizerBand.LowShelf(100f, 0f), EqualizerBand.Peaking(900f, 0.6f, 0f), EqualizerBand.HighShelf(6000f, 0f)) { Bypass = true };
+        var glides = eq.Bands.Select(band => new Glide(0f, 20, v =>
+        {
+            band.GainDb = v;
+            eq.Update();
+        })).ToArray();
+        return new EffectUnit("EQ", eq, glides, Band("Low", glides[0]), Band("Mid", glides[1]), Band("High", glides[2]));
 
-        static EffectParameter Band(string name, Glide glide) => EffectParameter.Continuous(name, "dB",
-            -ThreeBandEqEffect.RangeDb, ThreeBandEqEffect.RangeDb, () => glide.Target, v => glide.Target = v);
+        static EffectParameter Band(string name, Glide glide) =>
+            EffectParameter.Continuous(name, "dB", -EqRangeDb, EqRangeDb, () => glide.Target, v => glide.Target = v);
     }
 
     private static EffectUnit CreateDrive()
@@ -146,7 +140,7 @@ public sealed class EffectRack
         var saturation = new SaturationEffect { OversampleFactor = 4, Bypass = true };
         var drive = new Glide(6f, 20, v => saturation.DriveDb = v);
         var output = new Glide(-3f, 20, v => saturation.OutputGainDb = v);
-        return new EffectUnit("Drive", saturation, [drive, output], null,
+        return new EffectUnit("Drive", saturation, [drive, output],
             EffectParameter.Continuous("Drive", "dB", 0f, 30f, () => drive.Target, v => drive.Target = v),
             EffectParameter.Continuous("Output", "dB", -24f, 6f, () => output.Target, v => output.Target = v));
     }
@@ -156,7 +150,7 @@ public sealed class EffectRack
         // The attack lets the front of each hit through.
         var compressor = new CompressorEffect { ThresholdDb = -18f, Ratio = 3f, AttackMs = 15f, ReleaseMs = 120f, Bypass = true };
         var makeUp = new Glide(3f, 20, v => compressor.MakeUpGainDb = v);
-        return new EffectUnit("Compressor", compressor, [makeUp], null,
+        return new EffectUnit("Compressor", compressor, [makeUp],
             EffectParameter.Continuous("Threshold", "dB", -40f, 0f, () => compressor.ThresholdDb, v => compressor.ThresholdDb = v),
             EffectParameter.Continuous("Ratio", ":1", 1f, 10f, () => compressor.Ratio, v => compressor.Ratio = v),
             EffectParameter.Continuous("Make-up", "dB", 0f, 18f, () => makeUp.Target, v => makeUp.Target = v));
@@ -165,13 +159,14 @@ public sealed class EffectRack
     private static EffectParameter Percent(string name, Func<float> get, Action<float> set) =>
         EffectParameter.Continuous(name, "%", 0f, 100f, () => get() * 100f, v => set(v / 100f));
 
-    private static EffectParameter Level(string name, GainEffect output)
+    /// <param name="bus">Gets the bus, which is made after the controls.</param>
+    private static EffectParameter Return(Func<SendBus> bus)
     {
         var level = 0f;
-        return EffectParameter.Continuous(name, "dB", SilentDb, 6f, () => level, v =>
+        return EffectParameter.Continuous("Return", "dB", SilentDb, 6f, () => level, v =>
         {
             level = v;
-            output.LinearGain = v <= SilentDb ? 0f : MathF.Pow(10f, v / 20f);
+            bus().ReturnGain = v <= SilentDb ? 0f : MathF.Pow(10f, v / 20f);
         });
     }
 }

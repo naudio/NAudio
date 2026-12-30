@@ -153,12 +153,12 @@ public class PedalBoardTests
     public void GlidesArriveAndThenRest()
     {
         var steps = 0;
-        var pedal = PedalCatalog.CreateDelay();
+        var pedal = PedalCatalog.Create("Rust Tape");
         pedal.Configure(WaveFormat.CreateIeeeFloatWaveFormat(Signals.SampleRate, 1));
-        pedal.Parameters[0].Value = 1000f;
-        Assert.That(((DelayEffect)pedal.Effect).DelayMs, Is.EqualTo(380f), "jumped");
+        pedal.Parameters.Single(p => p.Name == "Time").Value = 600f;
+        Assert.That(((VintageDelayEffect)pedal.Effect).DelayMs, Is.EqualTo(360f), "jumped");
         pedal.Process(new float[Signals.SampleRate * 2]);
-        Assert.That(((DelayEffect)pedal.Effect).DelayMs, Is.EqualTo(1000f));
+        Assert.That(((VintageDelayEffect)pedal.Effect).DelayMs, Is.EqualTo(600f));
 
         var glide = new Glide(0f, 20, _ => steps++);
         glide.Configure(Signals.SampleRate);

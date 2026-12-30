@@ -25,7 +25,7 @@ public class DelayReverbEqTests
             }
         }
         var level = new GraphicEqEffect();
-        level.SetLevel(-6);
+        level.LevelDb = -6;
         Assert.That(Gain(level, 500), Is.EqualTo(-6).Within(0.01));
 
         static double Gain(GraphicEqEffect eq, double frequency) =>
@@ -43,7 +43,7 @@ public class DelayReverbEqTests
     public void EqualizerRunsOutOfHeadroomGently()
     {
         var eq = new GraphicEqEffect();
-        eq.SetLevel(15);
+        eq.LevelDb = 15;
         var output = Run(eq, Signals.Sine(440, 0.9, 4800));
         Assert.That(output.Max(Math.Abs), Is.InRange(1.5, 2.0));
     }
@@ -72,7 +72,7 @@ public class DelayReverbEqTests
     {
         var input = Signals.Sine(110, 0.5, 48000);
         var tone = PedalCatalog.CreateAmpTone();
-        Assert.That(Run(tone, (float[])input.Clone()), Is.EqualTo(input));
+        Assert.That(Run(tone, (float[])input.Clone()), Is.EqualTo(input).Within(1e-6));
 
         var output = (float[])input.Clone();
         for (var i = 0; i < output.Length; i += 64)

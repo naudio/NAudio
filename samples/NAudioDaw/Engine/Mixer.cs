@@ -1,0 +1,183 @@
+﻿using System;
+using NAudio.Dsp;
+
+namespace NAudioDaw.Engine;
+
+/// <summary>
+/// Mixes a project in stereo. Playing and exporting both use this, so they sound the same. It only
+/// uses what is already in memory, and doesn't allocate.
+/// </summary>
+internal sealed class Mixer
+{
+    public const int MaxFrames = 1024;
+
+    private readonly float[] trackMix = new float[MaxFrames * 2];
+    private readonly float[] clipMix = new float[MaxFrames * 2];
+    private readonly float[] weights = new float[MaxFrames];
+    private readonly ParameterSmoother master = new();
+    private bool hasStarted;
+
+    public Mixer(int sampleRate)
+    {
+        FadeFrames = sampleRate / 200;
+        master.Configure(sampleRate);
+    }
+
+    /// <summary>How long it takes to fade from one voice to the next.</summary>
+    public int FadeFrames { get; }
+
+    /// <summary>
+    /// Mixes the next few frames of a voice. For the first <see cref="FadeFrames"/> after a change it is
+    /// given the old voice too, and fades between them so that the change doesn't click. Each track is
+    /// faded separately, before its level.
+    /// </summary>
+    /// <param name="output">Stereo, for up to <see cref="MaxFrames"/>.</param>
+    /// <param name="next">What to play.</param>
+    /// <param name="old">What was playing before.</param>
+    /// <param name="faded">The number of frames since the change.</param>
+    /// <returns>False if some of the audio wasn't in memory. That part is silent.</returns>
+    public bool Render(Span<float> output, in Voice next, in Voice old, int faded)
+    {
+        output.Clear();
+        if (next.Plan == null)
+            return true;
+        var frames = output.Length / 2;
+        var isFading = faded < FadeFrames;
+        if (isFading)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                var x = Math.Min(1f, (faded + i) / (float)FadeFrames);
+                weights[i] = x * x * (3f - 2f * x);
+            }
+        }
+
+        var complete = true;
+        foreach (var track in next.Plan.Tracks)
+        {
+            var mix = trackMix.AsSpan(0, output.Length);
+            mix.Clear();
+            var before = isFading ? Find(old.Plan, track.State) : null;
+            if (!isFading || (before?.Clips == track.Clips && old.IsPlaying == next.IsPlaying && old.Position == next.Position))
+            {
+                complete &= MixClips(mix, track, next);
+            }
+            else
+            {
+                complete &= AddFaded(mix, track, next, true);
+                if (before != null)
+                    complete &= AddFaded(mix, before, old, false);
+            }
+            AddToOutput(output, mix, track);
+        }
+        if (isFading && old.Plan != null && old.Plan != next.Plan)
+        {
+            // Tracks that have been removed.
+            foreach (var track in old.Plan.Tracks)
+            {
+                if (Find(next.Plan, track.State) != null)
+                    continue;
+                var mix = trackMix.AsSpan(0, output.Length);
+                mix.Clear();
+                complete &= AddFaded(mix, track, old, false);
+                AddToOutput(output, mix, track);
+            }
+        }
+
+        if (!hasStarted)
+            master.Reset(next.Plan.MasterGain);
+        hasStarted = true;
+        master.SetTarget(next.Plan.MasterGain);
+        for (var i = 0; i < output.Length; i += 2)
+        {
+            var gain = master.Process();
+            output[i] *= gain;
+            output[i + 1] *= gain;
+        }
+        return complete;
+    }
+
+    private static TrackPlan? Find(RenderPlan? plan, TrackState state)
+    {
+        if (plan == null)
+            return null;
+        foreach (var track in plan.Tracks)
+        {
+            if (track.State == state)
+                return track;
+        }
+        return null;
+    }
+
+    private static void AddToOutput(Span<float> output, ReadOnlySpan<float> mix, TrackPlan track)
+    {
+        var (left, right) = (track.State.Left, track.State.Right);
+        left.SetTarget(track.Left);
+        right.SetTarget(track.Right);
+        for (var i = 0; i < output.Length; i += 2)
+        {
+            output[i] += mix[i] * left.Process();
+            output[i + 1] += mix[i + 1] * right.Process();
+        }
+    }
+
+    private bool AddFaded(Span<float> mix, TrackPlan track, in Voice voice, bool fadeIn)
+    {
+        var part = clipMix.AsSpan(0, mix.Length);
+        part.Clear();
+        var complete = MixClips(part, track, voice);
+        for (var i = 0; i < part.Length; i++)
+            mix[i] += part[i] * (fadeIn ? weights[i / 2] : 1f - weights[i / 2]);
+        return complete;
+    }
+
+    private static bool MixClips(Span<float> mix, TrackPlan track, in Voice voice)
+    {
+        if (!voice.IsPlaying)
+            return true;
+        var complete = true;
+        foreach (var clip in track.Clips)
+            complete &= MixClip(mix, clip, voice.Position);
+        return complete;
+    }
+
+    private static bool MixClip(Span<float> mix, ClipPlan clip, long position)
+    {
+        var source = clip.Source;
+        // In frames from the start of the clip. The file could have become shorter than it was.
+        var at = Math.Max(0, position - clip.Start);
+        var end = Math.Min(Math.Min(clip.Length, source.Frames - clip.Offset), position + mix.Length / 2 - clip.Start);
+        var complete = true;
+        while (at < end)
+        {
+            var (index, first) = Math.DivRem(clip.Offset + at, AudioSource.BlockFrames);
+            var count = (int)Math.Min(end - at, AudioSource.BlockFrames - first);
+            if (source.GetBlock(index) is { } block)
+            {
+                var output = mix.Slice((int)(clip.Start + at - position) * 2, count * 2);
+                var right = source.Channels - 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var gain = clip.Gain * GetFade(clip, at + i);
+                    var sample = ((int)first + i) * source.Channels;
+                    output[i * 2] += block[sample] * gain;
+                    output[i * 2 + 1] += block[sample + right] * gain;
+                }
+            }
+            else
+            {
+                complete = false;
+            }
+            at += count;
+        }
+        return complete;
+    }
+
+    /// <summary>In a straight line, so overlapping one clip's fade out with the next one's fade in keeps the level the same.</summary>
+    private static float GetFade(ClipPlan clip, long at)
+    {
+        var gain = at < clip.FadeIn ? at / (float)clip.FadeIn : 1f;
+        var left = clip.Length - at;
+        return left < clip.FadeOut ? gain * left / clip.FadeOut : gain;
+    }
+}

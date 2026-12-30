@@ -186,6 +186,34 @@ public class CrossfadingBiQuadFilterTests
     }
 
     [Test]
+    public void CrossfadeStartsAndStopsGently()
+    {
+        const int length = 480;
+        var passes = BiQuadFilter.LowPassFilter(SampleRate, 1000f, 0.707f);
+        var blocks = BiQuadFilter.HighPassFilter(SampleRate, 1000f, 0.707f);
+        for (var i = 0; i < 48000; i++) // until each settles on a constant input
+        {
+            passes.Transform(1f);
+            blocks.Transform(1f);
+        }
+        var crossfading = new CrossfadingBiQuadFilter(blocks, passes, length);
+        var output = new float[length + 20];
+        for (var i = 0; i < output.Length; i++)
+        {
+            if (i == 10)
+                crossfading.BeginCrossfade();
+            output[i] = crossfading.Transform(1f);
+        }
+
+        Assert.That(output[0], Is.EqualTo(0f).Within(1e-4f));
+        Assert.That(output[10 + length / 2], Is.EqualTo(0.5f).Within(1e-3f));
+        Assert.That(output[^1], Is.EqualTo(1f).Within(1e-4f));
+        // A straight line would change speed by 1 / 480 at each end, which is heard as a tick.
+        for (var i = 2; i < output.Length; i++)
+            Assert.That(output[i] - 2f * output[i - 1] + output[i - 2], Is.EqualTo(0f).Within(0.1f / length), $"at {i}");
+    }
+
+    [Test]
     public void ConstructorValidatesArguments()
     {
         var a = BiQuadFilter.LowPassFilter(SampleRate, 1000f, 0.707f);

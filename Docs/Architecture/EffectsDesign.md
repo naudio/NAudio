@@ -94,9 +94,12 @@ help (the discontinuity is in the state reset).
 
 The framework therefore provides `CrossfadingBiQuadFilter`: two filter
 instances, retune the idle one, equal-power crossfade over a few milliseconds.
-Every filter-based / automatable effect (`Equalizer`, `GraphicEqualizer`, the
-demo `FilterEffect`, future dynamic EQ / auto-wah / modulated filters) uses
-this.
+`Equalizer` and `GraphicEqualizer` use this.
+
+Low-pass, high-pass, band-pass and notch filters can also be retuned in place:
+the `BiQuadFilter.Update…` methods keep the filter's state. `MonoMakerEffect`
+and the demo `FilterEffect` glide their cutoff with a `ParameterSmoother` and
+retune this way every 16 frames.
 
 ### 2.5 Mutable chain during playback
 

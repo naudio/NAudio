@@ -9,7 +9,8 @@ namespace NAudio.Sequencing;
 /// (e.g. a VST3 instrument provider feeding events into a plugin's <c>process()</c> event input).
 /// </summary>
 /// <remarks>
-/// Stateless by design: the caller supplies an arbitrary <c>[startFrame, endFrameExclusive)</c>
+/// Stateless by design (apart from a <see cref="SwingTransform"/>, which holds back a change to
+/// its settings until no event can be lost): the caller supplies an arbitrary <c>[startFrame, endFrameExclusive)</c>
 /// range, so a host that pulls e.g. 4096 frames from WASAPI can split the work across multiple
 /// downstream <c>process()</c> calls if the plugin's max block size is smaller. The dispatcher
 /// receives each event with its effective absolute tick (after the position transform and, in a
@@ -49,6 +50,7 @@ public static class EventBufferQuery
         var secEnd = endFrameExclusive / (double)sampleRate;
         long absStartTick = tempoMap.TicksFromSeconds(secStart);
         long absEndTick = tempoMap.TicksFromSeconds(secEnd);
+        if (transform is SwingTransform swing) swing.ApplyChanges(absStartTick, loop);
         long maxShift = transform.MaxShiftTicks;
 
         if (loop is LoopRegion l)
@@ -105,7 +107,9 @@ public static class EventBufferQuery
         }
 
         long loopLen = loop.LengthTicks;
-        long iteration = (absStartTick - loop.StartTick) / loopLen;
+        // Start far enough back to include events of earlier iterations that the transform has
+        // delayed past the end of the loop.
+        long iteration = Math.Max(0, absStartTick - loop.StartTick - maxShift - 1) / loopLen;
         // Query strictly within the loop's half-open tick range. Events at exactly loop.EndTick
         // belong to the next iteration's StartTick, not the current iteration — no over-scan on
         // either side: the frame filter below is the authoritative bound, and swing-forward shifts

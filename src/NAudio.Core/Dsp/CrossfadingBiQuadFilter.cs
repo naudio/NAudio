@@ -8,7 +8,7 @@ namespace NAudio.Dsp;
 /// deliberately resets its state on every coefficient change (to recover from a
 /// divergent NaN/Inf run), so retuning it in place is discontinuous. Instead,
 /// reconfigure the <see cref="Standby"/> filter to the new settings, call
-/// <see cref="BeginCrossfade"/>, and the output linearly crossfades from the old
+/// <see cref="BeginCrossfade"/>, and the output smoothly crossfades from the old
 /// response to the new one over a short window.
 /// </summary>
 public sealed class CrossfadingBiQuadFilter
@@ -47,6 +47,9 @@ public sealed class CrossfadingBiQuadFilter
     /// </summary>
     public BiQuadFilter Standby => standby;
 
+    /// <summary>The filter that is audible, or that a crossfade is moving away from.</summary>
+    internal BiQuadFilter Active => active;
+
     /// <summary>
     /// Swaps in a freshly-built filter as the next settings. Use this when retuning
     /// to a shape that has no in-place <c>Set…</c> method (build it with the
@@ -67,7 +70,7 @@ public sealed class CrossfadingBiQuadFilter
     /// <summary>
     /// Starts crossfading from the currently-audible filter to the
     /// <see cref="Standby"/> filter. If a crossfade is already running it restarts
-    /// from the beginning; the output stays continuous because both filters are run.
+    /// from the old response, which can click, so wait for <see cref="IsCrossfading"/> to be false.
     /// </summary>
     public void BeginCrossfade() => crossfadePosition = 0;
 
@@ -83,6 +86,7 @@ public sealed class CrossfadingBiQuadFilter
         var a = active.Transform(input);
         var b = standby.Transform(input);
         var t = (float)crossfadePosition / crossfadeSamples;
+        t *= t * (3f - 2f * t); // ease in and out, as a straight line ticks where it stops
         var output = a + (b - a) * t;
 
         if (++crossfadePosition >= crossfadeSamples)

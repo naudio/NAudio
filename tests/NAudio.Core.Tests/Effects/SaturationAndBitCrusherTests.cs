@@ -31,7 +31,63 @@ public class OversamplerTests
             os.Upsample(1f, work);
             last = os.Downsample(work);
         }
-        Assert.That(last, Is.EqualTo(1f).Within(0.05f));
+        Assert.That(last, Is.EqualTo(1f).Within(1e-5f));
+    }
+
+    [Test]
+    public void AudioBandComesBackUnchanged([Values(2, 4, 8)] int factor)
+    {
+        foreach (var frequency in new[] { 100, 1000, 10000, 15000, 20000 })
+        {
+            var output = RoundTrip(new Oversampler(factor, 48000), factor, frequency);
+            Assert.That(Amplitude(output, frequency, 48000), Is.EqualTo(1).Within(0.005), $"{frequency} Hz");
+        }
+    }
+
+    [Test]
+    public void UpsamplingLeavesNoImages([Values(2, 4, 8)] int factor)
+    {
+        foreach (var frequency in new[] { 1000, 10000, 20000 })
+        {
+            var high = Upsampled(new Oversampler(factor, 48000), factor, frequency);
+            Assert.That(Amplitude(high, frequency, 48000 * factor), Is.EqualTo(1).Within(0.005));
+            for (var multiple = 48000; multiple < 24000 * factor; multiple += 48000)
+            {
+                Assert.That(Amplitude(high, multiple - frequency, 48000 * factor), Is.LessThan(1e-4), $"{multiple - frequency} Hz");
+                if (multiple + frequency < 24000 * factor)
+                    Assert.That(Amplitude(high, multiple + frequency, 48000 * factor), Is.LessThan(1e-4), $"{multiple + frequency} Hz");
+            }
+        }
+    }
+
+    [Test]
+    public void DownsamplingRemovesWhatWouldAlias([Values(2, 4, 8)] int factor)
+    {
+        var rate = 48000 * factor;
+        for (var frequency = 28000; frequency < rate / 2; frequency += 7000)
+        {
+            var os = new Oversampler(factor, 48000);
+            var output = new float[96000];
+            Span<float> work = stackalloc float[factor];
+            for (var i = 0; i < output.Length; i++)
+            {
+                for (var k = 0; k < factor; k++)
+                    work[k] = (float)Math.Sin(2 * Math.PI * frequency * ((double)i * factor + k) / rate);
+                output[i] = os.Downsample(work);
+            }
+            var alias = Math.Abs(frequency - 48000 * (int)Math.Round(frequency / 48000.0));
+            if (alias > 0)
+                Assert.That(Amplitude(output, alias, 48000), Is.LessThan(1e-4), $"{frequency} Hz");
+        }
+    }
+
+    [Test]
+    public void ResetClearsTheFilters()
+    {
+        var used = new Oversampler(4, 48000);
+        RoundTrip(used, 4, 1000);
+        used.Reset();
+        Assert.That(RoundTrip(used, 4, 3000), Is.EqualTo(RoundTrip(new Oversampler(4, 48000), 4, 3000)));
     }
 
     [Test]
@@ -39,6 +95,39 @@ public class OversamplerTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Oversampler(3, 48000));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Oversampler(2, 0));
+    }
+
+    private static float[] RoundTrip(Oversampler os, int factor, int frequency)
+    {
+        var output = new float[96000];
+        Span<float> work = stackalloc float[factor];
+        for (var i = 0; i < output.Length; i++)
+        {
+            os.Upsample((float)Math.Sin(2 * Math.PI * frequency * i / 48000.0), work);
+            output[i] = os.Downsample(work);
+        }
+        return output;
+    }
+
+    private static float[] Upsampled(Oversampler os, int factor, int frequency)
+    {
+        var output = new float[96000 * factor];
+        for (var i = 0; i < 96000; i++)
+            os.Upsample((float)Math.Sin(2 * Math.PI * frequency * i / 48000.0), output.AsSpan(i * factor, factor));
+        return output;
+    }
+
+    /// <summary>The level of one frequency over the last second.</summary>
+    private static double Amplitude(float[] signal, int frequency, int sampleRate)
+    {
+        double re = 0, im = 0;
+        for (var i = signal.Length - sampleRate; i < signal.Length; i++)
+        {
+            var phase = 2 * Math.PI * ((long)frequency * i % sampleRate) / sampleRate;
+            re += signal[i] * Math.Cos(phase);
+            im += signal[i] * Math.Sin(phase);
+        }
+        return 2 * Math.Sqrt(re * re + im * im) / sampleRate;
     }
 }
 

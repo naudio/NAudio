@@ -195,4 +195,88 @@ public class FadeInOutSampleProviderTests
         Assert.That(read, Is.EqualTo(20));
         Assert.That(buffer[0], Is.EqualTo(0));
     }
+
+    [Test]
+    public void ZeroLengthFadeInGoesStraightToFullVolume()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource(), initiallySilent: true);
+        int fireCount = 0;
+        fade.FadeInComplete += (s, e) => fireCount++;
+        fade.BeginFadeIn(0);
+
+        Assert.That(Read(fade, 4), Is.EqualTo(new float[] { 100, 100, 100, 100 }));
+        Assert.That(fireCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ZeroLengthFadeOutGoesStraightToSilence()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource());
+        int fireCount = 0;
+        fade.FadeOutComplete += (s, e) => fireCount++;
+        fade.BeginFadeOut(0);
+
+        Assert.That(Read(fade, 4), Is.EqualTo(new float[] { 0, 0, 0, 0 }));
+        Assert.That(fireCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FadeOutDuringFadeInStartsFromTheCurrentVolume()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource(), initiallySilent: true);
+        fade.BeginFadeIn(1000); // 10 samples
+        Assert.That(Read(fade, 5)[4], Is.EqualTo(40).Within(0.0001));
+
+        fade.BeginFadeOut(1000);
+        var buffer = Read(fade, 12);
+        Assert.That(buffer[0], Is.EqualTo(40).Within(0.0001));
+        Assert.That(buffer[5], Is.EqualTo(20).Within(0.0001)); // still takes the full time
+        Assert.That(buffer[10], Is.EqualTo(0));
+        Assert.That(buffer[11], Is.EqualTo(0));
+    }
+
+    [Test]
+    public void FadeInDuringFadeOutStartsFromTheCurrentVolume()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource());
+        fade.BeginFadeOut(1000);
+        Assert.That(Read(fade, 8)[7], Is.EqualTo(30).Within(0.0001));
+
+        fade.BeginFadeIn(1000);
+        var buffer = Read(fade, 12);
+        Assert.That(buffer[0], Is.EqualTo(30).Within(0.0001));
+        Assert.That(buffer[5], Is.EqualTo(65).Within(0.0001));
+        Assert.That(buffer[10], Is.EqualTo(100).Within(0.0001));
+        Assert.That(buffer[11], Is.EqualTo(100));
+    }
+
+    [Test]
+    public void ReplacingAFadeBeforeItIsReadKeepsTheVolume()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource(), initiallySilent: true);
+        fade.BeginFadeIn(1000);
+        fade.BeginFadeOut(1000);
+        Assert.That(Read(fade, 12), Is.All.EqualTo(0));
+    }
+
+    [Test]
+    public void FadeOutWhenAlreadySilentStaysSilent()
+    {
+        var fade = new FadeInOutSampleProvider(ConstantSource(), initiallySilent: true);
+        int fireCount = 0;
+        fade.FadeOutComplete += (s, e) => fireCount++;
+        fade.BeginFadeOut(1000);
+
+        Assert.That(Read(fade, 12), Is.All.EqualTo(0));
+        Assert.That(fireCount, Is.EqualTo(1));
+    }
+
+    private static TestSampleProvider ConstantSource() => new(10, 1) { UseConstValue = true, ConstValue = 100 };
+
+    private static float[] Read(FadeInOutSampleProvider fade, int count)
+    {
+        var buffer = new float[count];
+        Assert.That(fade.Read(buffer), Is.EqualTo(count));
+        return buffer;
+    }
 }

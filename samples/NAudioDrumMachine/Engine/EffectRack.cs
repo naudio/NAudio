@@ -19,6 +19,11 @@ public sealed class EffectRack
 
     private const float EqRangeDb = 12f;
 
+    /// <summary>How strong the effects are with their return at 0 dB and a pad's send turned right up.</summary>
+    private const float ReverbLevel = 0.3f;
+
+    private const float DelayLevel = 0.35f;
+
     /// <summary>
     /// Far too quiet to hear, but added to every buffer. Without it the filters and echoes would die
     /// away to numbers so small that processors take much longer over them.
@@ -39,7 +44,8 @@ public sealed class EffectRack
     private readonly EffectUnit[] master; // an array, as going through a list with foreach allocates
     private readonly SendBus reverbBus;
     private readonly SendBus delayBus;
-    private readonly DelayEffect delay = new() { PingPong = true, Damping = 0.35f, TempoSync = true };
+    // Only the echoes, as the mix already has the dry sound. The reverb is the same.
+    private readonly DelayEffect delay = new() { Mix = 1f, PingPong = true, Damping = 0.35f, TempoSync = true };
     private int delayTime;
 
     public EffectRack()
@@ -48,8 +54,8 @@ public sealed class EffectRack
         Reverb = CreateReverb();
         Delay = CreateDelay();
         master = [CreateEq(), CreateDrive(), CreateCompressor()];
-        reverbBus = new SendBus(Reverb);
-        delayBus = new SendBus(Delay);
+        reverbBus = new SendBus(Reverb) { ReturnGain = ReverbLevel };
+        delayBus = new SendBus(Delay) { ReturnGain = DelayLevel };
     }
 
     public EffectUnit Reverb { get; }
@@ -97,13 +103,13 @@ public sealed class EffectRack
 
     private EffectUnit CreateReverb()
     {
-        var reverb = new FdnReverbEffect { DecaySeconds = 1.2f, Damping = 0.4f, PreDelayMs = 10f, Size = 0.7f };
+        var reverb = new FdnReverbEffect { Mix = 1f, DecaySeconds = 1.2f, Damping = 0.4f, PreDelayMs = 10f, Size = 0.7f };
         var decay = new Glide(reverb.DecaySeconds, 50, v => reverb.DecaySeconds = v);
         var tone = new Glide(1f - reverb.Damping, 50, v => reverb.Damping = 1f - v);
         return new EffectUnit("Reverb", reverb, [decay, tone],
             EffectParameter.Continuous("Decay", "s", 0.2f, 5f, () => decay.Target, v => decay.Target = v),
             Percent("Tone", () => tone.Target, v => tone.Target = v),
-            Return(() => reverbBus));
+            Return(() => reverbBus, ReverbLevel));
     }
 
     private EffectUnit CreateDelay()
@@ -112,7 +118,7 @@ public sealed class EffectRack
         return new EffectUnit("Delay", delay, [repeats],
             EffectParameter.Choice("Time", [.. DelayTimes.Select(t => t.Name)], () => delayTime, SetDelayTime),
             Percent("Repeats", () => repeats.Target / MaxFeedback, v => repeats.Target = v * MaxFeedback),
-            Return(() => delayBus));
+            Return(() => delayBus, DelayLevel));
     }
 
     private void SetDelayTime(int index)
@@ -160,13 +166,14 @@ public sealed class EffectRack
         EffectParameter.Continuous(name, "%", 0f, 100f, () => get() * 100f, v => set(v / 100f));
 
     /// <param name="bus">Gets the bus, which is made after the controls.</param>
-    private static EffectParameter Return(Func<SendBus> bus)
+    /// <param name="fullLevel">The gain at 0 dB.</param>
+    private static EffectParameter Return(Func<SendBus> bus, float fullLevel)
     {
         var level = 0f;
         return EffectParameter.Continuous("Return", "dB", SilentDb, 6f, () => level, v =>
         {
             level = v;
-            bus().ReturnGain = v <= SilentDb ? 0f : MathF.Pow(10f, v / 20f);
+            bus().ReturnGain = v <= SilentDb ? 0f : fullLevel * MathF.Pow(10f, v / 20f);
         });
     }
 }

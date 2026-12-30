@@ -179,11 +179,25 @@ public sealed class Vst3Module : IDisposable
     /// Phase 2: only stereo-in / stereo-out audio effects are supported. The returned plug-in
     /// instance must be disposed before the parent <see cref="Vst3Module"/>.
     /// </remarks>
-    public Vst3Plugin CreatePlugin(Vst3ClassInfo classInfo, int sampleRate, int maxBlockSize)
+    public Vst3Plugin CreatePlugin(Vst3ClassInfo classInfo, int sampleRate, int maxBlockSize) =>
+        CreatePlugin(classInfo, sampleRate, maxBlockSize, false);
+
+    /// <summary>
+    /// Instantiates a plug-in for the given class, and tells it whether it will process live audio.
+    /// </summary>
+    /// <param name="classInfo">The class descriptor (typically from <see cref="GetClasses"/>).</param>
+    /// <param name="sampleRate">Sample rate to configure on the plug-in (e.g. 44100, 48000).</param>
+    /// <param name="maxBlockSize">Maximum block size in samples the host will request per process call.</param>
+    /// <param name="isRealtime">
+    /// <c>true</c> for live audio, or <c>false</c> to render offline, such as to a file. Some plug-ins
+    /// take longer over offline audio, for better quality.
+    /// </param>
+    /// <remarks>The returned plug-in instance must be disposed before the parent <see cref="Vst3Module"/>.</remarks>
+    public Vst3Plugin CreatePlugin(Vst3ClassInfo classInfo, int sampleRate, int maxBlockSize, bool isRealtime)
     {
         var factory = _factory ?? throw new ObjectDisposedException(nameof(Vst3Module));
         ArgumentNullException.ThrowIfNull(classInfo);
-        return new Vst3Plugin(factory, classInfo, sampleRate, maxBlockSize);
+        return new Vst3Plugin(factory, classInfo, sampleRate, maxBlockSize, isRealtime);
     }
 
     /// <inheritdoc/>

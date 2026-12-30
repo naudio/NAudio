@@ -43,7 +43,7 @@ limit and fails the release build if exceeded.
  * Fixed a faint tick when `Equalizer`, `GraphicEqualizer` or `CrossfadingBiQuadFilter` changes by a large amount at once: the crossfade now eases in and out
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer, effects, saved kits, and WAV and MIDI export
- * Added the NAudioDaw sample app: a small multitrack recorder that records over ASIO, with a timeline for editing clips, a mixer with effects, sends and delay compensation, undo, and WAV export
+ * Added the NAudioDaw sample app: a small multitrack recorder that records over ASIO, with a timeline for editing clips, a mixer with effects and VST 3 plug-ins, sends and delay compensation, undo, and WAV export
  * `Vst3Plugin.SetMusicalContext` now works for effect plug-ins as well as instruments, so tempo-synced effects can follow the host's tempo and position. Effects still get no context until it is called.
  * Added `Vst3Plugin.StateChanged`, raised when something is changed in the plug-in's own editor, and a `Vst3Module.CreatePlugin` overload that tells the plug-in whether it is processing live audio or rendering offline
  * Fixed `Vst3Plugin` putting off parameter changes and live notes by as long as the audio had been stopped when they were made while it was stopped

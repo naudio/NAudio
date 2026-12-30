@@ -71,7 +71,7 @@ public sealed record Track(string Name)
 }
 
 /// <summary>An effect and its settings.</summary>
-/// <param name="Type">One of the names in <see cref="EffectCatalog"/>.</param>
+/// <param name="Type">One of the names in <see cref="EffectCatalog"/>, or <see cref="EffectCatalog.Plugin"/>.</param>
 public sealed record EffectSlot(string Type)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -80,6 +80,17 @@ public sealed record EffectSlot(string Type)
 
     /// <summary>The settings that have been changed, by name.</summary>
     public ImmutableSortedDictionary<string, float> Settings { get; init; } = ImmutableSortedDictionary<string, float>.Empty;
+
+    /// <summary>Only for a plug-in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PluginInfo? Plugin { get; init; }
+
+    /// <summary>All of a plug-in's settings, in a form that only it understands.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? State { get; init; }
+
+    [JsonIgnore]
+    public string Name => Plugin?.Name ?? Type;
 }
 
 /// <summary>Part of an audio file, placed on the timeline. Editing it never changes the file.</summary>

@@ -11,6 +11,9 @@ namespace NAudioDaw.ViewModels;
 /// <summary>The controls to the left of a track.</summary>
 public sealed class TrackViewModel : ObservableObject
 {
+    /// <summary>Asks for a plug-in.</summary>
+    public const string PluginChoice = "VST 3 plug-in...";
+
     private static readonly Brush[] Colours =
     [
         MakeBrush(0x5F, 0xA8, 0xD9), MakeBrush(0xE0, 0x9A, 0x4F), MakeBrush(0x6F, 0xC2, 0x8B), MakeBrush(0xC9, 0x7F, 0xD0),
@@ -56,7 +59,7 @@ public sealed class TrackViewModel : ObservableObject
     public ObservableCollection<EffectViewModel> Effects { get; } = [];
 
     /// <summary>The effects that can be added.</summary>
-    public IReadOnlyList<string> EffectTypes => EffectCatalog.ForTracks;
+    public IReadOnlyList<string> EffectTypes { get; } = [.. EffectCatalog.ForTracks, PluginChoice];
 
     public Command RemoveCommand { get; }
 
@@ -148,6 +151,12 @@ public sealed class TrackViewModel : ObservableObject
         var effect = new EffectSlot(type);
         studio.Do($"Add {type}", p => p.AddEffect(Id, effect));
         studio.SelectedEffect = Effects.FirstOrDefault(e => e.Id == effect.Id);
+    }
+
+    public void AddPlugin(PluginInfo info)
+    {
+        if (studio.AddPlugin(Id, info) is { } id)
+            studio.SelectedEffect = Effects.FirstOrDefault(e => e.Id == id);
     }
 
     /// <summary>Shows a new peak at once, and then lets it fall. The meter shows the top 60 dB.</summary>

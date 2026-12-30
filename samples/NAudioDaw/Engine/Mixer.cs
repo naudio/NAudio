@@ -75,7 +75,7 @@ internal sealed class Mixer
                     complete &= AddFaded(mix, before, old, false);
             }
             live?.AddMonitor(mix, track.State, liveOffset);
-            RunEffects(mix, track);
+            RunEffects(mix, track, next);
             AddToOutput(output, mix, track, ref sends);
         }
         if (isFading && old.Plan != null && old.Plan != next.Plan)
@@ -88,7 +88,7 @@ internal sealed class Mixer
                 var mix = trackMix.AsSpan(0, output.Length);
                 mix.Clear();
                 complete &= MixClips(mix, track, old);
-                RunEffects(mix, track);
+                RunEffects(mix, track, old);
                 for (var i = 0; i < mix.Length; i++)
                     mix[i] *= 1f - weights[i / 2];
                 AddToOutput(output, mix, track, ref sends);
@@ -127,9 +127,10 @@ internal sealed class Mixer
     /// comes out of the old effects fades away, and then what goes into the new ones fades in. That way
     /// nothing in them starts or ends suddenly, however long they hold on to it.
     /// </summary>
-    private void RunEffects(Span<float> mix, TrackPlan track)
+    private void RunEffects(Span<float> mix, TrackPlan track, in Voice voice)
     {
         var state = track.State;
+        var done = 0;
         while (!mix.IsEmpty)
         {
             if (state.Chain != track.Chain && state.Dip == FadeFrames)
@@ -141,7 +142,8 @@ internal sealed class Mixer
             var part = isLeaving ? mix[..(Math.Min(mix.Length / 2, FadeFrames - state.Dip) * 2)] : mix;
             if (!isLeaving && state.Dip > 0)
                 Dip(part, state, -1);
-            state.Chain.Process(part);
+            state.Chain.Process(part, voice, done);
+            done += part.Length / 2;
             if (isLeaving)
                 Dip(part, state, 1);
             mix = mix[part.Length..];

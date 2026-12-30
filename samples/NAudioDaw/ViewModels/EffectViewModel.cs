@@ -29,11 +29,17 @@ public sealed class EffectViewModel : ObservableObject
         MoveEarlierCommand = new Command(() => studio.Do("Move effect", p => p.MoveEffect(Id, -1)));
         MoveLaterCommand = new Command(() => studio.Do("Move effect", p => p.MoveEffect(Id, 1)));
         RemoveCommand = new Command(() => studio.Do("Remove effect", p => p.RemoveEffect(Id)));
+        OpenCommand = new Command(() => studio.ShowPlugin(Id));
     }
 
     public Guid Id => slot.Id;
 
-    public string Name => slot.Type;
+    public string Name => slot.Name + (IsPlugin && !HasPlugin ? " (missing)" : "");
+
+    public bool IsPlugin => slot.Plugin != null;
+
+    /// <summary>It is a plug-in, and has loaded.</summary>
+    public bool HasPlugin => IsPlugin && studio.HasPlugin(Id);
 
     public bool IsOnTrack { get; }
 
@@ -45,6 +51,9 @@ public sealed class EffectViewModel : ObservableObject
     public Command MoveLaterCommand { get; }
 
     public Command RemoveCommand { get; }
+
+    /// <summary>Shows a plug-in's own window.</summary>
+    public Command OpenCommand { get; }
 
     public bool IsOn
     {
@@ -59,7 +68,7 @@ public sealed class EffectViewModel : ObservableObject
         set => studio.SelectedEffect = value ? this : null;
     }
 
-    public bool HasReduction => Name is "Compressor" or "Gate" or EffectCatalog.Limiter;
+    public bool HasReduction => slot.Type is "Compressor" or "Gate" or EffectCatalog.Limiter;
 
     /// <summary>How much it is turning the sound down, from 0 to 1.</summary>
     public double Reduction

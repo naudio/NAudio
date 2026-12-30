@@ -45,7 +45,8 @@ internal sealed class EffectUnit : IAudioEffect
 
     public EffectParameter[] Parameters { get; }
 
-    public int LatencySamples => effect.LatencySamples;
+    /// <summary>A plug-in can change its own at any time, but this stays the same. See <see cref="WithNewLatency"/>.</summary>
+    public int LatencySamples { get; private set; }
 
     /// <summary>How much a compressor, gate or limiter is turning the sound down, in dB.</summary>
     public float GainReductionDb => !settings.IsOn ? 0f : effect switch
@@ -69,9 +70,22 @@ internal sealed class EffectUnit : IAudioEffect
         // Some make their buffers the first time that they are needed, which has to be before it plays.
         effect.Process(new float[dry.Length]);
         mix.Configure(sampleRate);
-        delayed = new float[effect.LatencySamples * 2];
+        SetLatency();
         Start(settings);
     }
+
+    /// <summary>Makes another for the same effect, which has changed its latency, to take over from this one.</summary>
+    public EffectUnit WithNewLatency()
+    {
+        var unit = new EffectUnit(effect, glides, Parameters, isSend) { sampleRate = sampleRate, settings = settings };
+        unit.mix.Configure(sampleRate);
+        unit.mix.Reset(settings.IsOn ? 1f : 0f);
+        unit.SetLatency();
+        return unit;
+    }
+
+    /// <summary>Tells a plug-in where it is on the timeline.</summary>
+    public void SetTransport(long position, bool isPlaying, TimeGrid grid) => (effect as IPluginEffect)?.SetTransport(position, isPlaying, grid);
 
     /// <summary>Goes straight to some settings, before it has been heard.</summary>
     public void Start(EffectSettings first)
@@ -122,6 +136,12 @@ internal sealed class EffectUnit : IAudioEffect
         mix.Reset(settings.IsOn ? 1f : 0f);
         Array.Clear(delayed);
         delayedAt = 0;
+    }
+
+    private void SetLatency()
+    {
+        LatencySamples = effect.LatencySamples;
+        delayed = new float[LatencySamples * 2];
     }
 
     private void DelayInput(Span<float> input)

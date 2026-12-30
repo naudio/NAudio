@@ -13,6 +13,9 @@ public sealed class UndoHistory(Project project)
     /// <summary>The project as it is now, including a drag that hasn't finished.</summary>
     public Project Current { get; private set; } = project;
 
+    /// <summary>An edit is still being made, such as during a drag.</summary>
+    public bool IsPreviewing => beforePreview != null;
+
     /// <summary>What <see cref="Undo"/> would undo, or null if there is nothing.</summary>
     public string? UndoName => undo.TryPeek(out var step) ? step.Name : null;
 

@@ -45,7 +45,9 @@
         <DataTemplate DataType="{x:Type vm:EffectViewModel}">
             <DockPanel Margin="0,0,0,2">
                 <ToggleButton DockPanel.Dock="Left" Style="{StaticResource LitToggle}" IsChecked="{Binding IsOn}" Content="&#x25CF;" FontSize="8" Width="20" Padding="0" ToolTip="Switch it on or off" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} on'}" />
-                <ToggleButton Style="{StaticResource SelectToggle}" IsChecked="{Binding IsSelected}" Content="{Binding Name}" FontSize="11" Padding="4,2" Margin="2,0,0,0" ToolTip="Show its controls" />
+                <ToggleButton Style="{StaticResource SelectToggle}" IsChecked="{Binding IsSelected}" FontSize="11" Padding="4,2" Margin="2,0,0,0" ToolTip="{Binding Name, StringFormat='{}Show the controls of {0}'}" AutomationProperties.Name="{Binding Name}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </ToggleButton>
             </DockPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:KnobViewModel}">
@@ -63,7 +65,7 @@
         <!-- The controls of one effect at a time. The panel grows upwards for it, so the strips stay still. -->
         <DockPanel DockPanel.Dock="Top" Height="96" DataContext="{Binding SelectedEffect}" LastChildFill="False" Visibility="{Binding DataContext.HasSelectedEffect, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
             <StackPanel VerticalAlignment="Center" Width="172">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                 <StackPanel Orientation="Horizontal">
                     <ToggleButton Style="{StaticResource LitToggle}" Content="On" IsChecked="{Binding IsOn}" Padding="8,3" />
                     <StackPanel Orientation="Horizontal" Visibility="{Binding IsOnTrack, Converter={StaticResource BoolToVisibility}}">
@@ -73,6 +75,7 @@
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
+            <Button Content="Open window" Command="{Binding OpenCommand}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding IsPlugin, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding HasPlugin}" ToolTip="Show the plug-in's own window" />
             <ItemsControl ItemsSource="{Binding Controls}" Focusable="False" VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

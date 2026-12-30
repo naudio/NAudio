@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using NAudio.Wave;
 using NAudioDaw.Engine;
+using NAudioDaw.Plugins;
 using NAudioSamples.Shared;
 
 namespace NAudioDaw.ViewModels;
@@ -26,11 +27,15 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private readonly Action<string> recycle;
     private readonly DispatcherTimer clock;
     private readonly DispatcherTimer adjustTimer;
+    private readonly DispatcherTimer pluginTimer;
+    private readonly PluginLoader loader;
+    private readonly Dictionary<Guid, PluginWindow> pluginWindows = [];
 
     private ProjectFolder folder;
     private UndoHistory history;
     private Project savedProject;
     private ProjectPlayer player = null!;
+    private PluginRack plugins = null!;
     private IAudioDevice output = null!;
     private Recorder? recorder;
     private long recordingStart;
@@ -53,6 +58,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private int problems;
     private string status = "";
     private bool isReady;
+    private string pluginProblems = "";
 
     /// <summary>Starts with a new project.</summary>
     /// <param name="dataFolder">Where to keep settings, and projects until they are saved.</param>
@@ -62,6 +68,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         unsavedFolder = Path.Combine(dataFolder, "Unsaved");
         settingsPath = Path.Combine(dataFolder, "settings.json");
         settings = AppSettings.Load(settingsPath);
+        loader = new PluginLoader(dataFolder);
+        Catalog = new PluginCatalog(Path.Combine(dataFolder, "plugins.json"), Environment.ProcessPath!);
         Devices = [WindowsDevice, .. AsioDevice.GetDriverNames()];
         this.recycle = recycle;
         savedProject = Project.Create(DefaultSampleRate);
@@ -77,6 +85,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         clock.Tick += (_, _) => UpdatePosition();
         adjustTimer = new DispatcherTimer { Interval = AdjustPause };
         adjustTimer.Tick += (_, _) => FinishAdjusting();
+        pluginTimer = new DispatcherTimer { Interval = AdjustPause };
+        pluginTimer.Tick += (_, _) => SavePlugins([]);
         Use(folder, savedProject);
         Status = "Drop audio files on the timeline to begin.";
         clock.Start();
@@ -126,6 +136,9 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     }
 
     public bool HasSelectedEffect => selectedEffect != null;
+
+    /// <summary>The plug-ins that can be added.</summary>
+    internal PluginCatalog Catalog { get; }
 
     /// <summary>The level of the finished mix, from 0 to 1.</summary>
     public double MasterLeft
@@ -445,6 +458,65 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             IsLooping = true;
     }
 
+    /// <summary>Adds a plug-in to a track, and shows its window.</summary>
+    /// <returns>The effect, or null if it couldn't be loaded.</returns>
+    public Guid? AddPlugin(Guid track, PluginInfo info)
+    {
+        FinishAdjusting();
+        EffectSlot? effect = null;
+        if (!TryPlugin("add", info.Name, () => effect = plugins.Add(info)))
+            return null;
+        Do($"Add {info.Name}", p => p.AddEffect(track, effect!));
+        Status = $"Added {info.Name}.";
+        ShowPlugin(effect!.Id);
+        return effect.Id;
+    }
+
+    /// <summary>It is loaded, so it has a window to show.</summary>
+    public bool HasPlugin(Guid effect) => plugins.Get(effect) != null;
+
+    /// <summary>Opens a plug-in's own window, or brings it to the front.</summary>
+    public void ShowPlugin(Guid effect)
+    {
+        if (pluginWindows.TryGetValue(effect, out var open))
+        {
+            open.Activate();
+            return;
+        }
+        if (plugins.Get(effect) is not VstEffect plugin || Project.FindEffect(effect) is not { } slot)
+            return;
+        TryPlugin("open", slot.Name, () =>
+        {
+            if (plugin.CreateView() is not { } view)
+            {
+                Status = $"{slot.Name} doesn't have a window.";
+                return;
+            }
+            var window = new PluginWindow(view) { Title = $"{slot.Name} - {Project.Tracks.First(t => t.Effects.Contains(slot)).Name}" };
+            pluginWindows[effect] = window;
+            window.Closed += (_, _) =>
+            {
+                pluginWindows.Remove(effect);
+                // Not everything that can be changed in there is reported.
+                SavePlugins([effect]);
+            };
+            try
+            {
+                PluginWindowOpening?.Invoke(window);
+                window.Show();
+                plugins.OnWindowOpened(effect);
+            }
+            catch
+            {
+                window.Close();
+                throw;
+            }
+        });
+    }
+
+    /// <summary>Raised before a plug-in's window is shown, to say where it goes.</summary>
+    public event Action<System.Windows.Window>? PluginWindowOpening;
+
     /// <summary>Adds an empty track, which starts with the same input as the last one.</summary>
     public void AddTrack() => Do("Add track", p =>
     {
@@ -742,7 +814,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     public Task ExportAsync(string path) => WorkAsync(async cancellation =>
     {
-        FinishAdjusting();
+        FinishEditing();
         var project = Project;
         var progress = new Progress<double>(x =>
         {
@@ -751,8 +823,15 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         });
         try
         {
-            var peak = await Task.Run(() => ProjectExporter.Export(project, folder.Folder, path, new EveryPercent(progress), cancellation), cancellation);
-            Status = peak > 0
+            // Second copies of the plug-ins, as the first ones are still listening to the inputs.
+            using var exportPlugins = new PluginRack(project.SampleRate, info => loader.Open(info, project.SampleRate, false));
+            var missing = exportPlugins.Load(project);
+            var peak = await Task.Run(() => ProjectExporter.Export(project, folder.Folder, path, new EveryPercent(progress), cancellation, exportPlugins), cancellation);
+            if (exportPlugins.TakeProblem() is { } problem)
+                missing = [.. missing, problem];
+            Status = missing.Count > 0
+                ? $"Exported {Path.GetFileName(path)}, but some plug-ins are missing from it. {string.Join(" ", missing)}"
+                : peak > 0
                 ? $"Exported {Path.GetFileName(path)}, but it is {peak:0.0} dB too loud and will distort. Switch on the limiter, or turn down the master level."
                 : $"Exported {Path.GetFileName(path)}. Its loudest point is {peak:0.0} dB.";
         }
@@ -766,7 +845,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     /// <returns>Whether it worked.</returns>
     public bool Save()
     {
-        FinishAdjusting();
+        FinishEditing();
         if (!TryFile("save", () => folder.Save(Project)))
             return false;
         savedProject = Project;
@@ -786,7 +865,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             Status = "Wait for the import or export to finish.";
             return false;
         }
-        FinishAdjusting();
+        FinishEditing();
         var at = Position;
         var saved = false;
         await WorkAsync(async _ =>
@@ -852,6 +931,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             Do("Recover recording", p => p.AddTakes(interrupted));
             Status = $"Opened {Name}, and recovered what was being recorded when the app closed.";
         }
+        Status += pluginProblems;
         TryFile("tidy up", () => Recorder.ForgetNotes(folder.Folder));
         View.Fit();
     }
@@ -865,10 +945,15 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     public async Task CloseAsync(bool discard)
     {
         StopRecording();
-        FinishAdjusting();
+        FinishEditing();
         working?.Cancel();
         await work;
+        // First, as it looks for changes, which go to the player.
+        foreach (var window in pluginWindows.Values.ToArray())
+            window.Close();
         await StopUsingFilesAsync();
+        pluginTimer.Stop();
+        plugins.Dispose();
         if (folder.Close() && discard)
             TryFile("discard the project", () => recycle(folder.Folder));
     }
@@ -890,6 +975,17 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private void Use(ProjectFolder newFolder, Project project)
     {
         folder = newFolder;
+        plugins = new PluginRack(project.SampleRate, info => loader.Open(info, project.SampleRate, true));
+        plugins.Changed += () => OnPlugin(() =>
+        {
+            pluginTimer.Stop();
+            pluginTimer.Start();
+        });
+        plugins.LatencyChanged += () => OnPlugin(() =>
+        {
+            if (IsReady)
+                player.RefreshEffects();
+        });
         savedProject = project;
         history = new UndoHistory(project);
         history.Changed += OnProjectChanged;
@@ -903,6 +999,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
         (Reverb, Delay, Limiter) = (new(this, project.Reverb, false), new(this, project.Delay, false), new(this, project.Limiter, false));
         foreach (var name in new[] { nameof(Reverb), nameof(Delay), nameof(Limiter) })
             Notify(name);
+        pluginProblems = LoadPlugins();
         StartPlayer();
         View.Scroll = 0;
         Refresh();
@@ -910,7 +1007,7 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     private void StartPlayer()
     {
-        player = new ProjectPlayer(Project, folder.Folder) { HasMetronome = HasMetronome };
+        player = new ProjectPlayer(Project, folder.Folder, plugins) { HasMetronome = HasMetronome };
         problems = 0;
         UpdateLoop();
         CreateDevice();
@@ -1003,8 +1100,61 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
 
     private void OnProjectChanged()
     {
+        if (LoadPlugins() is { Length: > 0 } text)
+            Status = text.Trim();
         player.SetProject(Project, folder.Folder);
+        foreach (var (effect, window) in pluginWindows.ToArray())
+        {
+            if (Project.FindEffect(effect) == null)
+                window.Close();
+        }
         Refresh();
+    }
+
+    /// <summary>Loads the project's plug-ins, and gives them its settings.</summary>
+    /// <returns>What went wrong, or nothing.</returns>
+    private string LoadPlugins() => plugins.Load(Project) is { Count: > 0 } found ? " Some plug-ins aren't working. " + string.Join(" ", found) : "";
+
+    /// <summary>Puts what has been changed in the plug-ins' windows into the project, as a step to undo.</summary>
+    private void SavePlugins(IReadOnlyCollection<Guid> alsoCheck)
+    {
+        pluginTimer.Stop();
+        if (history.IsPreviewing || !IsReady)
+        {
+            // Once the drag has ended, or the project has been saved.
+            pluginTimer.Start();
+            return;
+        }
+        var project = plugins.Save(Project, alsoCheck);
+        if (project == Project)
+            return;
+        var changed = project.Tracks.SelectMany(t => t.Effects).Except(Project.Tracks.SelectMany(t => t.Effects)).ToArray();
+        history.Do(changed.Length == 1 ? $"Change {changed[0].Name}" : "Change plug-ins", _ => project);
+        AfterStep();
+    }
+
+    /// <summary>Plug-ins can call from any thread.</summary>
+    private void OnPlugin(Action action)
+    {
+        if (clock.Dispatcher.CheckAccess())
+            action();
+        else
+            clock.Dispatcher.BeginInvoke(action);
+    }
+
+    /// <summary>Does something with a plug-in, which can fail in any way at all.</summary>
+    private bool TryPlugin(string what, string name, Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not {what} {name}: {ex.Message}";
+            return false;
+        }
     }
 
     /// <summary>A step to undo has been added or used, and nothing is still being dragged.</summary>
@@ -1018,11 +1168,21 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
     private void FinishAdjusting()
     {
         adjustTimer.Stop();
-        if (adjusting is not { } last)
-            return;
-        adjusting = null;
-        history.Commit(last.Name);
-        AfterStep();
+        if (adjusting is { } last)
+        {
+            adjusting = null;
+            history.Commit(last.Name);
+            AfterStep();
+        }
+        if (pluginTimer.IsEnabled)
+            SavePlugins([]);
+    }
+
+    /// <summary>Gets everything into the project, before it is saved or closed.</summary>
+    public void FinishEditing()
+    {
+        FinishAdjusting();
+        SavePlugins(pluginWindows.Keys);
     }
 
     private void Refresh()
@@ -1110,6 +1270,8 @@ public sealed class StudioViewModel : ObservableObject, IDisposable
             StopRecording();
             Status = "The recording ended because an effect was added or removed that changes the timing of the mix.";
         }
+        if (plugins.TakeProblem() is { } problem)
+            Status = problem;
         if (player.Problems is var found && found.Count != problems)
         {
             if (found.Count > problems)

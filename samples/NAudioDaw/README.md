@@ -50,6 +50,11 @@ delay. They share one of each. The delay follows the tempo.
 **+ Effect** adds an EQ, compressor, gate, saturation, chorus or limiter to a track. Click an effect to change its
 settings, order or to remove it, and its green light to switch it off and on.
 
+**+ Effect > VST 3 plug-in...** lists the VST 3 effects that are installed. The first time, it has to look inside each
+one, which can take a while. Click a plug-in in the strip and then **Open window** to get its own window back. Its
+settings are saved in the project, and changes to them can be undone. If a project needs a plug-in that isn't installed,
+its place and settings are kept, and the sound goes through unchanged. VST 3 instruments aren't supported.
+
 The whole mix goes through a limiter, so that it doesn't clip.
 
 ## Projects
@@ -77,7 +82,13 @@ away.
   same. It fades between the old and new sound whenever something changes, to avoid clicks.
 * `EffectCatalog` sets up the library's effects, and `EffectUnit` runs one. `TrackChain` keeps tracks in time with each
   other when an effect looks ahead and so comes out late. The reverb and delay are each on a `SendBus`.
+* `PluginRack` has the project's plug-ins. They have to be made and changed on the UI thread, unlike the other effects.
+  It copies their settings into the project, and gives them back after an undo.
 * `LiveAudio` plays and handles the inputs together, for `AsioDevice` in duplex mode.
 * `Recorder` writes recordings to disk as they arrive, so that a crash loses very little.
+
+`Plugins/` is for VST 3, using `NAudio.Vst3`. `VstEffect` runs a plug-in as an effect, without making the audio thread
+wait for the UI. `PluginScanner` starts a second copy of the app to look inside plug-ins, so that a faulty one can't crash
+yours. Once added, a plug-in does run in the app, so one that crashes takes the app with it.
 
 Without an ASIO driver, playback uses `WasapiPlayer`.

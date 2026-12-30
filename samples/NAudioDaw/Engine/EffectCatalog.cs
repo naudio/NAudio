@@ -15,6 +15,9 @@ public static class EffectCatalog
     public const string Delay = "Delay";
     public const string Limiter = "Limiter";
 
+    /// <summary>A VST 3 plug-in. <see cref="EffectSlot.Plugin"/> says which.</summary>
+    public const string Plugin = "VST 3";
+
     /// <summary>Stops short of echoes that never end.</summary>
     private const float MaxFeedback = 0.9f;
 
@@ -56,7 +59,7 @@ public static class EffectCatalog
     public static bool IsKnown(string type) => Makers.ContainsKey(type);
 
     /// <summary>The controls of an effect. Only their names, limits and default values mean anything here.</summary>
-    public static IReadOnlyList<EffectParameter> GetControls(string type) => Descriptions[type];
+    public static IReadOnlyList<EffectParameter> GetControls(string type) => type == Plugin ? [] : Descriptions[type];
 
     /// <summary>The value of a setting, which is only saved if it has been changed.</summary>
     public static float GetSetting(this EffectSlot slot, EffectParameter control) =>
@@ -71,7 +74,7 @@ public static class EffectCatalog
     }
 
     internal static EffectSettings GetSettings(EffectSlot slot) =>
-        new(slot.IsOn, [.. Descriptions[slot.Type].Select(slot.GetSetting)]);
+        new(slot.IsOn, [.. GetControls(slot.Type).Select(slot.GetSetting)]);
 
     /// <summary>How long the reverb and echoes can be heard for after the last clip, in frames.</summary>
     internal static long GetTail(Project project)

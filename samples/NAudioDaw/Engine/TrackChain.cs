@@ -21,10 +21,19 @@ internal sealed class TrackChain(EffectUnit[] units, int delay)
         Array.Clear(waiting);
     }
 
-    public void Process(Span<float> mix)
+    /// <param name="mix">The sound.</param>
+    /// <param name="voice">Where it is on the timeline.</param>
+    /// <param name="offset">How far into the block it starts.</param>
+    public void Process(Span<float> mix, in Voice voice, int offset)
     {
+        var position = voice.Position + (voice.IsPlaying ? offset : 0);
         foreach (var unit in units)
+        {
+            unit.SetTransport(position, voice.IsPlaying, voice.Plan!.Grid);
             unit.Process(mix);
+            // It comes out late, so the next one is still on an earlier part.
+            position -= unit.LatencySamples;
+        }
         if (delay == 0)
             return;
         foreach (ref var sample in mix)

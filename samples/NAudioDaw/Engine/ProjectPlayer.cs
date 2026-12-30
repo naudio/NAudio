@@ -22,7 +22,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
 
     private readonly int nearFrames;
     private readonly int aheadFrames;
-    private readonly DiskCache cache = new();
+    private readonly DiskCache cache;
     private readonly Mixer mixer;
     private readonly Metronome metronome;
     private readonly Thread diskThread;
@@ -34,6 +34,7 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private string folder;
     private long seekTarget;
     private LoopRange? wantedLoop;
+    private int refresh;
 
     private volatile int requested; // counts the changes that have been asked for
     private volatile int requestedSeek;
@@ -58,8 +59,12 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
     private long bufferedTo;
     private int dropouts;
 
-    public ProjectPlayer(Project project, string folder)
+    /// <param name="project">What to play.</param>
+    /// <param name="folder">The project's folder.</param>
+    /// <param name="plugins">Has its plug-ins, which must outlast this.</param>
+    public ProjectPlayer(Project project, string folder, PluginRack? plugins = null)
     {
+        cache = new DiskCache(plugins);
         this.project = project;
         this.folder = Path.GetFullPath(folder);
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(project.SampleRate, 2);
@@ -148,6 +153,17 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         {
             this.project = project;
             this.folder = Path.GetFullPath(folder);
+            requested++;
+        }
+        wake.Set();
+    }
+
+    /// <summary>Works out the timing of the mix again, after a plug-in has changed its latency.</summary>
+    public void RefreshEffects()
+    {
+        lock (gate)
+        {
+            refresh++;
             requested++;
         }
         wake.Set();
@@ -306,21 +322,22 @@ public sealed class ProjectPlayer : ISampleProvider, IDisposable
         RenderPlan? plan = null;
         Project? planned = null;
         string? plannedFolder = null;
+        var plannedRefresh = 0;
         while (!isDisposed)
         {
             Project project;
             string folder;
-            int revision, seek;
+            int revision, seek, refresh;
             long target, from;
             LoopRange? range;
             lock (gate)
             {
-                (project, folder, revision, seek, target, range) = (this.project, this.folder, requested, requestedSeek, seekTarget, wantedLoop);
+                (project, folder, revision, seek, target, range, refresh) = (this.project, this.folder, requested, requestedSeek, seekTarget, wantedLoop, this.refresh);
                 from = Position;
             }
 
-            if (plan == null || project != planned || folder != plannedFolder)
-                (plan, planned, plannedFolder) = (cache.MakePlan(project, folder), project, folder);
+            if (plan == null || project != planned || folder != plannedFolder || refresh != plannedRefresh)
+                (plan, planned, plannedFolder, plannedRefresh) = (cache.MakePlan(project, folder), project, folder, refresh);
             if (cue?.Revision != revision)
             {
                 if (!Load(nearFrames))

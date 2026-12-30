@@ -29,6 +29,11 @@ public partial class MainWindow : Window
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDaw"), Recycle);
         Loaded += OnLoaded;
         Lanes.RenameRequested += RenameClip;
+        Studio.PluginWindowOpening += window =>
+        {
+            window.Owner = this;
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        };
     }
 
     private StudioViewModel Studio => (StudioViewModel)DataContext;
@@ -225,6 +230,7 @@ public partial class MainWindow : Window
     {
         // A recording counts as a change, so it has to be in the project first.
         Studio.StopRecording();
+        Studio.FinishEditing();
         if (!Studio.HasUnsavedChanges)
             return false;
         var answer = MessageBox.Show(this, $"Save {Studio.Name} before closing it?"

@@ -1,6 +1,8 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using NAudioDaw.Plugins;
 using NAudioDaw.ViewModels;
 
 namespace NAudioDaw.Controls;
@@ -21,7 +23,25 @@ public partial class MixerPanel : UserControl
 
     private void OnEffectChosen(object sender, RoutedEventArgs e)
     {
-        if (sender is ContextMenu { DataContext: TrackViewModel track } && e.OriginalSource is MenuItem { DataContext: string type })
+        if (sender is not ContextMenu { DataContext: TrackViewModel track } || e.OriginalSource is not MenuItem { DataContext: string type })
+            return;
+        if (type != TrackViewModel.PluginChoice)
+        {
             track.AddEffect(type);
+            return;
+        }
+        using var picker = new PluginPicker(((StudioViewModel)DataContext).Catalog) { Owner = Window.GetWindow(this) };
+        if (picker.ShowDialog() != true || picker.Chosen is not { } plugin)
+            return;
+        // Some take a few seconds to load.
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            track.AddPlugin(plugin);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
     }
 }

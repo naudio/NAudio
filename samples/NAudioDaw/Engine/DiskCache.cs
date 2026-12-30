@@ -9,7 +9,8 @@ namespace NAudioDaw.Engine;
 /// Opens the files that a project uses, and loads the parts that are about to be played. Only one
 /// thread can use it, but any can render the plans that it makes.
 /// </summary>
-internal sealed class DiskCache : IDisposable
+/// <param name="plugins">Has the project's plug-ins, if there are any.</param>
+internal sealed class DiskCache(PluginRack? plugins = null) : IDisposable
 {
     private readonly Dictionary<string, AudioSource> sources = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(AudioSource Source, long Index), long> loaded = [];
@@ -47,8 +48,9 @@ internal sealed class DiskCache : IDisposable
 
         EffectPlan MakeEffect(EffectSlot slot)
         {
-            if (!units.TryGetValue(slot.Id, out var unit))
-                units[slot.Id] = unit = EffectCatalog.Make(slot, project.SampleRate);
+            var unit = plugins?.Find(slot.Id);
+            if (unit == null && !units.TryGetValue(slot.Id, out unit))
+                units[slot.Id] = unit = slot.Plugin == null ? EffectCatalog.Make(slot, project.SampleRate) : new EffectUnit(new PassThrough(), [], []);
             return new EffectPlan(slot.Id, unit, EffectCatalog.GetSettings(slot));
         }
 

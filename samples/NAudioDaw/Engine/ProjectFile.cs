@@ -53,7 +53,9 @@ public static class ProjectFile
         if (project.Reverb?.Type != EffectCatalog.Reverb || project.Delay?.Type != EffectCatalog.Delay || project.Limiter?.Type != EffectCatalog.Limiter)
             return false;
         var effects = project.Tracks.SelectMany(t => t.Effects).ToArray();
-        if (!effects.All(e => e?.Type != null && EffectCatalog.ForTracks.Contains(e.Type)))
+        if (!effects.All(e => e?.Type == EffectCatalog.Plugin
+            ? e.Plugin is { Module: not null, ClassId: not null, Name: not null, Vendor: not null }
+            : e?.Type != null && e.Plugin == null && EffectCatalog.ForTracks.Contains(e.Type)))
             return false;
         effects = [.. effects, project.Reverb, project.Delay, project.Limiter];
         if (effects.Any(e => e.Settings == null) || !AreUnique(effects.Select(e => e.Id)))

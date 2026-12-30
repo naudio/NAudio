@@ -293,13 +293,18 @@ public class WaveOut : IWavePlayer, IWavePosition, IWaveLatency
             MmResult result;
             lock (waveOutLock)
             {
+                // Now that the state is Stopped, the playback thread can raise PlaybackStopped, and
+                // its handler can dispose this instance before we get the lock. Nothing left to stop then.
+                if (hWaveOut == IntPtr.Zero) return;
                 result = WaveInterop.waveOutReset(hWaveOut);
+                if (result != MmResult.NoError)
+                {
+                    throw new MmException(result, "waveOutReset");
+                }
+                // Give the thread a kick, make sure we exit. CloseWaveOut() only closes this event
+                // after closing the device under the lock, so it's still open here.
+                callbackEvent?.Set();
             }
-            if (result != MmResult.NoError)
-            {
-                throw new MmException(result, "waveOutReset");
-            }
-            callbackEvent?.Set(); // give the thread a kick, make sure we exit
         }
     }
 

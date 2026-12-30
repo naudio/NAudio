@@ -12,7 +12,7 @@ public sealed class ListAudioClockDevicesTest : IConsoleTest
 
     public string Description => "Lists all the audio clock devices currently existing in the system.";
 
-    public MenuPath? MenuLocation => new("List all audio clock devices");
+    public MenuPath? MenuLocation => new("List all audio clock devices", Group: "Smoke tests");
 
     public IReadOnlyList<TestParameter> Parameters => [];
 

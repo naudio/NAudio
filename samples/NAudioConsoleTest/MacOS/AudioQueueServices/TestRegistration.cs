@@ -12,5 +12,8 @@ public sealed class TestRegistration : TestRegister
         SetCategoryMenuTitle("Audio Queue Services Tests (Audio Toolbox framework)");
         RegisterConsoleTest(new PlayAudioFileTest());
         RegisterConsoleTest(new PlaySineWaveTest());
+        RegisterConsoleTest(new RecordAndPlaybackTest());
+        RegisterConsoleTest(new RecorderRestartTest());
+        RegisterConsoleTest(new RecordToWavFileTest());
     }
 }

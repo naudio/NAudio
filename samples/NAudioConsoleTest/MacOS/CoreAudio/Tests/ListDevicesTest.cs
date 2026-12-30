@@ -13,7 +13,7 @@ public sealed class ListDevicesTest : IConsoleTest
 
     public string Description => "Lists all the audio devices currently existing in the system.";
 
-    public MenuPath? MenuLocation => new("List all audio devices");
+    public MenuPath? MenuLocation => new("List all audio devices", Group: "Smoke tests");
 
     public IReadOnlyList<TestParameter> Parameters => [];
 

@@ -12,7 +12,7 @@ public sealed class ListHALProcessesTest : IConsoleTest
 
     public string Description => "Lists all the processes using the HAL for doing playback/recording.";
 
-    public MenuPath? MenuLocation => new("List all processes using the HAL");
+    public MenuPath? MenuLocation => new("List all processes using the HAL", Group: "Smoke tests");
 
     public IReadOnlyList<TestParameter> Parameters => [];
 

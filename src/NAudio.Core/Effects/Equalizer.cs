@@ -18,6 +18,7 @@ public class Equalizer : AudioEffect
     private CrossfadingBiQuadFilter[,]? filters;
     private int channels;
     private int crossfadeSamples = 1;
+    private volatile bool updatePending;
 
     /// <summary>
     /// Creates an equaliser with the given bands. The list is taken by reference so
@@ -36,20 +37,15 @@ public class Equalizer : AudioEffect
 
     /// <summary>
     /// Re-applies the current band settings, crossfading from the old response to
-    /// the new one. Call after changing any band's properties.
+    /// the new one. Call after changing any band's properties. The change is made by
+    /// the next <see cref="AudioEffect.Process"/>, or once any crossfade already in
+    /// progress has finished, so this can be called as often as you like, from any
+    /// thread, and never allocates.
     /// </summary>
     public void Update()
     {
-        if (filters == null)
-            return;
-        for (var band = 0; band < bands.Count; band++)
-        {
-            for (var ch = 0; ch < channels; ch++)
-            {
-                filters[ch, band].ReplaceStandby(CreateFilter(bands[band]));
-                filters[ch, band].BeginCrossfade();
-            }
-        }
+        if (filters != null)
+            updatePending = true;
     }
 
     /// <inheritdoc />
@@ -57,6 +53,7 @@ public class Equalizer : AudioEffect
     {
         channels = format.Channels;
         crossfadeSamples = Math.Max(1, format.SampleRate / 100);
+        updatePending = false;
         filters = new CrossfadingBiQuadFilter[channels, bands.Count];
         for (var band = 0; band < bands.Count; band++)
         {
@@ -78,6 +75,10 @@ public class Equalizer : AudioEffect
             return;
         for (var i = 0; i + channels <= buffer.Length; i += channels)
         {
+            // every filter crossfades in step, so any one of them speaks for all
+            if (updatePending && !filters[0, 0].IsCrossfading)
+                BeginUpdate(filters);
+
             for (var ch = 0; ch < channels; ch++)
             {
                 var sample = buffer[i + ch];
@@ -92,30 +93,77 @@ public class Equalizer : AudioEffect
     public override void Reset()
     {
         base.Reset();
-        if (filters == null)
+        if (filters == null || bands.Count == 0)
             return;
+        // go straight to the latest settings, rather than back to the ones before a crossfade
+        var isChanging = updatePending || filters[0, 0].IsCrossfading;
+        updatePending = false;
         for (var band = 0; band < bands.Count; band++)
+        {
             for (var ch = 0; ch < channels; ch++)
+            {
+                if (isChanging)
+                    Tune(filters[ch, band].Active, bands[band]);
                 filters[ch, band].Reset();
+            }
+        }
+    }
+
+    private void BeginUpdate(CrossfadingBiQuadFilter[,] filters)
+    {
+        updatePending = false; // first, so that a change made during this isn't missed
+        for (var band = 0; band < bands.Count; band++)
+        {
+            for (var ch = 0; ch < channels; ch++)
+            {
+                var filter = filters[ch, band];
+                Tune(filter.Standby, bands[band]);
+                filter.Standby.CopyStateFrom(filter.Active);
+                filter.BeginCrossfade();
+            }
+        }
     }
 
     private BiQuadFilter CreateFilter(EqualizerBand band)
+    {
+        var filter = BiQuadFilter.PeakingEQ(SampleRate, SampleRate * 0.25f, 1f, 0f);
+        Tune(filter, band);
+        return filter;
+    }
+
+    private void Tune(BiQuadFilter filter, EqualizerBand band)
     {
         var sampleRate = SampleRate;
         var frequency = Clamp(band.Frequency, 1f, sampleRate * 0.5f - 1f);
         var q = band.Q <= 0f ? 0.707f : band.Q;
         var slope = band.ShelfSlope <= 0f ? 1f : band.ShelfSlope;
-        return band.Type switch
+        switch (band.Type)
         {
-            EqualizerBandType.LowShelf => BiQuadFilter.LowShelf(sampleRate, frequency, slope, band.GainDb),
-            EqualizerBandType.HighShelf => BiQuadFilter.HighShelf(sampleRate, frequency, slope, band.GainDb),
-            EqualizerBandType.LowPass => BiQuadFilter.LowPassFilter(sampleRate, frequency, q),
-            EqualizerBandType.HighPass => BiQuadFilter.HighPassFilter(sampleRate, frequency, q),
-            EqualizerBandType.Notch => BiQuadFilter.NotchFilter(sampleRate, frequency, q),
-            EqualizerBandType.BandPass => BiQuadFilter.BandPassFilterConstantPeakGain(sampleRate, frequency, q),
-            EqualizerBandType.AllPass => BiQuadFilter.AllPassFilter(sampleRate, frequency, q),
-            _ => BiQuadFilter.PeakingEQ(sampleRate, frequency, q, band.GainDb)
-        };
+            case EqualizerBandType.LowShelf:
+                filter.SetLowShelf(sampleRate, frequency, slope, band.GainDb);
+                break;
+            case EqualizerBandType.HighShelf:
+                filter.SetHighShelf(sampleRate, frequency, slope, band.GainDb);
+                break;
+            case EqualizerBandType.LowPass:
+                filter.SetLowPassFilter(sampleRate, frequency, q);
+                break;
+            case EqualizerBandType.HighPass:
+                filter.SetHighPassFilter(sampleRate, frequency, q);
+                break;
+            case EqualizerBandType.Notch:
+                filter.SetNotchFilter(sampleRate, frequency, q);
+                break;
+            case EqualizerBandType.BandPass:
+                filter.SetBandPassFilterConstantPeakGain(sampleRate, frequency, q);
+                break;
+            case EqualizerBandType.AllPass:
+                filter.SetAllPassFilter(sampleRate, frequency, q);
+                break;
+            default:
+                filter.SetPeakingEq(sampleRate, frequency, q, band.GainDb);
+                break;
+        }
     }
 
     private static float Clamp(float value, float min, float max)

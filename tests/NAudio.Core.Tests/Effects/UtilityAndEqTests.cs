@@ -250,6 +250,106 @@ public class EqualizerTests
 
         Assert.That(peak, Is.GreaterThan(1.05f)); // +12 dB at the centre lifts a unit tone
     }
+
+    [Test]
+    public void ASweptGainFollowsWithoutClicks([Values(48, 240, 480, 960)] int block, [Values(60f, 1000f)] float hz)
+    {
+        var band = hz < 100f ? EqualizerBand.LowShelf(200f, 0f) : EqualizerBand.Peaking(hz, 1f, 0f);
+        var eq = new Equalizer(band);
+        eq.Configure(Mono);
+        const int length = 48000;
+        var output = new float[length * 3 / 2];
+        for (var n = 0; n < output.Length; n += block)
+        {
+            var buffer = output.AsSpan(n, Math.Min(block, output.Length - n));
+            for (var i = 0; i < buffer.Length; i++)
+                buffer[i] = MathF.Sin((n + i) * 2f * MathF.PI * hz / 48000f);
+            if (n <= length)
+            {
+                band.GainDb = 12f * n / length;
+                eq.Update();
+            }
+            eq.Process(buffer);
+        }
+
+        // The gain in the middle of the sweep, and the most that a sample strays from the curve
+        // through its neighbours, compared with a steady tone at the final level.
+        var level = 0f;
+        for (var i = length / 2; i < length / 2 + 1000; i++)
+            level = MathF.Max(level, MathF.Abs(output[i]));
+        var roughest = 0f;
+        for (var i = 2; i < output.Length; i++)
+            roughest = MathF.Max(roughest, MathF.Abs(output[i] - 2f * output[i - 1] + output[i - 2]));
+        var step = 2f * MathF.PI * hz / 48000f;
+        Assert.That(20f * MathF.Log10(level), Is.EqualTo(6f).Within(0.7f));
+        Assert.That(roughest, Is.LessThan(4f * step * step + 0.002f));
+    }
+
+    [Test]
+    public void EveryShapeCanBeUpdatedWithoutAllocating([Values] EqualizerBandType type)
+    {
+        var band = new EqualizerBand { GainDb = 6f };
+        var eq = new Equalizer(band);
+        eq.Configure(Mono);
+        var buffer = new float[480];
+        Run();
+        band.Type = type;
+        band.Frequency = 2000f;
+        long allocated = 0;
+        // As in EffectAllocationTests, allow for something one-off in the runtime.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Run();
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (allocated == 0)
+                break;
+        }
+        Assert.That(allocated, Is.Zero);
+
+        // It should end up the same as one that started with these settings.
+        var fresh = new Equalizer(new EqualizerBand { Type = type, Frequency = 2000f, GainDb = 6f });
+        fresh.Configure(Mono);
+        var expected = new float[4800];
+        for (var i = 0; i < expected.Length; i++)
+            expected[i] = MathF.Sin(i * 0.1f);
+        var actual = (float[])expected.Clone();
+        eq.Reset();
+        eq.Process(actual);
+        fresh.Process(expected);
+        Assert.That(actual, Is.EqualTo(expected));
+
+        void Run()
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                eq.Update();
+                eq.Process(buffer);
+            }
+        }
+    }
+
+    [TestCase(0)]
+    [TestCase(100)] // part of the way through the crossfade
+    public void ResetGoesStraightToTheLatestSettings(int framesAfterUpdate)
+    {
+        var eq = new Equalizer(EqualizerBand.Peaking(1000f, 1f, 0f));
+        eq.Configure(Mono);
+        eq.Process(new float[480]);
+        eq.Bands[0].GainDb = 12f;
+        eq.Update();
+        eq.Process(new float[framesAfterUpdate]);
+        eq.Reset();
+
+        var fresh = new Equalizer(EqualizerBand.Peaking(1000f, 1f, 12f));
+        fresh.Configure(Mono);
+        var actual = new float[1000];
+        actual[0] = 1f;
+        var expected = (float[])actual.Clone();
+        eq.Process(actual);
+        fresh.Process(expected);
+        Assert.That(actual, Is.EqualTo(expected));
+    }
 }
 
 [TestFixture]

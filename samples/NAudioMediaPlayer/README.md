@@ -7,9 +7,8 @@ AAC, WMA, Ogg Vorbis, Opus, WAV and AIFF files.
 
 ## The windows
 
-* Drag a window by its title. The other windows stick to the player, each other and the edges of the screen, and
-  move with the player while they are docked. Drag the corner of the playlist or
-  the visuals to resize them.
+* Drag a window by its title. The other windows stick to the player, each other and the edges of the screen, and move with
+  the player while they are docked. Drag the corner of the playlist or the visuals to resize them.
 * Click the clock to show the time left.
 * The picture comes from the file, or from an image such as `cover.jpg` or `folder.jpg` beside it.
 * Press F1 for a list of the keys, or J to find a track by typing part of its name.
@@ -52,6 +51,7 @@ Press Ctrl+P, or the ≡ button.
 
 * **Output** is what to play through: WASAPI, WASAPI exclusive, ASIO, WaveOut or DirectSound, and which device. It changes
   while the music plays. If a device won't open, the player says why and goes back to the last one.
+* **Playing** can turn off downloading the next track early, and keeping the screen on for full screen visuals.
 * **Register with Windows** adds the player to the Start menu, and to "Open with" for audio files and playlists. It also gives
   Windows a name to show in its media panel. It only affects your account, and **Unregister** takes it all out again.
 
@@ -96,7 +96,8 @@ The media keys on keyboards and headphones work from any window, and so do the b
 * `TrackDownloader` fetches the next track if it is only in the cloud.
 * `SavedLists` keeps the recent lists.
 * `Playlist` makes a new `PlayOrder` whenever it changes, which the decoding thread uses to find the next track.
-* `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` gets what the bands do together from its `GetResponse`.
+* `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` gets what the bands do
+  together from its `GetResponse`.
 * `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out
   which part is being heard now.
 

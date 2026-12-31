@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
         this.registration = registration;
         InitializeComponent();
         DataContext = player;
+        Output.ShowCurrent();
         ShowRegistration("");
     }
 

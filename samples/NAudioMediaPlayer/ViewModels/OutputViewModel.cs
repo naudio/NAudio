@@ -15,6 +15,7 @@ public sealed class OutputViewModel : ObservableObject
     private string status = "";
     private bool isProblem;
     private int changes;
+    private bool isChanging;
 
     public OutputViewModel(AudioOutput output)
     {
@@ -50,6 +51,16 @@ public sealed class OutputViewModel : ObservableObject
         private set => Set(ref isProblem, value);
     }
 
+    /// <summary>Goes back to showing what is in use, if the last choice wasn't finished or didn't work.</summary>
+    public void ShowCurrent()
+    {
+        if (isChanging)
+            return;
+        Show(output.Settings);
+        IsProblem = false;
+        Status = Describe();
+    }
+
     public IReadOnlyList<OutputDevice> GetDevices() => OutputDevices.Get(shown.Kind);
 
     public Task ChooseKindAsync(OutputKind kind)
@@ -57,6 +68,7 @@ public sealed class OutputViewModel : ObservableObject
         var next = new OutputSettings { Kind = kind, DelayMs = shown.DelayMs };
         if (kind != OutputKind.Asio)
             return ChangeAsync(next);
+        isChanging = false;
         // There is no default driver, and opening one that isn't connected can take a while, so wait to be told which.
         changes++;
         Show(next);
@@ -88,6 +100,7 @@ public sealed class OutputViewModel : ObservableObject
     private async Task ChangeAsync(OutputSettings next)
     {
         var change = ++changes;
+        isChanging = true;
         Show(next);
         IsProblem = false;
         Status = "Opening...";
@@ -104,6 +117,8 @@ public sealed class OutputViewModel : ObservableObject
             if (change == changes)
                 ShowProblem(ex);
         }
+        if (change == changes)
+            isChanging = false;
     }
 
     private void ShowProblem(Exception problem)

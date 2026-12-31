@@ -22,7 +22,7 @@ folder with no UI in it, and avoids Windows-only code there where it can.
 | [Guitar rig](../../samples/NAudioGuitarRig/README.md) | Done | ASIO, effects, Neural Amp Modeler |
 | [Drum machine](../../samples/NAudioDrumMachine/README.md) | Done | Sequencing, mixing, MIDI in, export |
 | [DAW](../../samples/NAudioDaw/README.md) | Done | Recording, editing, VST 3 effects |
-| [Media player](../../samples/NAudioMediaPlayer/README.md) | In progress | File formats, gapless playback, output devices, EQ, visualizations |
+| [Media player](../../samples/NAudioMediaPlayer/README.md) | Done | File formats, gapless playback, output devices, EQ, visualizations |
 | MIDI player | Planned | Sequencer and SoundFonts, with a piano roll and tempo changes |
 | Synthesizer | Planned | MIDI in, oscillators, LFOs, filters, effects |
 | Live VST 3 instrument host | Planned | A patch for each song, with its own tempo and instruments across the keyboard |
@@ -31,6 +31,12 @@ folder with no UI in it, and avoids Windows-only code there where it can.
 They are in the order we expect to make them, because each leaves behind something that the next one needs: an output
 device picker, then MIDI input and an on-screen keyboard, then an instrument for the live host to play. Network chat
 depends on none of the others, so it can move.
+
+The media player's output device picker is in [`samples/SharedAudio`](../../samples/SharedAudio). It covers WASAPI, ASIO,
+WaveOut and DirectSound. An app that uses it needs references to `NAudio`, `NAudio.Asio`, `NAudio.Dmo` and `NAudio.Wasapi`.
+
+Ideas for later in the media player: internet radio, volume levelling, which needs a loudness meter that the library doesn't
+have, and crossfading.
 
 ## The old demos
 

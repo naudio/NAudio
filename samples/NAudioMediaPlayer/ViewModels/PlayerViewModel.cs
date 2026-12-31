@@ -521,9 +521,6 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private string SettingsPath => Path.Combine(folder, "settings.json");
 
-    /// <summary>Where the list was kept before there could be several.</summary>
-    private string OldListPath => Path.Combine(folder, "playlist.m3u8");
-
     private static bool IsFileProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
     private void MoveTo(Track? track)
@@ -805,12 +802,6 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             {
                 SetList(latest);
                 playlist.Add(savedLists.Read(latest));
-            }
-            else if (File.Exists(OldListPath))
-            {
-                SetList(SavedList.Create("Playlist") with { Current = settings.Current, IsEdited = true });
-                playlist.Add(PlaylistFile.Read(OldListPath));
-                SaveListSoon();
             }
             scanner.Add(Tracks);
         }

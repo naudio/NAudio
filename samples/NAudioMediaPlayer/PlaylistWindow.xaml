@@ -1,6 +1,7 @@
 <Window x:Class="NAudioMediaPlayer.PlaylistWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:engine="clr-namespace:NAudioMediaPlayer.Engine"
         Title="Playlist" Width="480" Height="320" MinWidth="380" MinHeight="140" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         ShowActivated="False" WindowStartupLocation="Manual" Background="#FF2A2E3B" UseLayoutRounding="True"
         AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
@@ -34,6 +35,14 @@
                             <MenuItem Header="Find a track..." Click="OnFind" InputGestureText="J" />
                             <MenuItem Header="Sort by name" Click="OnSortByName" />
                             <MenuItem Header="Sort by file" Click="OnSortByFile" />
+                            <Separator />
+                            <MenuItem x:Name="RowsMenu" Header="Show" SubmenuOpened="OnRowsMenuOpened">
+                                <MenuItem Header="Automatic" Tag="{x:Static engine:RowStyle.Automatic}" Click="OnRowStyle" />
+                                <MenuItem Header="Artist and title" Tag="{x:Static engine:RowStyle.ArtistAndTitle}" Click="OnRowStyle" />
+                                <MenuItem Header="Artist, title and album" Tag="{x:Static engine:RowStyle.ArtistTitleAndAlbum}" Click="OnRowStyle" />
+                                <MenuItem Header="Track number and title" Tag="{x:Static engine:RowStyle.TrackNumberAndTitle}" Click="OnRowStyle" />
+                                <MenuItem Header="File name" Tag="{x:Static engine:RowStyle.FileName}" Click="OnRowStyle" />
+                            </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

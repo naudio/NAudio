@@ -308,7 +308,8 @@
                             <Border x:Name="Queued" DockPanel.Dock="Right" BorderBrush="{StaticResource Gold}" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Playing next">
                                 <TextBlock Text="{Binding QueueNumber}" Foreground="{StaticResource Gold}" FontSize="10" />
                             </Border>
-                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding RowText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding RowDetail, Mode=OneWay}" TextTrimming="CharacterEllipsis" Margin="10,0,0,0" Opacity="0.55" />
                         </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>

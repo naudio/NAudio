@@ -53,6 +53,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private bool downloadsNext;
     private bool keepsScreenOn;
     private bool isPlaylistOpen;
+    private RowStyle rows;
+    private RowLayout rowLayout = RowLayout.Default;
     private bool isEqualizerOpen;
     private bool isVisualizerOpen;
     private EqualizerBandViewModel? shownBand;
@@ -215,6 +217,17 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         get => isPlaylistOpen;
         set => Set(ref isPlaylistOpen, value);
+    }
+
+    /// <summary>What the playlist shows for each track.</summary>
+    public RowStyle Rows
+    {
+        get => rows;
+        set
+        {
+            Set(ref rows, value);
+            UpdateRows();
+        }
     }
 
     /// <summary>Where the windows were last time, and where to put them next time.</summary>
@@ -404,6 +417,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             }
             playlist.Insert(Math.Min(index ?? Tracks.Count, Tracks.Count), found);
             scanner.Add(found);
+            UpdateRows();
             Message = found.Count == 0 ? "There was nothing to play there." : "";
         }
         catch (Exception ex) when (IsFileProblem(ex))
@@ -448,6 +462,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 return;
             playlist.Add(found);
             scanner.Add(found);
+            UpdateRows();
             Message = found.Count switch
             {
                 0 => "There is nothing new.",
@@ -597,6 +612,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         {
             nextSummary = now + 1000;
             Summary = Summarize();
+            UpdateRows();
         }
         if (isActive)
         {
@@ -700,6 +716,15 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Notify(nameof(Marquee));
     }
 
+    /// <summary>Tracks can change what suits the list when they are added, removed, read or downloaded.</summary>
+    private void UpdateRows()
+    {
+        if (RowLayout.Choose(Rows, Tracks, !scanner.IsBusy) is { } chosen && chosen != rowLayout)
+            rowLayout = chosen;
+        foreach (var track in Tracks)
+            track.Layout = rowLayout;
+    }
+
     private string Summarize()
     {
         if (Tracks.Count == 0)
@@ -726,8 +751,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             player.Stop();
             playlist.Clear();
             SetList(opened);
+            // What suited the last list might not suit this one.
+            rowLayout = RowLayout.Default;
             playlist.Add(found);
             scanner.Add(found);
+            UpdateRows();
             Message = "";
             var track = found[opened.Current >= 0 && opened.Current < found.Count ? opened.Current : 0];
             if (plays)
@@ -794,6 +822,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Visualizer.Name = settings.Visual ?? Visualizer.Name;
         Visualizer.IsAutomatic = settings.IsVisualAutomatic;
         Layout = settings.Layout;
+        Rows = settings.Rows;
         DownloadsNext = settings.DownloadsNext;
         KeepsScreenOn = settings.KeepsScreenOn;
         try
@@ -804,6 +833,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 playlist.Add(savedLists.Read(latest));
             }
             scanner.Add(Tracks);
+            UpdateRows();
         }
         catch (Exception ex) when (IsFileProblem(ex))
         {
@@ -827,6 +857,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 Loop = Loop,
                 ShowsTimeLeft = ShowsTimeLeft,
                 IsPlaylistOpen = IsPlaylistOpen,
+                Rows = Rows,
                 IsEqualizerOpen = IsEqualizerOpen,
                 Equalizer = Equalizer.Settings,
                 IsVisualizerOpen = IsVisualizerOpen,

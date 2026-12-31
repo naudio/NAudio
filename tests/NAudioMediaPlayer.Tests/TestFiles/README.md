@@ -10,3 +10,5 @@ These are all made from a generated sine sweep, so nobody else has any rights to
 | `sweep-mono.mp3` | The same as the first, in mono at 22.05 kHz |
 | `sweep.ogg` | The same as the first, in Ogg Vorbis |
 | `sweep.flac` | The same as the first, in FLAC |
+| `sweep.m4a` | The same as the first, in AAC, with a red picture, for its tags |
+| `sweep.wma` | The same as the first, in WMA, for its tags |

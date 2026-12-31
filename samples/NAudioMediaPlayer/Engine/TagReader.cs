@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,15 +11,23 @@ namespace NAudioMediaPlayer.Engine;
 /// <summary>What a file says about itself. Anything it doesn't say is null.</summary>
 public sealed record TrackTags(string? Title, string? Artist, string? Album)
 {
+    /// <summary>Who the album is by, if it says. That can be "Various Artists".</summary>
+    public string? AlbumArtist { get; init; }
+
+    /// <summary>The track number.</summary>
+    public int? Number { get; init; }
+
+    public int? Disc { get; init; }
+
     /// <summary>The bytes of an image file, if it was asked for.</summary>
     public byte[]? Picture { get; init; }
 }
 
-/// <summary>Reads the tags of MP3, FLAC, Ogg Vorbis and Opus files.</summary>
+/// <summary>Reads the tags of MP3, AAC, M4A, WMA, FLAC, Ogg Vorbis and Opus files.</summary>
 public static class TagReader
 {
     /// <summary>Cover art can make tags big, but one bigger than this is damaged.</summary>
-    private const int LargestTag = 64 * 1024 * 1024;
+    internal const int LargestTag = 64 * 1024 * 1024;
 
     /// <summary>Returns null if there are no tags that it can read.</summary>
     /// <param name="path">The file.</param>
@@ -32,14 +41,20 @@ public static class TagReader
     public static TrackTags? Read(Stream file, bool withPicture = false)
     {
         var id3 = ReadId3v2(file, withPicture);
-        Span<byte> magic = stackalloc byte[4];
+        Span<byte> buffer = stackalloc byte[8];
         var start = file.Position;
-        if (file.ReadAtLeast(magic, 4, false) < 4)
-            return id3;
+        var magic = buffer[..file.ReadAtLeast(buffer, buffer.Length, false)];
         // FLAC files can have an ID3 tag too, but their own is the one that is meant to be used.
-        if (magic.SequenceEqual("fLaC"u8))
+        if (magic.StartsWith("fLaC"u8))
+        {
+            file.Position = start + 4;
             return ReadFlac(file, withPicture) ?? id3;
-        if (magic.SequenceEqual("OggS"u8))
+        }
+        if (Mp4TagReader.IsMp4(magic))
+            return Mp4TagReader.Read(file, withPicture);
+        if (WmaTagReader.IsWma(magic))
+            return WmaTagReader.Read(file, withPicture);
+        if (magic.StartsWith("OggS"u8))
         {
             file.Position = start;
             return ReadOgg(file, withPicture);
@@ -122,7 +137,7 @@ public static class TagReader
             if (Convert.TryFromBase64String(encoded[0], block, out var length))
                 picture = ReadFlacPicture(block.AsSpan(0, length));
         }
-        return Make(Get("TITLE"), Get("ARTIST"), Get("ALBUM"), picture);
+        return Make(Get("TITLE"), Get("ARTIST"), Get("ALBUM"), Get("ALBUMARTIST"), ParseNumber(Get("TRACKNUMBER")), ParseNumber(Get("DISCNUMBER")), picture);
 
         string? Get(string name) => values.TryGetValue(name, out var list) ? string.Join(", ", list) : null;
     }
@@ -173,7 +188,7 @@ public static class TagReader
     private static TrackTags? ReadId3Frames(ReadOnlySpan<byte> data, int version, bool withPicture)
     {
         byte[]? picture = null;
-        string? title = null, artist = null, album = null;
+        string? title = null, artist = null, album = null, albumArtist = null, number = null, disc = null;
         var headerSize = version == 2 ? 6 : 10;
         while (data.Length > headerSize && data[0] != 0)
         {
@@ -207,12 +222,21 @@ public static class TagReader
                 case "TALB" or "TAL":
                     album = ReadId3Text(frame, version);
                     break;
+                case "TPE2" or "TP2":
+                    albumArtist = ReadId3Text(frame, version);
+                    break;
+                case "TRCK" or "TRK":
+                    number = ReadId3Text(frame, version);
+                    break;
+                case "TPOS" or "TPA":
+                    disc = ReadId3Text(frame, version);
+                    break;
                 case "APIC" or "PIC" when withPicture:
                     picture ??= ReadId3Picture(frame, version);
                     break;
             }
         }
-        return Make(title, artist, album, picture);
+        return Make(title, artist, album, albumArtist, ParseNumber(number), ParseNumber(disc), picture);
     }
 
     private static byte[]? ReadId3Picture(ReadOnlySpan<byte> frame, int version)
@@ -259,17 +283,31 @@ public static class TagReader
         file.Position = file.Length - 128;
         if (ReadExactly(file, 128) is not { } tag || !tag.AsSpan().StartsWith("TAG"u8))
             return null;
-        return Make(Get(3), Get(33), Get(63));
+        // Later ones put the track number at the end of the comment, after a zero.
+        return Make(Get(3), Get(33), Get(63), null, tag[125] == 0 ? tag[126] : null);
 
         string Get(int offset) => Encoding.Latin1.GetString(tag, offset, 30).Split('\0')[0];
     }
 
-    private static TrackTags? Make(string? title, string? artist, string? album, byte[]? picture = null)
+    /// <summary>Reads a number that can have the total after it, as in "3/12".</summary>
+    internal static int? ParseNumber(string? text) =>
+        int.TryParse(text?.Split('/')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    internal static TrackTags? Make(string? title, string? artist, string? album, string? albumArtist = null, int? number = null, int? disc = null, byte[]? picture = null)
     {
-        var tags = new TrackTags(Clean(title), Clean(artist), Clean(album)) { Picture = picture };
+        var tags = new TrackTags(Clean(title), Clean(artist), Clean(album))
+        {
+            AlbumArtist = Clean(albumArtist),
+            Number = Check(number),
+            Disc = Check(disc),
+            Picture = picture,
+        };
         return tags is { Title: null, Artist: null, Album: null, Picture: null } ? null : tags;
 
         static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim().ReplaceLineEndings(" ");
+
+        // Zero means that there isn't one.
+        static int? Check(int? value) => value is > 0 and < 10000 ? value : null;
     }
 
     /// <summary>These sizes leave out the top bit of each byte, so that they can't look like audio.</summary>
@@ -289,7 +327,7 @@ public static class TagReader
         return [.. result];
     }
 
-    private static byte[]? ReadExactly(Stream file, int size)
+    internal static byte[]? ReadExactly(Stream file, int size)
     {
         if (size > LargestTag || size > file.Length - file.Position)
             return null;

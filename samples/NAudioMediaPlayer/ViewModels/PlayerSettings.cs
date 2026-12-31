@@ -27,6 +27,9 @@ public sealed record PlayerSettings
 
     public bool IsPlaylistOpen { get; init; } = true;
 
+    /// <summary>What the playlist shows for each track.</summary>
+    public RowStyle Rows { get; init; }
+
     public bool IsEqualizerOpen { get; init; }
 
     public EqualizerSettings? Equalizer { get; init; }

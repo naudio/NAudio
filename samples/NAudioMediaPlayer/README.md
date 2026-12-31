@@ -30,6 +30,8 @@ They avoid sudden flashes: beats change the movement, at most three times a seco
 
 * Folders are searched for audio, along with the folders inside them.
 * Drag tracks to change their order, and press Delete to remove them. Ctrl and Shift select more than one.
+* An album shows track numbers and titles, with the artists as well if there are several. A mixture shows artists, titles and
+  albums. **Show**, in the **List** menu, can choose one of these for every list, or file names.
 * Every list is kept, along with any changes, as you go. **Open** has the last 20, so you can go back to what you were
   playing before. Opening a folder or playlist starts a new list, and **Add** adds to this one.
 * **List** can look in the folder again for new files. It doesn't bring back tracks that you removed.

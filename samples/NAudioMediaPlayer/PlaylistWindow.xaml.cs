@@ -108,6 +108,14 @@ public partial class PlaylistWindow : Window
 
     private void OnSortByFile(object sender, RoutedEventArgs e) => Player.SortByFile();
 
+    private void OnRowStyle(object sender, RoutedEventArgs e) => Player.Rows = (RowStyle)((MenuItem)sender).Tag;
+
+    private void OnRowsMenuOpened(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in RowsMenu.Items.OfType<MenuItem>())
+            item.IsChecked = (RowStyle)item.Tag == Player.Rows;
+    }
+
     private void OnRemove(object sender, RoutedEventArgs e) => RemoveSelected();
 
     private void OnNewList(object sender, RoutedEventArgs e) => Player.NewList();

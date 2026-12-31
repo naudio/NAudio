@@ -12,13 +12,20 @@ public sealed class TrackScanner : IDisposable
 {
     private readonly Channel<Track> waiting = Channel.CreateUnbounded<Track>();
     private readonly CancellationTokenSource stop = new();
+    private int unfinished;
 
     public TrackScanner() => _ = Task.Run(RunAsync);
+
+    /// <summary>Whether there are tracks that it hasn't looked at yet.</summary>
+    public bool IsBusy => Volatile.Read(ref unfinished) > 0;
 
     public void Add(IEnumerable<Track> tracks)
     {
         foreach (var track in tracks)
+        {
+            Interlocked.Increment(ref unfinished);
             waiting.Writer.TryWrite(track);
+        }
     }
 
     /// <summary>Fills in what can be found. If it can't be read, that only matters when it is played.</summary>
@@ -39,7 +46,9 @@ public sealed class TrackScanner : IDisposable
                 // A playlist's title has the artist in it as well, so replace them together.
                 if (tags.Title != null)
                     (track.Artist, track.Title) = (tags.Artist, tags.Title);
-                track.Album = tags.Album;
+                (track.Album, track.AlbumArtist) = (tags.Album, tags.AlbumArtist);
+                (track.Number, track.Disc) = (tags.Number, tags.Disc);
+                track.HasTags = true;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
@@ -68,7 +77,10 @@ public sealed class TrackScanner : IDisposable
         try
         {
             await foreach (var track in waiting.Reader.ReadAllAsync(stop.Token))
+            {
                 Scan(track);
+                Interlocked.Decrement(ref unfinished);
+            }
         }
         catch (OperationCanceledException)
         {

@@ -20,6 +20,7 @@ limit and fails the release build if exceeded.
  * Added `Mp3FileReader.SilenceWhileScrubbing`, which can be set to `false` to always get audio after a seek. By default the reader returns silence for a moment when `Position` is set twice in quick succession, which suits dragging a slider but not decoding ahead or exporting
  * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
  * Fixed `AiffFileWriter` leaving out the pad byte that AIFF requires after sound data with an odd number of bytes, such as an odd number of 8-bit or 24-bit mono samples (#1538)
+ * Added `EncoderDelay` and `EncoderPadding` to `XingHeader`: the silence that LAME and FFmpeg say they added to an MP3, which has to be removed for gapless playback
  * Fixed `WasapiRecorder` always failing to start in exclusive mode with event sync (the builder default) with "A buffer size error occurred" (#1531)
  * `WasapiRecorder` and `WasapiCapture` now retry with an aligned buffer when an exclusive event-driven capture device rejects the requested buffer size as not aligned; `WasapiRecorder.LatencyMilliseconds` reports the aligned size (#1531)
  * `WasapiRecorder` now throws an `AudioFormatNotSupportedException` that names the format and explains what to do when the device does not support the capture format in exclusive mode (#1531)

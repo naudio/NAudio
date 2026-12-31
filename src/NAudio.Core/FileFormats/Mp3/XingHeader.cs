@@ -210,19 +210,20 @@ public class XingHeader
     }
 
     /// <summary>
-    /// How many samples of silence the encoder added before the audio, or -1 if the file doesn't say. LAME and FFmpeg
-    /// store this so that players can remove it, and play tracks without a gap between them.
+    /// How many sample frames of silence the encoder added before the audio, or -1 if the file doesn't say. LAME and
+    /// FFmpeg store this so that players can remove it, and play tracks without a gap between them.
     /// </summary>
     /// <remarks>
-    /// Samples are counted per channel. This doesn't include the delay of the decoder, which is usually another 529
-    /// samples. <see cref="Mp3FileReaderBase"/> doesn't remove either of them.
+    /// A sample frame is one sample for each channel, so this is the same for mono and stereo. Multiply by
+    /// <see cref="WaveFormat.BlockAlign"/> to get bytes of decoded audio. This doesn't include the delay of the decoder,
+    /// which is usually another 529 sample frames. <see cref="Mp3FileReaderBase"/> doesn't remove either of them.
     /// </remarks>
     public int EncoderDelay { get; private set; } = -1;
 
     /// <summary>
-    /// How many samples of silence the encoder added after the audio to fill the last frame, or -1 if the file doesn't
-    /// say. The original audio had <see cref="Frames"/> times the samples in a frame, less <see cref="EncoderDelay"/> and
-    /// this.
+    /// How many sample frames of silence the encoder added after the audio to fill the last MP3 frame, or -1 if the file
+    /// doesn't say. The length of the original audio in sample frames is <see cref="Frames"/> times the
+    /// <see cref="Mp3Frame.SampleCount"/> of an MP3 frame, less <see cref="EncoderDelay"/> and this.
     /// </summary>
     public int EncoderPadding { get; private set; } = -1;
 

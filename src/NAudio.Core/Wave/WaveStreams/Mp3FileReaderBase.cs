@@ -82,6 +82,13 @@ public class Mp3FileReaderBase : WaveStream
 
     private readonly Lock repositionLock = new();
 
+    /// <summary>
+    /// Whether <see cref="Read(Span{byte})"/> returns silence while <see cref="Position"/> is being set repeatedly, as
+    /// when a slider is dragged, until it has been left alone for a moment. The default is <c>true</c>, which suits playing
+    /// straight from this reader. Set it to <c>false</c> if you read faster than real time, such as to decode ahead
+    /// or to export, so that every read after a seek returns the audio at the new position.
+    /// </summary>
+    public bool SilenceWhileScrubbing { get; set; } = true;
 
     /// <summary>Supports opening a MP3 file</summary>
     /// <param name="mp3FileName">MP3 File name</param>
@@ -562,7 +569,7 @@ public class Mp3FileReaderBase : WaveStream
                 // SettleWindowMs. Avoids emitting a fragment-of-audio-with-warm-up-click
                 // for every mouse-move event under low-latency output.
                 var elapsed = Environment.TickCount64 - lastRepositionTickCount;
-                if (elapsed < SettleWindowMs)
+                if (SilenceWhileScrubbing && elapsed < SettleWindowMs)
                 {
                     sampleBuffer.Clear();
                     return numBytes;

@@ -46,6 +46,17 @@ They avoid sudden flashes: beats change the movement, at most three times a seco
 
 The lists and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 
+## Settings
+
+Press Ctrl+P, or the ≡ button.
+
+* **Output** is what to play through: WASAPI, WASAPI exclusive, ASIO, WaveOut or DirectSound, and which device. It changes
+  while the music plays. If a device won't open, the player says why and goes back to the last one.
+* **Register with Windows** adds the player to the Start menu, and to "Open with" for audio files and playlists. It also gives
+  Windows a name to show in its media panel. It only affects your account, and **Unregister** takes it all out again.
+
+There is only ever one player. Opening files from Explorer plays them in the one that is already open.
+
 ## Keys
 
 | Key | Does |
@@ -65,6 +76,7 @@ The lists and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | Ctrl+S | Save the playlist |
 | P, E, G | Show or hide the playlist, equalizer, visuals |
 | N, F | Next visual, fill the screen |
+| Ctrl+P | Settings |
 | F1 | Show the keys |
 
 The media keys on keyboards and headphones work from any window, and so do the buttons in Windows' own media panel.
@@ -96,4 +108,7 @@ adds the colours. `VisualAudio` finds the bass, the beat and the waveform. `Visu
 
 `NowPlaying` tells Windows what is playing, and gets the media keys.
 
-`WindowsOutput` plays through `WasapiPlayer`, and follows the default output when it changes.
+`WindowsRegistration` does what an installer would, and `SingleInstance` passes files to the player that is already open.
+
+`AudioOutput`, in [`samples/SharedAudio`](../SharedAudio), plays through `WasapiPlayer`, `AsioDevice`, `WaveOut` or
+`DirectSoundOut`. Only exclusive mode and ASIO can need another sample rate, which it converts to.

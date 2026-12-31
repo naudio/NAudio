@@ -8,7 +8,7 @@ using NAudioSamples.Shared;
 namespace NAudioMediaPlayer.ViewModels;
 
 /// <summary>Chooses what the visualizer shows.</summary>
-public sealed class VisualizerViewModel(Player player, Func<bool> isPlaying) : ObservableObject
+public sealed class VisualizerViewModel(Player player, Func<bool> isPlaying, Func<TimeSpan> getLatency) : ObservableObject
 {
     private const double SecondsEach = 25;
 
@@ -51,7 +51,8 @@ public sealed class VisualizerViewModel(Player player, Func<bool> isPlaying) : O
             shownFor += seconds;
         if (IsAutomatic && shownFor > SecondsEach)
             Next();
-        return () => visualizer.Draw(source, WindowsOutput.Latency, seconds, width, height);
+        var latency = getLatency();
+        return () => visualizer.Draw(source, latency, seconds, width, height);
     }
 
     private void Choose(int chosen)

@@ -9,6 +9,7 @@
             <DockPanel DockPanel.Dock="Top">
                 <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnClose" ToolTip="Close (Alt+F4)" AutomationProperties.Name="Close" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="_" Click="OnMinimize" ToolTip="Minimize" AutomationProperties.Name="Minimize" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="≡" Click="OnShowSettings" ToolTip="Settings (Ctrl+P)" AutomationProperties.Name="Settings" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="?" Click="OnShowKeys" ToolTip="Keys (F1)" AutomationProperties.Name="Keys" />
                 <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="NAUDIO MEDIA PLAYER" />
             </DockPanel>

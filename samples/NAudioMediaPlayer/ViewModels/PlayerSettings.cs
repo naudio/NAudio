@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using NAudioMediaPlayer.Docking;
 using NAudioMediaPlayer.Engine;
+using NAudioSamples.Shared;
 
 namespace NAudioMediaPlayer.ViewModels;
 
@@ -39,6 +40,12 @@ public sealed record PlayerSettings
     public string? Visual { get; init; }
 
     public bool IsVisualAutomatic { get; init; } = true;
+
+    public OutputSettings? Output { get; init; }
+
+    public bool DownloadsNext { get; init; } = true;
+
+    public bool KeepsScreenOn { get; init; } = true;
 
     /// <summary>Null the first time.</summary>
     public WindowLayout? Layout { get; init; }

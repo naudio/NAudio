@@ -30,13 +30,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>How long to wait after a change before saving the list, as there are often several together.</summary>
     private const long SaveDelayMs = 1500;
 
+    /// <summary>What to call the tracks that were opened from Explorer. Each lot replaces the last, unless it was changed.</summary>
+    private const string ExplorerList = "Opened from Explorer";
+
     private readonly string folder;
     private readonly Playlist playlist = new();
     private readonly TrackScanner scanner = new();
     private readonly TrackDownloader downloader = new();
     private (Track Current, Track? Next)? prepared;
     private readonly Player player;
-    private readonly WindowsOutput output;
+    private readonly AudioOutput output;
     private readonly DispatcherTimer timer;
     private readonly SavedLists savedLists;
     private SavedList list = SavedList.Create("");
@@ -47,6 +50,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private bool isPlaying;
     private string message = "";
     private bool showsTimeLeft;
+    private bool downloadsNext;
+    private bool keepsScreenOn;
     private bool isPlaylistOpen;
     private bool isEqualizerOpen;
     private bool isVisualizerOpen;
@@ -63,15 +68,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         this.folder = folder;
         savedLists = new SavedLists(Path.Combine(folder, "Lists"));
-        player = new Player(WindowsOutput.GetSampleRate(), (after, skip) => playlist.Order.Next(after, skip));
-        output = new WindowsOutput(player);
+        player = new Player(AudioOutput.GetDefaultSampleRate(), (after, skip) => playlist.Order.Next(after, skip));
+        var settings = PlayerSettings.Load(SettingsPath);
+        output = new AudioOutput(player, settings.Output ?? new OutputSettings());
+        Output = new OutputViewModel(output);
         Spectrum = new SpectrumMeter(19, player.WaveFormat.SampleRate);
         var dispatcher = Dispatcher.CurrentDispatcher;
         downloader.Ready += track => dispatcher.BeginInvoke(() => OnTrackReady(track));
         output.Stopped += ex => ShowOutputProblem(ex);
-        var settings = PlayerSettings.Load(SettingsPath);
         Equalizer = new EqualizerViewModel(EqualizerSettings.Repair(settings.Equalizer), player.WaveFormat.SampleRate, OnEqualizerChanged);
-        Visualizer = new VisualizerViewModel(player, () => IsPlaying);
+        Visualizer = new VisualizerViewModel(player, () => IsPlaying, () => output.Latency);
         Load(settings);
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Update(), Dispatcher.CurrentDispatcher);
         ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) =>
@@ -178,6 +184,27 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     public VisualizerViewModel Visualizer { get; }
 
+    /// <summary>What it plays through.</summary>
+    public OutputViewModel Output { get; }
+
+    /// <summary>Whether to download the next track while one plays, if it is only online.</summary>
+    public bool DownloadsNext
+    {
+        get => downloadsNext;
+        set
+        {
+            prepared = null;
+            Set(ref downloadsNext, value);
+        }
+    }
+
+    /// <summary>Whether the screen stays on while the visuals fill it.</summary>
+    public bool KeepsScreenOn
+    {
+        get => keepsScreenOn;
+        set => Set(ref keepsScreenOn, value);
+    }
+
     public bool IsVisualizerOpen
     {
         get => isVisualizerOpen;
@@ -262,7 +289,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public ICommand LoopCommand => new Command(ChangeLoop);
 
     /// <summary>Moves the spectrum on by some seconds. Returns false if it looks the same.</summary>
-    public bool UpdateSpectrum(double seconds) => Spectrum.Update(IsPlaying ? player : null, WindowsOutput.Latency, seconds);
+    public bool UpdateSpectrum(double seconds) => Spectrum.Update(IsPlaying ? player : null, output.Latency, seconds);
 
     /// <summary>Shows a setting in place of the title, until it is told to stop.</summary>
     public void ShowSetting(Setting setting)
@@ -390,6 +417,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     /// <summary>Goes back to a list as it was left.</summary>
     public Task OpenAsync(SavedList saved) => OpenAsync(saved, () => savedLists.Read(saved));
+
+    /// <summary>Opens and plays what somebody chose in Explorer.</summary>
+    public Task OpenFilesAsync(IReadOnlyList<string> paths)
+    {
+        var opened = Describe(paths);
+        // Otherwise opening tracks one at a time would push everything else out of the recent lists.
+        if (opened.Source == null)
+            opened = SavedList.Create(ExplorerList, ExplorerList);
+        return OpenAsync(opened, () => FileFinder.Find(paths), true);
+    }
 
     /// <summary>Starts an empty list. The last one can be gone back to.</summary>
     public void NewList()
@@ -533,7 +570,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         player.IsPaused = true;
         Update();
-        Message = ex == null ? "The audio output stopped." : $"The audio output isn't working: {ex.Message}";
+        Message = ex == null ? "The audio output stopped." : $"The audio output isn't working: {AudioOutput.Explain(ex)}";
     }
 
     private void Update()
@@ -580,7 +617,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         if (Current is not { } track)
             return;
-        var next = playlist.Order.Next(track, false);
+        var next = DownloadsNext ? playlist.Order.Next(track, false) : null;
         if (prepared == (track, next))
             return;
         prepared = (track, next);
@@ -676,7 +713,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         return $"{Tracks.Count:N0} {(Tracks.Count == 1 ? "track" : "tracks")}, {Track.FormatTime(total)}";
     }
 
-    private async Task OpenAsync(SavedList opened, Func<List<Track>> read)
+    private async Task OpenAsync(SavedList opened, Func<List<Track>> read, bool plays = false)
     {
         Message = "Looking for tracks...";
         try
@@ -688,7 +725,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 return;
             }
             SaveList();
-            var wasPlaying = IsPlaying;
+            plays |= IsPlaying;
             player.Stop();
             playlist.Clear();
             SetList(opened);
@@ -696,7 +733,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             scanner.Add(found);
             Message = "";
             var track = found[opened.Current >= 0 && opened.Current < found.Count ? opened.Current : 0];
-            if (wasPlaying)
+            if (plays)
                 Play(track);
             else
                 SetCurrent(track);
@@ -760,6 +797,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Visualizer.Name = settings.Visual ?? Visualizer.Name;
         Visualizer.IsAutomatic = settings.IsVisualAutomatic;
         Layout = settings.Layout;
+        DownloadsNext = settings.DownloadsNext;
+        KeepsScreenOn = settings.KeepsScreenOn;
         try
         {
             if (savedLists.Lists is [var latest, ..])
@@ -803,6 +842,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 Visual = Visualizer.Name,
                 IsVisualAutomatic = Visualizer.IsAutomatic,
                 Layout = Layout,
+                Output = output.Settings,
+                DownloadsNext = DownloadsNext,
+                KeepsScreenOn = KeepsScreenOn,
             }.Save(SettingsPath);
         }
         catch (Exception ex) when (IsFileProblem(ex))

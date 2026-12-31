@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private VisualizerWindow? visualizer;
     private JumpWindow? jump;
     private KeysWindow? keys;
+    private SettingsWindow? settings;
 
     public MainWindow(PlayerViewModel player)
     {
@@ -113,6 +114,25 @@ public partial class MainWindow : Window
             keys.Show();
         }
         keys.Activate();
+    }
+
+    public void ShowSettings()
+    {
+        if (settings == null)
+        {
+            settings = new SettingsWindow(Player, WindowsRegistration.ForThisUser()) { Owner = this };
+            settings.Closed += (_, _) => settings = null;
+            settings.Show();
+        }
+        settings.Activate();
+    }
+
+    /// <summary>Shows the player in front of everything else, even if it was minimized.</summary>
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -248,6 +268,7 @@ public partial class MainWindow : Window
             new(windows, "G", "Show or hide the visuals", Key.G, none, () => player.IsVisualizerOpen = !player.IsVisualizerOpen),
             new(windows, "N", "Next visual", Key.N, none, player.Visualizer.Next),
             new(windows, "F", "Fill the screen with the visuals, or stop", Key.F, none, ChangeFullScreen),
+            new(windows, "Ctrl+P", "Settings", Key.P, control, ShowSettings),
             new(windows, "F1", "Show these keys", Key.F1, none, ShowKeys),
         ];
     }
@@ -282,6 +303,8 @@ public partial class MainWindow : Window
     private void OnAddFiles(object sender, RoutedEventArgs e) => AddFiles();
 
     private void OnShowInExplorer(object sender, RoutedEventArgs e) => ShowInExplorer(Player.Current);
+
+    private void OnShowSettings(object sender, RoutedEventArgs e) => ShowSettings();
 
     private void OnShowKeys(object sender, RoutedEventArgs e) => ShowKeys();
 

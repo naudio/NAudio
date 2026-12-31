@@ -26,7 +26,7 @@ public partial class VisualizerWindow : Window
         };
         main.Player.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PlayerViewModel.IsPlaying))
+            if (e.PropertyName is nameof(PlayerViewModel.IsPlaying) or nameof(PlayerViewModel.KeepsScreenOn))
                 KeepScreenOn();
         };
     }
@@ -94,7 +94,7 @@ public partial class VisualizerWindow : Window
     }
 
     /// <summary>Nobody touches the mouse while they watch, but it can switch off once the music stops.</summary>
-    private void KeepScreenOn() => ScreenPower.KeepOn(IsFullScreen && main.Player.IsPlaying);
+    private void KeepScreenOn() => ScreenPower.KeepOn(IsFullScreen && main.Player is { IsPlaying: true, KeepsScreenOn: true });
 
     private void OnViewMouseDown(object sender, MouseButtonEventArgs e)
     {

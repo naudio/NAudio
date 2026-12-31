@@ -51,6 +51,40 @@ public class Equalizer : AudioEffect
             updatePending = true;
     }
 
+    /// <summary>
+    /// Works out what all the bands do together at some frequencies, such as to draw a response curve. This isn't the
+    /// same as the gains of the bands, because neighbouring bands overlap.
+    /// </summary>
+    /// <param name="frequencies">Frequencies in Hz, from 0 to half the sample rate.</param>
+    /// <param name="gainsDb">Receives the gain in decibels at each frequency. It can be negative infinity, as at the
+    /// centre of a notch.</param>
+    /// <remarks>
+    /// This uses the current settings of the bands, even if <see cref="Update"/> hasn't been called for them yet, and
+    /// leaves out <see cref="AudioEffect.Mix"/> and <see cref="AudioEffect.Bypass"/>. It doesn't affect any audio that is
+    /// being processed. The response depends on the sample rate, so <see cref="AudioEffect.Configure"/> has to be called first.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The equaliser hasn't been configured.</exception>
+    public void GetResponse(ReadOnlySpan<float> frequencies, Span<float> gainsDb)
+    {
+        if (gainsDb.Length < frequencies.Length)
+            throw new ArgumentException("There must be room for a gain for each frequency.", nameof(gainsDb));
+        var sampleRate = SampleRate;
+        foreach (var frequency in frequencies)
+        {
+            if (!(frequency >= 0 && frequency <= sampleRate * 0.5f))
+                throw new ArgumentOutOfRangeException(nameof(frequencies), frequency, "Frequencies must be from 0 to half the sample rate.");
+        }
+        gainsDb = gainsDb[..frequencies.Length];
+        gainsDb.Clear();
+        foreach (var band in bands)
+        {
+            // not the filters that are playing, which could be part way through a change
+            var filter = CreateFilter(new BandSettings(band));
+            for (var i = 0; i < frequencies.Length; i++)
+                gainsDb[i] += (float)(10 * Math.Log10(filter.GetPowerGain(2 * Math.PI * frequencies[i] / sampleRate)));
+        }
+    }
+
     /// <inheritdoc />
     protected override void OnConfigure(WaveFormat format)
     {

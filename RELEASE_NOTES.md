@@ -17,8 +17,10 @@ limit and fails the release build if exceeded.
  * Fixed `MidiFile` throwing `ArgumentOutOfRangeException` on a note-on, note-off or aftertouch event whose note number byte has the status bit set: like the sibling channel-voice events, the note reader now throws `FormatException`, so in non-strict mode the corrupt event is skipped and loading continues, instead of the file always failing (#1533)
  * Added explicit constant, average and variable bitrate modes to `SoundFileWriterOptions` for libsndfile encoders such as MP3.
  * Fixed `Mp3FileReader` seeks in low-bitrate MP3s (64 kbps and below, and some VBR files) playing silence or the wrong audio, or with NLayer running ahead of `Position`: the decoder now gets enough frames before the seek target to fill its bit reservoir, and seeks into the second frame of an MPEG-2 file no longer land a frame early
+ * Added `Mp3FileReader.SilenceWhileScrubbing`, which can be set to `false` to always get audio after a seek. By default the reader returns silence for a moment when `Position` is set twice in quick succession, which suits dragging a slider but not decoding ahead or exporting
  * `DmoMp3FrameDecompressor` now begins its output with 528 samples of silence after it is created or reset, in place of the decoder delay it used to drop, so each frame decodes to a full frame of samples and `Mp3FileReader` output lines up with `Position` and with the ACM and NLayer decoders
  * Fixed `AiffFileWriter` leaving out the pad byte that AIFF requires after sound data with an odd number of bytes, such as an odd number of 8-bit or 24-bit mono samples (#1538)
+ * Added `EncoderDelay` and `EncoderPadding` to `XingHeader`: the silence that LAME and FFmpeg say they added to an MP3, which has to be removed for gapless playback
  * Fixed `WasapiRecorder` always failing to start in exclusive mode with event sync (the builder default) with "A buffer size error occurred" (#1531)
  * `WasapiRecorder` and `WasapiCapture` now retry with an aligned buffer when an exclusive event-driven capture device rejects the requested buffer size as not aligned; `WasapiRecorder.LatencyMilliseconds` reports the aligned size (#1531)
  * `WasapiRecorder` now throws an `AudioFormatNotSupportedException` that names the format and explains what to do when the device does not support the capture format in exclusive mode (#1531)
@@ -41,6 +43,7 @@ limit and fails the release build if exceeded.
  * `Equalizer.Update` now crossfades only the bands that changed, so adjusting one band of a 31-band `GraphicEqualizer` takes much less CPU
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
  * Fixed a faint tick when `Equalizer`, `GraphicEqualizer` or `CrossfadingBiQuadFilter` changes by a large amount at once: the crossfade now eases in and out
+ * Added `Equalizer.GetResponse`, which works out the combined gain of all the bands at any frequencies, for drawing a response curve
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer, effects, saved kits, and WAV and MIDI export
  * Added the NAudioDaw sample app: a small multitrack recorder that records over ASIO, with a timeline for editing clips, a mixer with effects and VST 3 plug-ins, sends and delay compensation, undo, and WAV export
@@ -55,6 +58,7 @@ limit and fails the release build if exceeded.
  * Fixed sequenced events being skipped or played twice when the amount or grid of a `SwingTransform` changed during playback, and swung events being lost when their delay took them past the end of a loop
  * Fixed `WasapiRecorder.Dispose()` and `DisposeAsync()` deadlocking when called from a `RecordingStopped` handler running on the capture thread
  * Added the NAudioMediaPlayer sample app: plays most audio formats, including Ogg Vorbis and Opus, without gaps between tracks, with M3U playlists, shuffle, loop, a graphic equalizer, visuals and a choice of outputs
+ * Fixed `WaveOut.Stop` throwing an `MmException` ("InvalidHandle calling waveOutReset") when another thread disposes the player at the same time, such as a `PlaybackStopped` handler running on the playback thread
 
 ### 3.4.0 (17 Dec 2026)
 

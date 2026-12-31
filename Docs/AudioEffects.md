@@ -63,7 +63,7 @@ All of these live in `NAudio.Effects`. Parameter units are shown in brackets; ev
 
 | Effect | Key parameters |
 | --- | --- |
-| `Equalizer` | Multi-band parametric EQ. Pass `EqualizerBand`s (each has `Type`, `Frequency` (Hz), `Q`, `GainDb`, `ShelfSlope`); band `Type` is one of `Peaking`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`, `Notch`, `BandPass`, `AllPass`. Call `Update()` after editing bands. |
+| `Equalizer` | Multi-band parametric EQ. Pass `EqualizerBand`s (each has `Type`, `Frequency` (Hz), `Q`, `GainDb`, `ShelfSlope`); band `Type` is one of `Peaking`, `LowShelf`, `HighShelf`, `LowPass`, `HighPass`, `Notch`, `BandPass`, `AllPass`. Call `Update()` after editing bands. `GetResponse(frequencies, gainsDb)` gives the combined gain of all the bands, for drawing a curve. |
 | `GraphicEqualizer` | Fixed ISO bands over the `Equalizer` engine. `GraphicEqualizerLayout.TenBandOctave` or `ThirtyOneBandThirdOctave`; `SetBandGain(index, dB)` / `GetBandGain(index)`. |
 | `MonoMakerEffect` | `Frequency` (Hz) — sums everything below it to mono (bass-mono). Stereo only. |
 | `DcBlockerEffect` | `CutoffFrequency` (Hz) — first-order high-pass to remove DC/rumble. |

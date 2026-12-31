@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using NAudioDaw.Engine;
 using NUnit.Framework;
@@ -130,7 +131,11 @@ public sealed class ProjectPlayerTests : IDisposable
         using var player = new ProjectPlayer(project, files.Folder);
         WaitFor(() => player.IsReady);
         player.Play();
-        player.Read(new float[15 * Rate * 2]);
+        // The disk can keep up with this if the mixer hasn't been optimized yet. The disk thread takes
+        // the gate before it loads any more, and the audio thread never does, so holding it stalls the disk.
+        var gate = (Lock)typeof(ProjectPlayer).GetField("gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(player)!;
+        lock (gate)
+            player.Read(new float[15 * Rate * 2]);
         Assert.That(player.Dropouts, Is.GreaterThan(0));
         Assert.That(player.Position, Is.EqualTo(15 * Rate), "it keeps time");
         // The end of the gap is still on its way through the limiter.
@@ -267,24 +272,29 @@ public sealed class ProjectPlayerTests : IDisposable
     [Test]
     public void TheAudioThreadDoesNotAllocate()
     {
-        var project = Tone(20);
-        using var player = new ProjectPlayer(project, files.Folder);
-        player.Play();
-        Read(player, 9600, 480);
-        var buffer = new float[960];
-        long allocated = 0;
-        for (var i = 0; i < 200; i++)
+        Allocations.AssertNone(Run);
+
+        long Run()
         {
-            if (i % 20 == 10)
-                player.SetProject(i % 40 == 10 ? project with { MasterDb = -3 } : project.SetClipGain(project.Tracks[0].Clips[0].Id, -i / 20f), files.Folder);
-            if (i % 50 == 25)
-                player.Seek(i * 3000);
-            WaitFor(() => player.IsReady);
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            player.Read(buffer);
-            allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            var project = Tone(20);
+            using var player = new ProjectPlayer(project, files.Folder);
+            player.Play();
+            Read(player, 9600, 480);
+            var buffer = new float[960];
+            long allocated = 0;
+            for (var i = 0; i < 200; i++)
+            {
+                if (i % 20 == 10)
+                    player.SetProject(i % 40 == 10 ? project with { MasterDb = -3 } : project.SetClipGain(project.Tracks[0].Clips[0].Id, -i / 20f), files.Folder);
+                if (i % 50 == 25)
+                    player.Seek(i * 3000);
+                WaitFor(() => player.IsReady);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                player.Read(buffer);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            return allocated;
         }
-        Assert.That(allocated, Is.Zero);
     }
 
     [Test]

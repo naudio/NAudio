@@ -135,7 +135,23 @@ public class XingHeader
             offset += 4;
         }
         xingHeader.endOffset = offset;
+        xingHeader.ReadEncoderDelay();
         return xingHeader;
+    }
+
+    // LAME puts its own tag after the Xing fields, and FFmpeg writes the same layout. It starts with the encoder's name,
+    // and 21 bytes in there are two 12-bit numbers. Other encoders can leave anything here, so the name has to match.
+    private void ReadEncoderDelay()
+    {
+        const int delayOffset = 21;
+        if (rawData.Length < endOffset + delayOffset + 3)
+            return;
+        ReadOnlySpan<byte> tag = rawData.AsSpan(endOffset);
+        if (!tag.StartsWith("LAME"u8) && !tag.StartsWith("Lavc"u8) && !tag.StartsWith("Lavf"u8))
+            return;
+        ReadOnlySpan<byte> packed = tag.Slice(delayOffset, 3);
+        EncoderDelay = packed[0] << 4 | packed[1] >> 4;
+        EncoderPadding = (packed[1] & 0xF) << 8 | packed[2];
     }
 
     /// <summary>
@@ -192,6 +208,24 @@ public class XingHeader
     {
         get { return vbrScale; }
     }
+
+    /// <summary>
+    /// How many sample frames of silence the encoder added before the audio, or -1 if the file doesn't say. LAME and
+    /// FFmpeg store this so that players can remove it, and play tracks without a gap between them.
+    /// </summary>
+    /// <remarks>
+    /// A sample frame is one sample for each channel, so this is the same for mono and stereo. Multiply by
+    /// <see cref="WaveFormat.BlockAlign"/> to get bytes of decoded audio. This doesn't include the delay of the decoder,
+    /// which is usually another 529 sample frames. <see cref="Mp3FileReaderBase"/> doesn't remove either of them.
+    /// </remarks>
+    public int EncoderDelay { get; private set; } = -1;
+
+    /// <summary>
+    /// How many sample frames of silence the encoder added after the audio to fill the last MP3 frame, or -1 if the file
+    /// doesn't say. The length of the original audio in sample frames is <see cref="Frames"/> times the
+    /// <see cref="Mp3Frame.SampleCount"/> of an MP3 frame, less <see cref="EncoderDelay"/> and this.
+    /// </summary>
+    public int EncoderPadding { get; private set; } = -1;
 
     /// <summary>
     /// The MP3 frame

@@ -61,6 +61,26 @@ public class Mp3FileReaderSeekTests
         return FrameStampingMp3FrameDecompressor.ReadStamp(buf);
     }
 
+    [Test]
+    public void TwoQuickSeeks_ReadAudioStraightAway_WhenNotSilencedWhileScrubbing([Values] bool isSilenced)
+    {
+        using var reader = Open(Mp3Bytes(true), out _);
+        reader.SilenceWhileScrubbing = isSilenced;
+        var buf = new byte[BytesPerSample];
+        // A slow computer could take longer than the scrub window between the two, so try again if it did.
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            reader.Position = 50L * SyntheticMp3.SamplesPerFrame * BytesPerSample;
+            reader.Position = 100L * SyntheticMp3.SamplesPerFrame * BytesPerSample;
+            Assert.That(reader.Read(buf, 0, buf.Length), Is.EqualTo(buf.Length));
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds < 10)
+                break;
+        }
+
+        Assert.That(FrameStampingMp3FrameDecompressor.ReadStamp(buf), Is.EqualTo(isSilenced ? 0 : ExpectedFileOffset(true, 100)));
+    }
+
     // Audio frame 10 exactly on a frame boundary, then the same frame entered part-way
     // through, then one far past anything the constructor scanned.
     [TestCase(true, 10, 0)]

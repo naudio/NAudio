@@ -39,6 +39,9 @@ public partial class PlaylistWindow : Window
             Player.Play(track);
     }
 
+    /// <summary>Plays the selected tracks after this one, or not if they were going to be.</summary>
+    public void QueueSelected() => Player.PlayNext(Selected);
+
     public void RemoveSelected() => Player.Remove(Selected);
 
     /// <summary>Opens the menu that has the recent lists.</summary>
@@ -113,6 +116,8 @@ public partial class PlaylistWindow : Window
 
     private void OnPlay(object sender, RoutedEventArgs e) => PlaySelected();
 
+    private void OnPlayNext(object sender, RoutedEventArgs e) => QueueSelected();
+
     private void OnShowInExplorer(object sender, RoutedEventArgs e) => main.ShowInExplorer(List.SelectedItem as Track);
 
     private void OnTrackMenuOpened(object sender, RoutedEventArgs e)
@@ -120,6 +125,7 @@ public partial class PlaylistWindow : Window
         // There is nothing to do to an empty list.
         if (List.SelectedItem == null)
             ((ContextMenu)sender).IsOpen = false;
+        PlayNextItem.Header = Selected.All(t => t.QueueNumber != null) ? "Don't play next" : "Play next";
     }
 
     private void OnOpenMenu(object sender, RoutedEventArgs e) => ShowOpenMenu();

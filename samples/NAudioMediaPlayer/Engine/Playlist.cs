@@ -12,7 +12,11 @@ public sealed class Playlist
     private readonly Random random;
     private List<Track> order = [];
     private volatile PlayOrder published = PlayOrder.Empty;
+    private readonly List<Track> queue = [];
     private Track? current;
+
+    /// <summary>How far the order has got to. A track from the queue doesn't change this, so that it can carry on afterwards.</summary>
+    private Track? place;
     private bool isShuffled;
     private LoopMode loop;
 
@@ -35,6 +39,16 @@ public sealed class Playlist
         {
             if (current == value)
                 return;
+            if (value != null && queue.Remove(value))
+            {
+                // Any that wouldn't play have been passed over.
+                queue.RemoveAll(t => t.Error != null);
+                PlaceQueued(value);
+            }
+            else
+            {
+                place = value;
+            }
             current = value;
             Publish();
         }
@@ -70,13 +84,27 @@ public sealed class Playlist
     public void Insert(int index, IEnumerable<Track> added)
     {
         // Anywhere among those still to come, so that they all get played.
-        var played = current == null ? 0 : order.IndexOf(current) + 1;
+        var played = place == null ? 0 : order.IndexOf(place) + 1;
         foreach (var track in added)
         {
             tracks.Insert(index++, track);
             if (isShuffled)
                 order.Insert(random.Next(played, order.Count + 1), track);
         }
+        Publish();
+    }
+
+    /// <summary>
+    /// Plays some tracks after the current one, and after any others that are waiting like this. Then it goes back to where
+    /// it was. If they are all waiting already, this takes them out again.
+    /// </summary>
+    public void PlayNext(IEnumerable<Track> chosen)
+    {
+        var wanted = chosen.Where(t => t != current && tracks.Contains(t)).ToArray();
+        if (wanted.All(queue.Contains))
+            queue.RemoveAll(wanted.Contains);
+        else
+            queue.AddRange(wanted.Except(queue));
         Publish();
     }
 
@@ -124,10 +152,25 @@ public sealed class Playlist
         var shuffled = tracks.ToArray();
         random.Shuffle(shuffled);
         order = [.. shuffled];
-        if (current != null)
+        if (place != null)
         {
-            order.Remove(current);
-            order.Insert(0, current);
+            order.Remove(place);
+            order.Insert(0, place);
+        }
+    }
+
+    private void PlaceQueued(Track track)
+    {
+        // Shuffling plays everything once, so it can't come round again later.
+        if (isShuffled && order.IndexOf(track) > (place == null ? -1 : order.IndexOf(place)))
+        {
+            order.Remove(track);
+            order.Insert(place == null ? 0 : order.IndexOf(place) + 1, track);
+            place = track;
+        }
+        else
+        {
+            place = published.Follow(place, track);
         }
     }
 
@@ -136,19 +179,22 @@ public sealed class Playlist
         var playable = tracks.ToHashSet();
         if (isShuffled)
         {
-            order.RemoveAll(t => !playable.Contains(t) && t != current);
+            order.RemoveAll(t => !playable.Contains(t) && t != place);
         }
         else
         {
             var before = order;
             order = [.. tracks];
-            if (current != null && !playable.Contains(current))
+            if (place != null && !playable.Contains(place))
             {
                 // Keep the place of a removed track until it stops playing.
-                var follower = before.Skip(before.IndexOf(current) + 1).FirstOrDefault(playable.Contains);
-                order.Insert(follower == null ? order.Count : order.IndexOf(follower), current);
+                var follower = before.Skip(before.IndexOf(place) + 1).FirstOrDefault(playable.Contains);
+                order.Insert(follower == null ? order.Count : order.IndexOf(follower), place);
             }
         }
-        published = new PlayOrder([.. order], playable, current, loop);
+        queue.RemoveAll(t => !playable.Contains(t));
+        foreach (var track in tracks)
+            track.QueueNumber = queue.IndexOf(track) is >= 0 and var index ? index + 1 : null;
+        published = new PlayOrder([.. order], playable, [.. queue], current, place, loop);
     }
 }

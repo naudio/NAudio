@@ -35,7 +35,8 @@ They avoid sudden flashes: beats change the movement, at most three times a seco
   playing before. Opening a folder or playlist starts a new list, and **Add** adds to this one.
 * **List** can look in the folder again for new files. It doesn't bring back tracks that you removed.
 * Lists are kept in the app's own folder. Your playlist files only change when you save over them.
-* Right-click a track to show it in Explorer.
+* Right-click a track to show it in Explorer, or to play it next. Tracks that are waiting to play next have a number.
+  Afterwards, the list carries on from where it was.
 * The playlists you save are M3U files, which are text files with the path of a track on each line. Tracks in or below
   the playlist's folder can move along with it.
 * Shuffle plays every track once, without rearranging the list.
@@ -56,6 +57,7 @@ The lists and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | S, R | Shuffle, loop |
 | J | Find a track |
 | Enter | Play the selected track |
+| Q | Play the selected tracks next, or not |
 | Delete | Remove the selected tracks |
 | Ctrl+O, Ctrl+Shift+O | Add files, add a folder |
 | H | Go back to another list |
@@ -64,6 +66,8 @@ The lists and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | P, E, G | Show or hide the playlist, equalizer, visuals |
 | N, F | Next visual, fill the screen |
 | F1 | Show the keys |
+
+The media keys on keyboards and headphones work from any window, and so do the buttons in Windows' own media panel.
 
 ## How it works
 
@@ -89,5 +93,7 @@ adds the colours. `VisualAudio` finds the bass, the beat and the waveform. `Visu
 `Docking/` has the windows that stick together. `Snap` does the arithmetic, and `DockManager` moves the windows.
 
 `Controls/` has the clock, scrolling title, spectrum, equalizer curve and sliders.
+
+`NowPlaying` tells Windows what is playing, and gets the media keys.
 
 `WindowsOutput` plays through `WasapiPlayer`, and follows the default output when it changes.

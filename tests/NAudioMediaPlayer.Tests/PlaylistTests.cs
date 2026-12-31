@@ -127,6 +127,103 @@ public sealed class PlaylistTests
         Assert.That(playlist.Order.Previous(null), Is.Null);
     }
 
+    [TestCase("A", "D", "DBCDE", Description = "It goes back to where it was")]
+    [TestCase("A", "DB", "DBCDE")]
+    [TestCase("A", "B", "BCDE", Description = "It was next anyway, so it only plays once")]
+    [TestCase("A", "BC", "BCDE")]
+    [TestCase("C", "A", "ADE")]
+    [TestCase("E", "B", "B")]
+    [TestCase("A", "A", "BCDE", Description = "It is already playing")]
+    public void ChosenTracksPlayNext(string current, string chosen, string expected)
+    {
+        Fill("ABCDE");
+        playlist.Current = Get(current[0]);
+        foreach (var name in chosen)
+            playlist.PlayNext([Get(name)]);
+        var ahead = "";
+        // The player can only be about a second ahead, so it never gets much further than the chosen tracks.
+        for (var track = playlist.Current; ahead.Length <= chosen.Length && (track = playlist.Order.Next(track, false)) != null;)
+            ahead += track.DisplayName;
+        Assert.That(expected, Does.StartWith(ahead), "the player looks ahead");
+        Assert.That(Play(), Is.EqualTo(expected), "one at a time");
+        Assert.That(Names, Is.EqualTo("ABCDE"));
+        Assert.That(playlist.Tracks.All(t => t.QueueNumber == null));
+    }
+
+    [Test]
+    public void ChoosingATrackAgainTakesItOut()
+    {
+        Fill("ABCDE");
+        playlist.Current = Get('A');
+        playlist.PlayNext([Get('D'), Get('E')]);
+        Assert.That((Get('D').QueueNumber, Get('E').QueueNumber), Is.EqualTo(((int?)1, (int?)2)));
+        playlist.PlayNext([Get('D')]);
+        Assert.That((Get('D').QueueNumber, Get('E').QueueNumber), Is.EqualTo(((int?)null, (int?)1)));
+        playlist.Remove([Get('E')]);
+        Assert.That(Play(), Is.EqualTo("BCD"));
+    }
+
+    [Test]
+    public void ShufflingStillPlaysEverythingOnce()
+    {
+        const string all = "ABCDEFGH";
+        Fill(all);
+        playlist.IsShuffled = true;
+        playlist.Current = playlist.Order.Next(null, false);
+        var rest = PlayedAfter(playlist.Current);
+        playlist.PlayNext([Get(rest[4])]);
+        Assert.That(Play(), Is.EqualTo(rest[4] + rest.Remove(4, 1)));
+    }
+
+    [Test]
+    public void LoopingOneCarriesOnAfterTheChosenTracks()
+    {
+        Fill("ABC");
+        playlist.Current = Get('A');
+        playlist.Loop = LoopMode.One;
+        playlist.PlayNext([Get('C')]);
+        playlist.Current = playlist.Order.Next(playlist.Current, false);
+        Assert.That(playlist.Current, Is.SameAs(Get('C')));
+        Assert.That(playlist.Order.Next(playlist.Current, false), Is.SameAs(Get('A')));
+        Assert.That(playlist.Order.Next(playlist.Current, true), Is.SameAs(Get('B')));
+        Assert.That(playlist.Order.Previous(playlist.Current), Is.SameAs(Get('A')));
+    }
+
+    [Test]
+    public void TheListKeepsItsPlaceWhenThatIsRemovedDuringAChosenTrack()
+    {
+        Fill("ABCDE");
+        playlist.Current = Get('B');
+        playlist.PlayNext([Get('E')]);
+        playlist.Current = Get('E');
+        playlist.Remove([Get('B'), Get('E')]);
+        Assert.That(Play(), Is.EqualTo("CD"));
+    }
+
+    [Test]
+    public void ChosenTracksThatFailAreForgotten()
+    {
+        Fill("ABCD");
+        playlist.Current = Get('A');
+        playlist.PlayNext([Get('D'), Get('C')]);
+        Get('D').Error = "Broken";
+        playlist.Current = Get('C');
+        Assert.That(Get('D').QueueNumber, Is.Null);
+        Assert.That(playlist.Order.Next(playlist.Current, false), Is.SameAs(Get('B')));
+    }
+
+    /// <summary>Plays to the end, moving on as the player does.</summary>
+    private string Play()
+    {
+        var played = "";
+        while (playlist.Order.Next(playlist.Current, false) is { } next && played.Length < 50)
+        {
+            playlist.Current = next;
+            played += next.DisplayName;
+        }
+        return played;
+    }
+
     private string Names => string.Concat(playlist.Tracks.Select(t => t.DisplayName));
 
     private void Fill(string names) => playlist.Add(names.Select(c => new Track($@"C:\Music\{c}.mp3") { Title = c.ToString() }));

@@ -305,10 +305,16 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Margin="8,0,0,0" />
                             <TextBlock x:Name="Problem" DockPanel.Dock="Right" Text="⚠" Margin="8,0,0,0" Foreground="#FFF0766E" ToolTip="{Binding Error}" />
+                            <Border x:Name="Queued" DockPanel.Dock="Right" BorderBrush="{StaticResource Gold}" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Playing next">
+                                <TextBlock Text="{Binding QueueNumber}" Foreground="{StaticResource Gold}" FontSize="10" />
+                            </Border>
                             <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding QueueNumber}" Value="{x:Null}">
+                            <Setter TargetName="Queued" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
                             <Setter TargetName="Problem" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>

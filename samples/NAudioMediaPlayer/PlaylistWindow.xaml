@@ -50,6 +50,7 @@
                     <ListBox.ContextMenu>
                         <ContextMenu Opened="OnTrackMenuOpened">
                             <MenuItem Header="Play" Click="OnPlay" InputGestureText="Enter" />
+                            <MenuItem x:Name="PlayNextItem" Header="Play next" Click="OnPlayNext" InputGestureText="Q" />
                             <MenuItem Header="Show in Explorer" Click="OnShowInExplorer" />
                             <Separator />
                             <MenuItem Header="Remove" Click="OnRemove" InputGestureText="Delete" />

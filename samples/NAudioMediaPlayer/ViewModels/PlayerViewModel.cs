@@ -163,6 +163,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         private set => Set(ref cover, value);
     }
 
+    /// <summary>The same picture, as the bytes of an image file.</summary>
+    public byte[]? CoverData { get; private set; }
+
     public SpectrumMeter Spectrum { get; }
 
     public EqualizerViewModel Equalizer { get; }
@@ -351,6 +354,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Seek(Position);
     }
 
+    /// <summary>Moves to a place in the track, in seconds.</summary>
+    public void SeekTo(double seconds) => Seek(seconds);
+
     public void SeekBy(double seconds) => Seek(player.Status.Position.TotalSeconds + seconds);
 
     /// <summary>Adds files, folders and playlists.</summary>
@@ -451,6 +457,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         list = list with { Removed = [.. list.Removed.Union(removed.Select(t => t.Path), StringComparer.OrdinalIgnoreCase)] };
         playlist.Remove(removed);
     }
+
+    /// <summary>Plays some tracks after the current one, without moving them. Doing it again takes them out.</summary>
+    public void PlayNext(IEnumerable<Track> tracks) => playlist.PlayNext(tracks);
 
     public void Move(IEnumerable<Track> tracks, int index)
     {
@@ -601,10 +610,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     private async void LoadCover(Track? track, bool canDownload = false)
     {
-        var image = track == null ? null : await Task.Run(() => MakeImage(CoverArt.Find(track.Path, canDownload)));
+        var (data, image) = track == null ? default : await Task.Run(() =>
+        {
+            var found = CoverArt.Find(track.Path, canDownload);
+            return (found, MakeImage(found));
+        });
         // It could have moved on by now.
-        if (track == Current)
-            Cover = image;
+        if (track != Current)
+            return;
+        CoverData = image == null ? null : data;
+        Cover = image;
     }
 
     private static BitmapImage? MakeImage(byte[]? data)

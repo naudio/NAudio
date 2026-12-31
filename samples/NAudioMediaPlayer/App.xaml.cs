@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using NAudioMediaPlayer.ViewModels;
 
 namespace NAudioMediaPlayer;
@@ -11,7 +12,17 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioMediaPlayer");
-        MainWindow = new MainWindow(new PlayerViewModel(folder));
+        var player = new PlayerViewModel(folder);
+        MainWindow = new MainWindow(player);
         MainWindow.Show();
+        try
+        {
+            var nowPlaying = new NowPlaying(player, new WindowInteropHelper(MainWindow).Handle);
+            Exit += (_, _) => nowPlaying.Dispose();
+        }
+        catch (Exception)
+        {
+            // Some editions of Windows don't have the media features. Everything else still works.
+        }
     }
 }

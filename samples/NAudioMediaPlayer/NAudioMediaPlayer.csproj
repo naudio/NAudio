@@ -6,6 +6,7 @@
     <RootNamespace>NAudioMediaPlayer</RootNamespace>
     <AssemblyName>NAudioMediaPlayer</AssemblyName>
     <UseWpf>true</UseWpf>
+    <ApplicationIcon>Icon.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 

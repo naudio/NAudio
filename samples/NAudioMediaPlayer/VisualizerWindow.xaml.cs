@@ -24,6 +24,11 @@ public partial class VisualizerWindow : Window
             pointerTimer.Stop();
             Cursor = Cursors.None;
         };
+        main.Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerViewModel.IsPlaying))
+                KeepScreenOn();
+        };
     }
 
     public bool IsFullScreen { get; private set; }
@@ -53,6 +58,7 @@ public partial class VisualizerWindow : Window
             pointerTimer.Stop();
             Cursor = null;
         }
+        KeepScreenOn();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -86,6 +92,9 @@ public partial class VisualizerWindow : Window
         pointerTimer.Stop();
         pointerTimer.Start();
     }
+
+    /// <summary>Nobody touches the mouse while they watch, but it can switch off once the music stops.</summary>
+    private void KeepScreenOn() => ScreenPower.KeepOn(IsFullScreen && main.Player.IsPlaying);
 
     private void OnViewMouseDown(object sender, MouseButtonEventArgs e)
     {

@@ -17,6 +17,7 @@ public sealed class Track(string path) : ObservableObject
     private string? error;
     private bool isCurrent;
     private int? sampleRate;
+    private int? queueNumber;
 
     public string Path { get; } = path;
 
@@ -79,6 +80,13 @@ public sealed class Track(string path) : ObservableObject
     {
         get => isCurrent;
         set => Set(ref isCurrent, value);
+    }
+
+    /// <summary>Its place among the tracks that were asked for next, from 1, or null if it isn't one.</summary>
+    public int? QueueNumber
+    {
+        get => queueNumber;
+        set => Set(ref queueNumber, value);
     }
 
     public string DisplayName => (Artist, Title) switch

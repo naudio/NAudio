@@ -42,6 +42,10 @@ public class EqualizerTests
     }
 
     [Test]
+    public void TheCurveCanBeDrawnWhenTheRateIsLow() =>
+        Assert.That(EqualizerCurve.Measure(Mixed, 33000), Has.All.InRange(-40, 40));
+
+    [Test]
     public void TurningItOnAndOffDoesNotClick()
     {
         var equalizer = Make(new EqualizerSettings(false, 0, false, Mixed));

@@ -88,14 +88,15 @@ The media keys on keyboards and headphones work from any window, and so do the b
 * `Player` is an `ISampleProvider` that never ends. A thread opens and decodes files about a second ahead, so a slow disk
   doesn't interrupt the music. Tracks with the same sample rate are joined before any resampling, so there is no gap
   between them.
-* `GaplessInfo` finds the silence that an MP3 encoder added, and `TrackReader` leaves it out. M4A files still have theirs.
+* `GaplessInfo` works out how much silence an MP3 encoder added, from NAudio's `XingHeader`, and `TrackReader`
+  leaves it out. M4A files still have theirs.
 * `AudioFiles` chooses how to read each file: `Mp3FileReader` for MP3, `NAudio.Vorbis` for Ogg Vorbis, `OpusFileReader`
   for Opus, and `AudioFileReader` for the rest.
 * `OpusFileReader` reads Ogg Opus files, using Concentus to decode them.
 * `TrackDownloader` fetches the next track if it is only in the cloud.
 * `SavedLists` keeps the recent lists.
 * `Playlist` makes a new `PlayOrder` whenever it changes, which the decoding thread uses to find the next track.
-* `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` measures what the bands do together.
+* `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` gets what the bands do together from its `GetResponse`.
 * `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out
   which part is being heard now.
 

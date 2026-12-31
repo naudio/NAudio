@@ -49,14 +49,15 @@ public static class AudioFiles
         Mp3FileReader reader;
         try
         {
-            reader = new Mp3FileReader(path);
+            // Otherwise it returns silence after two quick seeks. Decoding ahead, that could be minutes of it.
+            reader = new Mp3FileReader(path) { SilenceWhileScrubbing = false };
         }
         catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException) || ex is InvalidDataException)
         {
             // Media Foundation is more forgiving of odd files.
             return new TrackReader(new AudioFileReader(path));
         }
-        return new TrackReader(reader, GaplessInfo.Read(reader.XingHeader), () => new Mp3FileReader(path));
+        return new TrackReader(reader, GaplessInfo.Read(reader.XingHeader));
     }
 
     private static bool IsOpus(string path)

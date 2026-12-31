@@ -49,15 +49,16 @@ depends on none of the others, so it can move.
 
 Found while making the media player:
 
-* **MP3 encoder delay and padding.** `XingHeader` doesn't read the values that LAME and FFmpeg store for gapless
-  playback, so albums have gaps. The app has its own `GaplessInfo`. `Mp3FileReader` could offer to trim them itself.
-* **MP3 silence after seeking.** `Mp3FileReader` returns silence for a moment after `Position` is set twice within
-  30 ms, in case somebody is dragging a slider. Anything that reads faster than real time, such as a player that
-  decodes ahead or an export, gets a lot of silence instead of audio. It needs a way to turn this off.
+* **Trimming MP3s.** `Mp3FileReader` doesn't remove the silence that `XingHeader` now reports. The app's `TrackReader` does,
+  and it could become an option of the reader.
 * **M4A padding.** `MediaFoundationReader` leaves the encoder's silence on AAC files.
 * **Opus files.** There is no managed reader. The app's `OpusFileReader` decodes with
   [Concentus](https://github.com/lostromb/concentus), and could become an `NAudio.Opus` package.
 * **Tags.** `Id3v2Tag` gives the raw bytes of a tag, but not its title or artist. The app's `TagReader` reads the common ones
   from MP3, FLAC, Vorbis and Opus files.
-* **Equalizer response.** `Equalizer` can't say what its bands do together, which any equalizer display needs. The app's
-  `EqualizerCurve` measures it by sending a click through.
+
+Fixed since, each in its own pull request:
+
+* `XingHeader` reads the encoder delay and padding, for playing albums without gaps (#1572).
+* `Mp3FileReader.SilenceWhileScrubbing` turns off the silence after two quick seeks, which decoding ahead can't use (#1571).
+* `Equalizer.GetResponse` says what the bands do together, for drawing a curve (#1573).

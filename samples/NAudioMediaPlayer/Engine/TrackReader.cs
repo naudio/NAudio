@@ -8,24 +8,17 @@ namespace NAudioMediaPlayer.Engine;
 public sealed class TrackReader : IDisposable
 {
     private readonly GaplessInfo? gapless;
-    private readonly Func<WaveStream>? reopen;
-    private WaveStream stream;
-    private ISampleProvider stereo;
+    private readonly WaveStream stream;
+    private readonly ISampleProvider stereo;
     private long position;
     private bool mustSeek;
-    private bool hasSeeked;
 
     /// <param name="stream">The file, which this will dispose.</param>
     /// <param name="gapless">What to leave out.</param>
-    /// <param name="reopen">
-    /// Opens the file again, for a stream that can't be moved twice. <see cref="Mp3FileReader"/> takes two moves close
-    /// together to be somebody dragging a slider, and returns silence for a moment. Decoding ahead, that could be minutes of it.
-    /// </param>
-    public TrackReader(WaveStream stream, GaplessInfo? gapless = null, Func<WaveStream>? reopen = null)
+    public TrackReader(WaveStream stream, GaplessInfo? gapless = null)
     {
         this.stream = stream;
         this.gapless = gapless;
-        this.reopen = reopen;
         stereo = MakeStereo(stream);
         Duration = gapless is { } info ? TimeSpan.FromSeconds((double)info.Frames / SampleRate) : stream.TotalTime;
         mustSeek = gapless != null;
@@ -58,14 +51,7 @@ public sealed class TrackReader : IDisposable
 
     private void Move()
     {
-        if (hasSeeked && reopen != null)
-        {
-            stream.Dispose();
-            stream = reopen();
-            stereo = MakeStereo(stream);
-        }
         mustSeek = false;
-        hasSeeked = true;
         var frame = position + (gapless?.Skip ?? 0);
         stream.Position = Math.Min(frame * stream.WaveFormat.BlockAlign, stream.Length);
     }

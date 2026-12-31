@@ -1,0 +1,110 @@
+<Window x:Class="NAudioMediaPlayer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Title}" Width="560" Height="620" MinWidth="500" MinHeight="320"
+        WindowStartupLocation="CenterScreen" Background="#FF121113" Foreground="{StaticResource Text}"
+        AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop" PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <!-- The keys do everything, so clicking a button shouldn't take them away from the list. -->
+        <Style TargetType="Button" x:Key="Small" BasedOn="{StaticResource ButtonLook}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style TargetType="ToggleButton" x:Key="SmallToggle" BasedOn="{StaticResource SelectToggle}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsMoveToPointEnabled" Value="True" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding PositionText}" FontFamily="Consolas" FontSize="30" MinWidth="110"
+                           Foreground="{StaticResource Gold}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource Caption}" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Current.DisplayName}" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+            <Slider x:Name="PositionSlider" Margin="0,8" Maximum="{Binding PositionMaximum, Mode=OneWay}" IsEnabled="{Binding CanSeek, Mode=OneWay}" Value="{Binding Position, Mode=TwoWay}" IsMoveToPointEnabled="False"
+                    AutomationProperties.Name="Position" ToolTip="Click or drag to move through the track (Left and Right move 5 seconds)"
+                    PreviewMouseLeftButtonDown="OnScrubStart" MouseMove="OnScrubMove" PreviewMouseLeftButtonUp="OnScrubEnd" LostMouseCapture="OnScrubEnd" />
+            <DockPanel Margin="0,0,0,10">
+                <Button Style="{StaticResource Small}" Content="⏮" Command="{Binding PreviousCommand}" ToolTip="Previous (Z)" AutomationProperties.Name="Previous" />
+                <Button Style="{StaticResource Small}" Content="▶" Command="{Binding PlayCommand}" ToolTip="Play (X)" AutomationProperties.Name="Play" />
+                <Button Style="{StaticResource Small}" Content="⏸" Command="{Binding PauseCommand}" ToolTip="Pause (C, or Space to play and pause)" AutomationProperties.Name="Pause" />
+                <Button Style="{StaticResource Small}" Content="⏹" Command="{Binding StopCommand}" ToolTip="Stop (V)" AutomationProperties.Name="Stop" />
+                <Button Style="{StaticResource Small}" Content="⏭" Command="{Binding NextCommand}" ToolTip="Next (B)" AutomationProperties.Name="Next" />
+                <ToggleButton Style="{StaticResource SmallToggle}" Content="Shuffle" IsChecked="{Binding IsShuffled}" ToolTip="Shuffle (S)" />
+                <ToggleButton Style="{StaticResource SmallToggle}" Content="{Binding LoopText}" IsChecked="{Binding IsLooping, Mode=OneWay}"
+                              Command="{Binding LoopCommand}" ToolTip="Loop off, all or one track (R)" />
+                <TextBlock Style="{StaticResource Caption}" Text="Volume" Margin="8,0,6,0" />
+                <Slider Maximum="1" Value="{Binding Volume}" AutomationProperties.Name="Volume" ToolTip="Volume (Up and Down with Ctrl)" />
+            </DockPanel>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button Style="{StaticResource Small}" Content="Add files..." Click="OnAddFiles" ToolTip="Add files to the list (Ctrl+O)" />
+            <Button Style="{StaticResource Small}" Content="Add folder..." Click="OnAddFolder" ToolTip="Add everything in a folder and the folders inside it (Ctrl+Shift+O)" />
+            <Button Style="{StaticResource Small}" Content="List ▾" Click="OnMenuButtonClick">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open playlist..." Click="OnOpenPlaylist" />
+                        <MenuItem Header="Save playlist..." Click="OnSavePlaylist" InputGestureText="Ctrl+S" />
+                        <Separator />
+                        <MenuItem Header="Sort by name" Click="OnSortByName" />
+                        <MenuItem Header="Sort by file" Click="OnSortByFile" />
+                        <Separator />
+                        <MenuItem Header="Remove selected" Click="OnRemove" InputGestureText="Delete" />
+                        <MenuItem Header="Clear" Click="OnClear" />
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Caption}" Text="{Binding Summary}" Margin="8,0,0,0" />
+            <TextBlock Style="{StaticResource Caption}" Text="{Binding Message}" ToolTip="{Binding Message}" Foreground="{StaticResource Gold}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" />
+        </DockPanel>
+        <Grid>
+            <ListBox x:Name="List" ItemsSource="{Binding Tracks}" SelectionMode="Extended" Background="#FF0D0C0E" Foreground="{StaticResource Text}"
+                     BorderBrush="{StaticResource PanelEdge}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Playlist" MouseDoubleClick="OnListDoubleClick" PreviewMouseLeftButtonDown="OnListMouseDown"
+                     PreviewMouseMove="OnListMouseMove" PreviewMouseLeftButtonUp="OnListMouseUp">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="ToolTip" Value="{Binding Path}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Face" Background="Transparent" Padding="6,3">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Foreground="{StaticResource DimText}" Margin="8,0,0,0" />
+                                            <TextBlock x:Name="Problem" DockPanel.Dock="Right" Text="⚠" Margin="8,0,0,0" Foreground="#FFF0766E" ToolTip="{Binding Error}" />
+                                            <TextBlock x:Name="Label" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                                            <Setter TargetName="Problem" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                            <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Gold}" />
+                                            <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Face" Property="Background" Value="#FF34303A" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+            <!-- Where dragged tracks will go. -->
+            <Border x:Name="DropLine" Height="2" Background="{StaticResource Gold}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+        </Grid>
+    </DockPanel>
+</Window>

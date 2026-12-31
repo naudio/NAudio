@@ -43,6 +43,7 @@
     <Project Path="tests/NAudioDaw.Tests/NAudioDaw.Tests.csproj" />
     <Project Path="tests/NAudioDrumMachine.Tests/NAudioDrumMachine.Tests.csproj" />
     <Project Path="tests/NAudioGuitarRig.Tests/NAudioGuitarRig.Tests.csproj" />
+    <Project Path="tests/NAudioMediaPlayer.Tests/NAudioMediaPlayer.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AudioFileInspector/AudioFileInspector.csproj" />
@@ -52,6 +53,7 @@
     <Project Path="samples/NAudioDaw/NAudioDaw.csproj" />
     <Project Path="samples/NAudioDrumMachine/NAudioDrumMachine.csproj" />
     <Project Path="samples/NAudioGuitarRig/NAudioGuitarRig.csproj" />
+    <Project Path="samples/NAudioMediaPlayer/NAudioMediaPlayer.csproj" />
     <Project Path="samples/NAudioWpfDemo/NAudioWpfDemo.csproj" />
   </Folder>
 </Solution>

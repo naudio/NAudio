@@ -68,12 +68,27 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog { Title = "Open a playlist", Filter = "Playlists|*.m3u8;*.m3u" };
         if (dialog.ShowDialog(this) == true)
-            await Player.OpenPlaylistAsync(dialog.FileName);
+            await Player.OpenAsync(dialog.FileName);
+    }
+
+    public async void OpenFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "Open a folder" };
+        if (dialog.ShowDialog(this) == true)
+            await Player.OpenAsync(dialog.FolderName);
+    }
+
+    public void ShowInExplorer(Track? track)
+    {
+        if (track == null)
+            return;
+        if (Track.IsUrl(track.Path) || !Explorer.Show(track.Path))
+            Player.ShowMessage($"Can't find {track.DisplayName}");
     }
 
     public void SavePlaylist()
     {
-        var dialog = new SaveFileDialog { Title = "Save the playlist", Filter = "Playlist|*.m3u8|Old playlist|*.m3u" };
+        var dialog = new SaveFileDialog { Title = "Save the playlist", Filter = "Playlist|*.m3u8|Old playlist|*.m3u", FileName = Player.ListName };
         if (dialog.ShowDialog(this) == true)
             Player.SavePlaylist(dialog.FileName);
     }
@@ -187,6 +202,12 @@ public partial class MainWindow : Window
         docks.Show(window);
     }
 
+    private void ShowRecent()
+    {
+        Player.IsPlaylistOpen = true;
+        playlist?.ShowOpenMenu();
+    }
+
     private void ChangeFullScreen()
     {
         Player.IsVisualizerOpen = true;
@@ -215,8 +236,10 @@ public partial class MainWindow : Window
             new(list, "J", "Find a track", Key.J, none, FindTrack),
             new(list, "Enter", "Play the selected track", Key.Enter, none, () => playlist?.PlaySelected()),
             new(list, "Delete", "Remove the selected tracks", Key.Delete, none, () => playlist?.RemoveSelected()),
+            new(list, "Ctrl+E", "Show the current track in Explorer", Key.E, control, () => ShowInExplorer(player.Current)),
             new(list, "Ctrl+O", "Add files", Key.O, control, AddFiles),
             new(list, "Ctrl+Shift+O", "Add a folder", Key.O, control | ModifierKeys.Shift, AddFolder),
+            new(list, "H", "Go back to another list", Key.H, none, ShowRecent),
             new(list, "Ctrl+S", "Save the playlist", Key.S, control, SavePlaylist),
             new(windows, "P", "Show or hide the playlist", Key.P, none, () => player.IsPlaylistOpen = !player.IsPlaylistOpen),
             new(windows, "E", "Show or hide the equalizer", Key.E, none, () => player.IsEqualizerOpen = !player.IsEqualizerOpen),
@@ -255,6 +278,8 @@ public partial class MainWindow : Window
     private void OnClockClick(object sender, MouseButtonEventArgs e) => Player.ShowsTimeLeft = !Player.ShowsTimeLeft;
 
     private void OnAddFiles(object sender, RoutedEventArgs e) => AddFiles();
+
+    private void OnShowInExplorer(object sender, RoutedEventArgs e) => ShowInExplorer(Player.Current);
 
     private void OnShowKeys(object sender, RoutedEventArgs e) => ShowKeys();
 

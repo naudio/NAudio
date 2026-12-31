@@ -22,14 +22,17 @@ public sealed class TrackScanner : IDisposable
     }
 
     /// <summary>Fills in what can be found. If it can't be read, that only matters when it is played.</summary>
-    public static void Scan(Track track)
+    /// <param name="track">The track to fill in.</param>
+    /// <param name="canDownload">Whether to read a file that is only online, which downloads it.</param>
+    public static void Scan(Track track, bool canDownload = false)
     {
         if (Track.IsUrl(track.Path))
             return;
         try
         {
             // Looking inside would download it, and there could be a whole library of them.
-            if (FileFinder.IsOnlineOnly(track.Path))
+            track.IsUnread = !canDownload && FileFinder.IsOnlineOnly(track.Path);
+            if (track.IsUnread)
                 return;
             if (TagReader.Read(track.Path) is { } tags)
             {

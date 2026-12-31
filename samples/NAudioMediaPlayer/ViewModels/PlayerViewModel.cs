@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -18,6 +19,7 @@ public enum Setting
     None,
     Volume,
     Equalizer,
+    Loop,
 }
 
 public sealed class PlayerViewModel : ObservableObject, IDisposable
@@ -25,12 +27,20 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>How long to leave the output running with nothing to play, which is long enough for the end to be heard.</summary>
     private const long IdleMs = 1000;
 
+    /// <summary>How long to wait after a change before saving the list, as there are often several together.</summary>
+    private const long SaveDelayMs = 1500;
+
     private readonly string folder;
     private readonly Playlist playlist = new();
     private readonly TrackScanner scanner = new();
+    private readonly TrackDownloader downloader = new();
+    private (Track Current, Track? Next)? prepared;
     private readonly Player player;
     private readonly WindowsOutput output;
     private readonly DispatcherTimer timer;
+    private readonly SavedLists savedLists;
+    private SavedList list = SavedList.Create("");
+    private long saveListAt = long.MaxValue;
     private long lastActive;
     private double position;
     private bool isScrubbing;
@@ -52,21 +62,36 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public PlayerViewModel(string folder)
     {
         this.folder = folder;
+        savedLists = new SavedLists(Path.Combine(folder, "Lists"));
         player = new Player(WindowsOutput.GetSampleRate(), (after, skip) => playlist.Order.Next(after, skip));
         output = new WindowsOutput(player);
         Spectrum = new SpectrumMeter(19, player.WaveFormat.SampleRate);
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        downloader.Ready += track => dispatcher.BeginInvoke(() => OnTrackReady(track));
         output.Stopped += ex => ShowOutputProblem(ex);
         var settings = PlayerSettings.Load(SettingsPath);
         Equalizer = new EqualizerViewModel(EqualizerSettings.Repair(settings.Equalizer), player.WaveFormat.SampleRate, OnEqualizerChanged);
         Visualizer = new VisualizerViewModel(player, () => IsPlaying);
         Load(settings);
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Update(), Dispatcher.CurrentDispatcher);
-        ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) => nextSummary = 0;
+        ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) =>
+        {
+            nextSummary = 0;
+            SaveListSoon();
+        };
     }
 
     public ReadOnlyObservableCollection<Track> Tracks => playlist.Tracks;
 
     public Track? Current => playlist.Current;
+
+    /// <summary>The lists to go back to, with the latest first. The one that is open is left out.</summary>
+    public IReadOnlyList<SavedList> RecentLists => [.. savedLists.Lists.Where(l => l.Id != list.Id)];
+
+    /// <summary>The name of the list that is open, which is empty for a new one.</summary>
+    public string ListName => list.Name;
+
+    public bool CanRefresh => Directory.Exists(list.Source);
 
     /// <summary>True when there is something to hear, so not when it is paused.</summary>
     public bool IsPlaying
@@ -118,6 +143,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public string Marquee => shown switch
     {
         Setting.Volume => $"Volume: {Volume:P0}",
+        Setting.Loop => LoopText,
         Setting.Equalizer => shownBand == null ? $"Preamp: {FormatGain(Equalizer.Preamp)}" : $"{shownBand.Name}: {FormatGain(shownBand.Gain)}",
         _ when Current == null => "NAudio Media Player",
         _ => IsPlaying || IsPaused || Current.Error == null ? $"{Current.DisplayName}" : $"Can't play {Current.DisplayName}",
@@ -203,7 +229,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public string LoopText => Loop switch
     {
         LoopMode.All => "Loop all",
-        LoopMode.One => "Loop track",
+        LoopMode.One => "Loop one track",
         _ => "Loop off",
     };
 
@@ -308,7 +334,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     public void Previous() => MoveTo(playlist.Order.Previous(Current));
 
-    public void ChangeLoop() => Loop = Loop == LoopMode.One ? LoopMode.Off : Loop + 1;
+    public void ChangeLoop()
+    {
+        Loop = Loop == LoopMode.One ? LoopMode.Off : Loop + 1;
+        ShowSettingBriefly(Setting.Loop);
+    }
 
     /// <summary>Stops the position from moving, while it is dragged.</summary>
     public void StartScrub() => isScrubbing = true;
@@ -332,6 +362,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         try
         {
             var found = await Task.Run(() => FileFinder.Find(paths));
+            if (found.Count > 0)
+            {
+                if (Tracks.Count == 0)
+                    SetList(Describe(paths));
+                else
+                    MarkEdited();
+            }
             playlist.Insert(Math.Min(index ?? Tracks.Count, Tracks.Count), found);
             scanner.Add(found);
             Message = found.Count == 0 ? "There was nothing to play there." : "";
@@ -342,16 +379,38 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Replaces the list with a playlist file.</summary>
-    public async Task OpenPlaylistAsync(string path)
+    /// <summary>Starts a new list with a folder or a playlist file. The last one can be gone back to.</summary>
+    public Task OpenAsync(string path) => OpenAsync(Describe([path]), () => FileFinder.Find([path]));
+
+    /// <summary>Goes back to a list as it was left.</summary>
+    public Task OpenAsync(SavedList saved) => OpenAsync(saved, () => savedLists.Read(saved));
+
+    /// <summary>Starts an empty list. The last one can be gone back to.</summary>
+    public void NewList()
     {
+        SaveList();
+        SetList(SavedList.Create(""));
+        playlist.Clear();
+    }
+
+    /// <summary>Adds whatever is new in the folder that the list came from.</summary>
+    public async Task RefreshAsync()
+    {
+        var refreshed = list;
+        var known = Tracks.ToArray();
         try
         {
-            var tracks = await Task.Run(() => PlaylistFile.Read(path));
-            playlist.Clear();
-            playlist.Add(tracks);
-            scanner.Add(tracks);
-            Message = "";
+            var found = await Task.Run(() => SavedLists.FindNew(refreshed, known));
+            if (list.Id != refreshed.Id)
+                return;
+            playlist.Add(found);
+            scanner.Add(found);
+            Message = found.Count switch
+            {
+                0 => "There is nothing new.",
+                1 => "Added 1 new track.",
+                var count => $"Added {count:N0} new tracks.",
+            };
         }
         catch (Exception ex) when (IsFileProblem(ex))
         {
@@ -359,11 +418,16 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Shows a problem or some news at the bottom of the playlist.</summary>
+    public void ShowMessage(string text) => Message = text;
+
     public void SavePlaylist(string path)
     {
         try
         {
             PlaylistFile.Write(path, Tracks);
+            SetList(list with { Name = Path.GetFileNameWithoutExtension(path) });
+            SaveListSoon();
             Message = $"Saved {Path.GetFileName(path)}";
         }
         catch (Exception ex) when (IsFileProblem(ex))
@@ -372,28 +436,47 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void Remove(IEnumerable<Track> tracks) => playlist.Remove(tracks);
+    public void Remove(IEnumerable<Track> tracks)
+    {
+        var removed = tracks.ToArray();
+        if (removed.Length == 0)
+            return;
+        // Taking out the last of them starts a new list, rather than leaving nothing to go back to.
+        if (removed.Length == Tracks.Count)
+        {
+            NewList();
+            return;
+        }
+        MarkEdited();
+        list = list with { Removed = [.. list.Removed.Union(removed.Select(t => t.Path), StringComparer.OrdinalIgnoreCase)] };
+        playlist.Remove(removed);
+    }
 
-    public void Move(IEnumerable<Track> tracks, int index) => playlist.Move(tracks, index);
+    public void Move(IEnumerable<Track> tracks, int index)
+    {
+        MarkEdited();
+        playlist.Move(tracks, index);
+    }
 
-    public void SortByName() => playlist.Sort(Comparer<Track>.Create((a, b) => NaturalComparer.Instance.Compare(a.DisplayName, b.DisplayName)));
+    public void SortByName() => Sort((a, b) => NaturalComparer.Instance.Compare(a.DisplayName, b.DisplayName));
 
-    public void SortByFile() => playlist.Sort(Comparer<Track>.Create((a, b) => NaturalComparer.Instance.Compare(a.Path, b.Path)));
-
-    public void Clear() => playlist.Clear();
+    public void SortByFile() => Sort((a, b) => NaturalComparer.Instance.Compare(a.Path, b.Path));
 
     public void Dispose()
     {
         timer.Stop();
+        SaveList();
         Save();
         output.Dispose();
         player.Dispose();
         scanner.Dispose();
+        downloader.Dispose();
     }
 
     private string SettingsPath => Path.Combine(folder, "settings.json");
 
-    private string SessionPath => Path.Combine(folder, "playlist.m3u8");
+    /// <summary>Where the list was kept before there could be several.</summary>
+    private string OldListPath => Path.Combine(folder, "playlist.m3u8");
 
     private static bool IsFileProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
@@ -462,6 +545,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Notify(nameof(Marquee));
         Details = Describe(Current);
         var now = Environment.TickCount64;
+        if (now >= saveListAt)
+            SaveList();
         if (now >= hideSettingAt)
             ShowSetting(Setting.None);
         // The lengths are still being found for a while after tracks are added.
@@ -471,9 +556,33 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             Summary = Summarize();
         }
         if (isActive)
+        {
             lastActive = now;
+            PrepareNext();
+        }
         else if (now - lastActive > IdleMs)
+        {
             output.Stop();
+        }
+    }
+
+    /// <summary>Downloads the next track while this one plays, if it is only online, so that there is no gap.</summary>
+    private void PrepareNext()
+    {
+        if (Current is not { } track)
+            return;
+        var next = playlist.Order.Next(track, false);
+        if (prepared == (track, next))
+            return;
+        prepared = (track, next);
+        _ = downloader.Prepare(next == null || next == track ? [track] : [track, next]);
+    }
+
+    private void OnTrackReady(Track track)
+    {
+        // There was nothing to show if it hadn't been downloaded yet.
+        if (track == Current && Cover == null)
+            LoadCover(track, true);
     }
 
     private void SetCurrent(Track? track)
@@ -486,12 +595,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         if (track != null)
             track.IsCurrent = true;
         Notify(nameof(Current));
+        SaveListSoon();
         LoadCover(track);
     }
 
-    private async void LoadCover(Track? track)
+    private async void LoadCover(Track? track, bool canDownload = false)
     {
-        var image = track == null ? null : await Task.Run(() => MakeImage(CoverArt.Find(track.Path)));
+        var image = track == null ? null : await Task.Run(() => MakeImage(CoverArt.Find(track.Path, canDownload)));
         // It could have moved on by now.
         if (track == Current)
             Cover = image;
@@ -551,6 +661,80 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         return $"{Tracks.Count:N0} {(Tracks.Count == 1 ? "track" : "tracks")}, {Track.FormatTime(total)}";
     }
 
+    private async Task OpenAsync(SavedList opened, Func<List<Track>> read)
+    {
+        Message = "Looking for tracks...";
+        try
+        {
+            var found = await Task.Run(read);
+            if (found.Count == 0)
+            {
+                Message = "There was nothing to play there.";
+                return;
+            }
+            SaveList();
+            var wasPlaying = IsPlaying;
+            player.Stop();
+            playlist.Clear();
+            SetList(opened);
+            playlist.Add(found);
+            scanner.Add(found);
+            Message = "";
+            var track = found[opened.Current >= 0 && opened.Current < found.Count ? opened.Current : 0];
+            if (wasPlaying)
+                Play(track);
+            else
+                SetCurrent(track);
+            Update();
+        }
+        catch (Exception ex) when (IsFileProblem(ex))
+        {
+            Message = ex.Message;
+        }
+    }
+
+    private void Sort(Comparison<Track> comparison)
+    {
+        MarkEdited();
+        playlist.Sort(Comparer<Track>.Create(comparison));
+    }
+
+    /// <summary>Names a list after what is in it.</summary>
+    private static SavedList Describe(IReadOnlyList<string> paths)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(paths[0]));
+        var isFolder = Directory.Exists(path);
+        if (paths.Count == 1 && (isFolder || PlaylistFile.IsPlaylist(path)))
+            return SavedList.Create(isFolder ? new DirectoryInfo(path).Name : Path.GetFileNameWithoutExtension(path), path);
+        return SavedList.Create(Path.GetFileName(Path.GetDirectoryName(path)) is { Length: > 0 } name ? name : path) with { IsEdited = true };
+    }
+
+    private void SetList(SavedList opened)
+    {
+        list = opened;
+        Notify(nameof(ListName));
+    }
+
+    private void MarkEdited() => list = list with { IsEdited = true };
+
+    private void SaveListSoon() => saveListAt = Environment.TickCount64 + SaveDelayMs;
+
+    private void SaveList()
+    {
+        saveListAt = long.MaxValue;
+        // An empty list isn't worth going back to, and would replace one that is.
+        if (Tracks.Count == 0)
+            return;
+        try
+        {
+            list = savedLists.Save(list, Tracks, Current == null ? -1 : Tracks.IndexOf(Current));
+        }
+        catch (Exception ex) when (IsFileProblem(ex))
+        {
+            Message = $"The list couldn't be saved: {ex.Message}";
+        }
+    }
+
     private void Load(PlayerSettings settings)
     {
         Volume = Math.Clamp(settings.Volume, 0, 1);
@@ -563,18 +747,25 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         Layout = settings.Layout;
         try
         {
-            if (File.Exists(SessionPath))
+            if (savedLists.Lists is [var latest, ..])
             {
-                playlist.Add(PlaylistFile.Read(SessionPath));
-                scanner.Add(Tracks);
+                SetList(latest);
+                playlist.Add(savedLists.Read(latest));
             }
+            else if (File.Exists(OldListPath))
+            {
+                SetList(SavedList.Create("Playlist") with { Current = settings.Current, IsEdited = true });
+                playlist.Add(PlaylistFile.Read(OldListPath));
+                SaveListSoon();
+            }
+            scanner.Add(Tracks);
         }
         catch (Exception ex) when (IsFileProblem(ex))
         {
             Message = ex.Message;
         }
-        if (settings.Current >= 0 && settings.Current < Tracks.Count)
-            SetCurrent(Tracks[settings.Current]);
+        if (list.Current >= 0 && list.Current < Tracks.Count)
+            SetCurrent(Tracks[list.Current]);
         Loop = settings.Loop;
         IsShuffled = settings.IsShuffled;
     }
@@ -584,14 +775,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            PlaylistFile.Write(SessionPath, Tracks);
-            var current = Current == null ? -1 : Tracks.IndexOf(Current);
             new PlayerSettings
             {
                 Volume = Volume,
                 IsShuffled = IsShuffled,
                 Loop = Loop,
-                Current = current,
                 ShowsTimeLeft = ShowsTimeLeft,
                 IsPlaylistOpen = IsPlaylistOpen,
                 IsEqualizerOpen = IsEqualizerOpen,

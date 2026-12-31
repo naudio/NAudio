@@ -29,7 +29,7 @@ internal sealed class TestAudio : IDisposable
     /// <summary>Saves a stereo float WAV file with the same signal on both sides.</summary>
     public Track MakeTrack(string name, int frames, Func<int, float> signal, int rate = Rate)
     {
-        var path = Path.Combine(Folder, name);
+        var path = Path.GetFullPath(name, Folder);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(rate, 2));
         for (var i = 0; i < frames; i++)

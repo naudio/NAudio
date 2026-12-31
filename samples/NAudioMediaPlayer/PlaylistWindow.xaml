@@ -11,20 +11,29 @@
                 <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="PLAYLIST" />
             </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button Content="Add files" Click="OnAddFiles" ToolTip="Add files to the list (Ctrl+O)" />
-                <Button Content="Add folder" Click="OnAddFolder" ToolTip="Add everything in a folder and the folders inside it (Ctrl+Shift+O)" />
+                <Button x:Name="OpenButton" Content="Open ▾" Click="OnOpenMenu" ToolTip="Start another list, or go back to one (H)">
+                    <Button.ContextMenu>
+                        <ContextMenu />
+                    </Button.ContextMenu>
+                </Button>
+                <Button Content="Add ▾" Click="OnMenuButtonClick" ToolTip="Add to this list">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Files..." Click="OnAddFiles" InputGestureText="Ctrl+O" />
+                            <MenuItem Header="Folder..." Click="OnAddFolder" InputGestureText="Ctrl+Shift+O" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <Button Content="List ▾" Click="OnMenuButtonClick">
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="Open playlist..." Click="OnOpenPlaylist" />
-                            <MenuItem Header="Save playlist..." Click="OnSavePlaylist" InputGestureText="Ctrl+S" />
+                            <MenuItem Header="New list" Click="OnNewList" />
+                            <MenuItem Header="Save as a playlist..." Click="OnSavePlaylist" InputGestureText="Ctrl+S" />
+                            <MenuItem Header="Add what's new in the folder" Click="OnRefresh" IsEnabled="{Binding CanRefresh, Mode=OneWay}" />
                             <Separator />
                             <MenuItem Header="Find a track..." Click="OnFind" InputGestureText="J" />
                             <MenuItem Header="Sort by name" Click="OnSortByName" />
                             <MenuItem Header="Sort by file" Click="OnSortByFile" />
-                            <Separator />
-                            <MenuItem Header="Remove selected" Click="OnRemove" InputGestureText="Delete" />
-                            <MenuItem Header="Clear" Click="OnClear" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -37,7 +46,16 @@
             </DockPanel>
             <Grid Margin="0,4,0,0">
                 <ListBox x:Name="List" ItemsSource="{Binding Tracks}" SelectionMode="Extended" AutomationProperties.Name="Playlist" ItemContainerStyle="{StaticResource TrackItem}"
-                         MouseDoubleClick="OnListDoubleClick" PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove" PreviewMouseLeftButtonUp="OnListMouseUp" />
+                         MouseDoubleClick="OnListDoubleClick" PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove" PreviewMouseLeftButtonUp="OnListMouseUp">
+                    <ListBox.ContextMenu>
+                        <ContextMenu Opened="OnTrackMenuOpened">
+                            <MenuItem Header="Play" Click="OnPlay" InputGestureText="Enter" />
+                            <MenuItem Header="Show in Explorer" Click="OnShowInExplorer" />
+                            <Separator />
+                            <MenuItem Header="Remove" Click="OnRemove" InputGestureText="Delete" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
                 <!-- Where dragged tracks will go. -->
                 <Border x:Name="DropLine" Height="2" Background="{StaticResource Gold}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
             </Grid>

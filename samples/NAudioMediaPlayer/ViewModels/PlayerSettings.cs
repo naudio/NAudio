@@ -22,7 +22,7 @@ public sealed record PlayerSettings
 
     public LoopMode Loop { get; init; }
 
-    /// <summary>The number of the track that was playing, from 0, or -1.</summary>
+    /// <summary>The number of the track that was playing, from 0, or -1. It is only used once, as saved lists have their own.</summary>
     public int Current { get; init; } = -1;
 
     public bool ShowsTimeLeft { get; init; }

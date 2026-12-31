@@ -41,6 +41,40 @@ public partial class PlaylistWindow : Window
 
     public void RemoveSelected() => Player.Remove(Selected);
 
+    /// <summary>Opens the menu that has the recent lists.</summary>
+    public void ShowOpenMenu()
+    {
+        FillOpenMenu();
+        OnMenuButtonClick(OpenButton, new RoutedEventArgs());
+    }
+
+    internal void FillOpenMenu()
+    {
+        var items = OpenButton.ContextMenu.Items;
+        items.Clear();
+        AddItem("Folder...", "", main.OpenFolder);
+        AddItem("Playlist...", "", main.OpenPlaylist);
+        if (Player.RecentLists.Count > 0)
+            items.Add(new Separator());
+        foreach (var list in Player.RecentLists)
+            AddItem(list.Name, $"{list.Count:N0} {(list.Count == 1 ? "track" : "tracks")}, {DescribeDay(list.LastUsed.ToLocalTime())}", async () => await Player.OpenAsync(list), list.Source);
+
+        void AddItem(string name, string details, Action open, string? toolTip = null)
+        {
+            // In a text block, underscores aren't taken for shortcuts.
+            var item = new MenuItem { Header = new TextBlock { Text = name }, InputGestureText = details, ToolTip = toolTip };
+            item.Click += (_, _) => open();
+            items.Add(item);
+        }
+    }
+
+    private static string DescribeDay(DateTime time) => (DateTime.Today - time.Date).Days switch
+    {
+        <= 0 => $"{time:t}",
+        1 => "yesterday",
+        _ => $"{time:d MMM}",
+    };
+
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
@@ -63,8 +97,6 @@ public partial class PlaylistWindow : Window
 
     private void OnAddFolder(object sender, RoutedEventArgs e) => main.AddFolder();
 
-    private void OnOpenPlaylist(object sender, RoutedEventArgs e) => main.OpenPlaylist();
-
     private void OnSavePlaylist(object sender, RoutedEventArgs e) => main.SavePlaylist();
 
     private void OnFind(object sender, RoutedEventArgs e) => main.FindTrack();
@@ -75,7 +107,22 @@ public partial class PlaylistWindow : Window
 
     private void OnRemove(object sender, RoutedEventArgs e) => RemoveSelected();
 
-    private void OnClear(object sender, RoutedEventArgs e) => Player.Clear();
+    private void OnNewList(object sender, RoutedEventArgs e) => Player.NewList();
+
+    private async void OnRefresh(object sender, RoutedEventArgs e) => await Player.RefreshAsync();
+
+    private void OnPlay(object sender, RoutedEventArgs e) => PlaySelected();
+
+    private void OnShowInExplorer(object sender, RoutedEventArgs e) => main.ShowInExplorer(List.SelectedItem as Track);
+
+    private void OnTrackMenuOpened(object sender, RoutedEventArgs e)
+    {
+        // There is nothing to do to an empty list.
+        if (List.SelectedItem == null)
+            ((ContextMenu)sender).IsOpen = false;
+    }
+
+    private void OnOpenMenu(object sender, RoutedEventArgs e) => ShowOpenMenu();
 
     private void OnMenuButtonClick(object sender, RoutedEventArgs e)
     {

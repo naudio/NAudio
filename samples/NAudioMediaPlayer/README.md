@@ -31,13 +31,19 @@ They avoid sudden flashes: beats change the movement, at most three times a seco
 
 * Folders are searched for audio, along with the folders inside them.
 * Drag tracks to change their order, and press Delete to remove them. Ctrl and Shift select more than one.
-* **List** saves and opens M3U playlists. These are text files with the path of a track on each line. Tracks in or below
+* Every list is kept, along with any changes, as you go. **Open** has the last 20, so you can go back to what you were
+  playing before. Opening a folder or playlist starts a new list, and **Add** adds to this one.
+* **List** can look in the folder again for new files. It doesn't bring back tracks that you removed.
+* Lists are kept in the app's own folder. Your playlist files only change when you save over them.
+* Right-click a track to show it in Explorer.
+* The playlists you save are M3U files, which are text files with the path of a track on each line. Tracks in or below
   the playlist's folder can move along with it.
 * Shuffle plays every track once, without rearranging the list.
 * A track that won't play has a warning sign that says why, and is skipped.
-* Files that are only in the cloud aren't downloaded until you play them, so they have no name or length at first.
+* Files that are only in the cloud aren't downloaded until they are needed, so they have no name, length or picture at
+  first. While one track plays, the next is downloaded.
 
-The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
+The lists and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 
 ## Keys
 
@@ -52,6 +58,8 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | Enter | Play the selected track |
 | Delete | Remove the selected tracks |
 | Ctrl+O, Ctrl+Shift+O | Add files, add a folder |
+| H | Go back to another list |
+| Ctrl+E | Show the current track in Explorer |
 | Ctrl+S | Save the playlist |
 | P, E, G | Show or hide the playlist, equalizer, visuals |
 | N, F | Next visual, fill the screen |
@@ -68,6 +76,8 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 * `AudioFiles` chooses how to read each file: `Mp3FileReader` for MP3, `NAudio.Vorbis` for Ogg Vorbis, `OpusFileReader`
   for Opus, and `AudioFileReader` for the rest.
 * `OpusFileReader` reads Ogg Opus files, using Concentus to decode them.
+* `TrackDownloader` fetches the next track if it is only in the cloud.
+* `SavedLists` keeps the recent lists.
 * `Playlist` makes a new `PlayOrder` whenever it changes, which the decoding thread uses to find the next track.
 * `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` measures what the bands do together.
 * `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out

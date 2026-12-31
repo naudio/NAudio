@@ -71,6 +71,9 @@ public sealed class Track(string path) : ObservableObject
         set => Set(ref error, value);
     }
 
+    /// <summary>Its details haven't been looked for, as it was only online.</summary>
+    public bool IsUnread { get; set; }
+
     /// <summary>Whether to show it as the one that is playing.</summary>
     public bool IsCurrent
     {

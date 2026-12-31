@@ -22,7 +22,7 @@
                 <ToggleButton DockPanel.Dock="Right" Content="List" IsChecked="{Binding IsPlaylistOpen}" ToolTip="Show the playlist (P)" />
                 <ToggleButton DockPanel.Dock="Right" Content="EQ" IsChecked="{Binding IsEqualizerOpen}" ToolTip="Show the equalizer (E)" />
                 <ToggleButton DockPanel.Dock="Right" Content="Vis" IsChecked="{Binding IsVisualizerOpen}" Margin="8,0,0,0" ToolTip="Show the visuals (G)" />
-                <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsLooping, Mode=OneWay}" Command="{Binding LoopCommand}" Width="48"
+                <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsLooping, Mode=OneWay}" Command="{Binding LoopCommand}" Width="56"
                               AutomationProperties.Name="{Binding LoopText}">
                     <ToggleButton.ToolTip>
                         <TextBlock Text="{Binding LoopText, StringFormat={}{0} (R)}" />
@@ -31,9 +31,9 @@
                         <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggle}">
                             <Setter Property="Content" Value="M1,6 V4 A2,2 0 0 1 3,2 H12 M10,0 L12,2 L10,4 M13,6 V8 A2,2 0 0 1 11,10 H2 M4,8 L2,10 L4,12" />
                             <Style.Triggers>
-                                <!-- With a 1 in the middle. -->
+                                <!-- With a 1 beside it. -->
                                 <DataTrigger Binding="{Binding Loop}" Value="One">
-                                    <Setter Property="Content" Value="M1,6 V4 A2,2 0 0 1 3,2 H12 M10,0 L12,2 L10,4 M13,6 V8 A2,2 0 0 1 11,10 H2 M4,8 L2,10 L4,12 M5.8,5 L7.4,4 V8.4" />
+                                    <Setter Property="Content" Value="M1,6 V4 A2,2 0 0 1 3,2 H12 M10,0 L12,2 L10,4 M13,6 V8 A2,2 0 0 1 11,10 H2 M4,8 L2,10 L4,12 M16,3.5 L18.5,1.5 V11" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -80,6 +80,11 @@
                 <controls:Marquee Text="{Binding Marquee}" Color="{StaticResource LcdColor}" />
             </Border>
             <Border DockPanel.Dock="Right" Style="{StaticResource Screen}" Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" Margin="10,0,0,0">
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Show in Explorer" InputGestureText="Ctrl+E" Click="OnShowInExplorer" />
+                    </ContextMenu>
+                </Border.ContextMenu>
                 <Grid>
                     <TextBlock Text="♪" FontSize="34" Foreground="{StaticResource LcdOff}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Image Source="{Binding Cover}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">

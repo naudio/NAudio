@@ -12,23 +12,26 @@ public static class CoverArt
 
     /// <summary>
     /// Returns the picture in the file, or one with a likely name in the same folder, as the bytes of an image file.
-    /// Nothing is downloaded, so there is none for files that are only online.
     /// </summary>
-    public static byte[]? Find(string path)
+    /// <param name="path">The track.</param>
+    /// <param name="canDownload">Whether to read files that are only online, which downloads them.</param>
+    public static byte[]? Find(string path, bool canDownload = false)
     {
         if (Track.IsUrl(path))
             return null;
         try
         {
-            if (!FileFinder.IsOnlineOnly(path) && TagReader.Read(path, true)?.Picture is { } picture)
+            if (CanRead(path) && TagReader.Read(path, true)?.Picture is { } picture)
                 return picture;
             var beside = Names.SelectMany(n => Extensions.Select(e => Path.Combine(Path.GetDirectoryName(path)!, n + e)))
-                .FirstOrDefault(f => File.Exists(f) && !FileFinder.IsOnlineOnly(f));
+                .FirstOrDefault(f => File.Exists(f) && CanRead(f));
             return beside == null ? null : File.ReadAllBytes(beside);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return null;
         }
+
+        bool CanRead(string file) => canDownload || !FileFinder.IsOnlineOnly(file);
     }
 }

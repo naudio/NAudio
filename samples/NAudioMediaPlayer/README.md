@@ -1,10 +1,17 @@
 # NAudio Media Player
 
-A music player for Windows. It is a work in progress: the playlist and playback are here, and a retro look, equalizer
-and visualizations are on the way.
+A small, retro music player for Windows. It is a work in progress: an equalizer and visualizations are on the way.
 
 Drop files, folders or playlists on the window to begin, and double-click a track to play it. It plays MP3, FLAC, M4A,
 AAC, WMA, Ogg Vorbis, Opus, WAV and AIFF files.
+
+## The windows
+
+* Drag a window by its title. The playlist sticks to the player and to the edges of the screen, and moves with the player
+  while it is docked. Drag its corner to resize it.
+* Click the clock to show the time left.
+* The picture comes from the file, or from an image such as `cover.jpg` or `folder.jpg` beside it.
+* Press F1 for a list of the keys, or J to find a track by typing part of its name.
 
 ## The playlist
 
@@ -27,10 +34,13 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | Left, Right | Move 5 seconds |
 | Ctrl+Up, Ctrl+Down | Volume |
 | S, R | Shuffle, loop |
+| J | Find a track |
 | Enter | Play the selected track |
 | Delete | Remove the selected tracks |
 | Ctrl+O, Ctrl+Shift+O | Add files, add a folder |
 | Ctrl+S | Save the playlist |
+| P | Show or hide the playlist |
+| F1 | Show the keys |
 
 ## How it works
 
@@ -44,5 +54,11 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
   for Opus, and `AudioFileReader` for the rest.
 * `OpusFileReader` reads Ogg Opus files, using Concentus to decode them.
 * `Playlist` makes a new `PlayOrder` whenever it changes, which the decoding thread uses to find the next track.
+* `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out
+  which part is being heard now.
+
+`Docking/` has the windows that stick together. `Snap` does the arithmetic, and `DockManager` moves the windows.
+
+`Controls/` has the clock, scrolling title, spectrum and sliders.
 
 `WindowsOutput` plays through `WasapiPlayer`, and follows the default output when it changes.

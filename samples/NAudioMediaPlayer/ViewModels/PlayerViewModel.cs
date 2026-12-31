@@ -4,11 +4,21 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NAudioMediaPlayer.Engine;
 using NAudioSamples.Shared;
 
 namespace NAudioMediaPlayer.ViewModels;
+
+/// <summary>Something to show in place of the title while it is changed.</summary>
+public enum Setting
+{
+    None,
+    Volume,
+    Balance,
+}
 
 public sealed class PlayerViewModel : ObservableObject, IDisposable
 {
@@ -26,6 +36,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private bool isScrubbing;
     private bool isPlaying;
     private string message = "";
+    private bool showsTimeLeft;
+    private bool isPlaylistOpen;
+    private ImageSource? cover;
+    private string details = "";
+    private string summary = "";
+    private Setting shown;
+    private long hideSettingAt;
+    private long nextSummary;
 
     /// <param name="folder">Where to keep the settings and the playlist for next time.</param>
     public PlayerViewModel(string folder)
@@ -33,10 +51,11 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         this.folder = folder;
         player = new Player(WindowsOutput.GetSampleRate(), (after, skip) => playlist.Order.Next(after, skip));
         output = new WindowsOutput(player);
+        Spectrum = new SpectrumMeter(19, player.WaveFormat.SampleRate);
         output.Stopped += ex => ShowOutputProblem(ex);
         Load();
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Update(), Dispatcher.CurrentDispatcher);
-        ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) => Notify(nameof(Summary));
+        ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) => nextSummary = 0;
     }
 
     public ReadOnlyObservableCollection<Track> Tracks => playlist.Tracks;
@@ -59,7 +78,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         set
         {
             if (Set(ref position, value))
-                Notify(nameof(PositionText));
+                Notify(nameof(ClockText));
         }
     }
 
@@ -70,9 +89,63 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     /// <summary>The slider's length, which can't be zero or it would be at both ends at once.</summary>
     public double PositionMaximum => CanSeek ? Duration : 1;
 
-    public string PositionText => Track.FormatTime(TimeSpan.FromSeconds(Position));
+    /// <summary>The time so far or the time left, with a minus sign.</summary>
+    public string ClockText => ShowsTimeLeft && CanSeek
+        ? "-" + Track.FormatTime(TimeSpan.FromSeconds(Math.Max(0, Duration - Position)))
+        : Track.FormatTime(TimeSpan.FromSeconds(Position));
 
-    public string DurationText => Current?.DurationText ?? "";
+    public bool ShowsTimeLeft
+    {
+        get => showsTimeLeft;
+        set
+        {
+            if (Set(ref showsTimeLeft, value))
+                Notify(nameof(ClockText));
+        }
+    }
+
+    public bool IsPaused => player.IsPaused && player.Status is { Track: not null, IsFinished: false };
+
+    public string StateSymbol => IsPlaying ? "▶" : IsPaused ? "❚❚" : "■";
+
+    /// <summary>The title, or a setting while it is being changed.</summary>
+    public string Marquee => shown switch
+    {
+        Setting.Volume => $"Volume: {Volume:P0}",
+        Setting.Balance => Balance switch
+        {
+            < 0 => $"Balance: {-Balance:P0} left",
+            > 0 => $"Balance: {Balance:P0} right",
+            _ => "Balance: centre",
+        },
+        _ when Current == null => "NAudio Media Player",
+        _ => IsPlaying || IsPaused || Current.Error == null ? $"{Current.DisplayName}" : $"Can't play {Current.DisplayName}",
+    };
+
+    /// <summary>The format of the current track.</summary>
+    public string Details
+    {
+        get => details;
+        private set => Set(ref details, value);
+    }
+
+    /// <summary>The picture for the current track, or null.</summary>
+    public ImageSource? Cover
+    {
+        get => cover;
+        private set => Set(ref cover, value);
+    }
+
+    public SpectrumMeter Spectrum { get; }
+
+    public bool IsPlaylistOpen
+    {
+        get => isPlaylistOpen;
+        set => Set(ref isPlaylistOpen, value);
+    }
+
+    /// <summary>Where the windows were last time, and where to put them next time.</summary>
+    public WindowLayout? Layout { get; set; }
 
     /// <summary>From 0 to 1. It is squared, as loudness isn't proportional to level.</summary>
     public double Volume
@@ -82,6 +155,19 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         {
             player.Volume = (float)(value * value);
             Notify();
+            Notify(nameof(Marquee));
+        }
+    }
+
+    /// <summary>From -1, for only the left side, to 1, for only the right.</summary>
+    public double Balance
+    {
+        get => player.Balance;
+        set
+        {
+            player.Balance = (float)value;
+            Notify();
+            Notify(nameof(Marquee));
         }
     }
 
@@ -122,12 +208,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         private set => Set(ref message, value);
     }
 
-    public string Summary => Tracks.Count switch
+    /// <summary>How many tracks there are, and how long they last.</summary>
+    public string Summary
     {
-        0 => "Drop files or folders here to begin",
-        1 => "1 track",
-        var count => $"{count:N0} tracks",
-    };
+        get => summary;
+        private set => Set(ref summary, value);
+    }
 
     public ICommand PlayCommand => new Command(Play);
 
@@ -140,6 +226,24 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public ICommand PreviousCommand => new Command(Previous);
 
     public ICommand LoopCommand => new Command(ChangeLoop);
+
+    /// <summary>Moves the spectrum on by some seconds. Returns false if it looks the same.</summary>
+    public bool UpdateSpectrum(double seconds) => Spectrum.Update(IsPlaying ? player : null, WindowsOutput.Latency, seconds);
+
+    /// <summary>Shows a setting in place of the title, until it is told to stop.</summary>
+    public void ShowSetting(Setting setting)
+    {
+        shown = setting;
+        hideSettingAt = long.MaxValue;
+        Notify(nameof(Marquee));
+    }
+
+    /// <summary>Shows a setting for a moment.</summary>
+    public void ShowSettingBriefly(Setting setting)
+    {
+        ShowSetting(setting);
+        hideSettingAt = Environment.TickCount64 + 1200;
+    }
 
     /// <summary>Carries on from a pause, or starts the current track from the beginning.</summary>
     public void Play()
@@ -339,9 +443,21 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             Position = status.IsFinished ? 0 : status.Position.TotalSeconds;
         Notify(nameof(PositionMaximum));
         Notify(nameof(CanSeek));
-        Notify(nameof(DurationText));
         Notify(nameof(Title));
+        Notify(nameof(StateSymbol));
+        Notify(nameof(IsPaused));
+        Notify(nameof(ClockText));
+        Notify(nameof(Marquee));
+        Details = Describe(Current);
         var now = Environment.TickCount64;
+        if (now >= hideSettingAt)
+            ShowSetting(Setting.None);
+        // The lengths are still being found for a while after tracks are added.
+        if (now >= nextSummary)
+        {
+            nextSummary = now + 1000;
+            Summary = Summarize();
+        }
         if (isActive)
             lastActive = now;
         else if (now - lastActive > IdleMs)
@@ -358,12 +474,71 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         if (track != null)
             track.IsCurrent = true;
         Notify(nameof(Current));
+        LoadCover(track);
+    }
+
+    private async void LoadCover(Track? track)
+    {
+        var image = track == null ? null : await Task.Run(() => MakeImage(CoverArt.Find(track.Path)));
+        // It could have moved on by now.
+        if (track == Current)
+            Cover = image;
+    }
+
+    private static BitmapImage? MakeImage(byte[]? data)
+    {
+        if (data == null)
+            return null;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.StreamSource = new MemoryStream(data);
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 600;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception)
+        {
+            // It isn't a picture, or not one that Windows knows.
+            return null;
+        }
+    }
+
+    private static string Describe(Track? track)
+    {
+        if (track == null)
+            return "Press F1 for keys";
+        if (track.Error != null)
+            return track.Error;
+        var parts = new List<string> { Path.GetExtension(track.Path).TrimStart('.').ToUpperInvariant() };
+        if (track.SampleRate is { } rate)
+            parts.Add($"{rate / 1000.0:0.#} kHz");
+        if (track.Album != null)
+            parts.Add(track.Album);
+        return string.Join("  ·  ", parts);
+    }
+
+    private string Summarize()
+    {
+        if (Tracks.Count == 0)
+            return "Drop files or folders here";
+        var total = TimeSpan.Zero;
+        foreach (var track in Tracks)
+            total += track.Duration ?? TimeSpan.Zero;
+        return $"{Tracks.Count:N0} {(Tracks.Count == 1 ? "track" : "tracks")}, {Track.FormatTime(total)}";
     }
 
     private void Load()
     {
         var settings = PlayerSettings.Load(SettingsPath);
         Volume = Math.Clamp(settings.Volume, 0, 1);
+        Balance = Math.Clamp(settings.Balance, -1, 1);
+        ShowsTimeLeft = settings.ShowsTimeLeft;
+        IsPlaylistOpen = settings.IsPlaylistOpen;
+        Layout = settings.Layout;
         try
         {
             if (File.Exists(SessionPath))
@@ -389,7 +564,17 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             Directory.CreateDirectory(folder);
             PlaylistFile.Write(SessionPath, Tracks);
             var current = Current == null ? -1 : Tracks.IndexOf(Current);
-            new PlayerSettings { Volume = Volume, IsShuffled = IsShuffled, Loop = Loop, Current = current }.Save(SettingsPath);
+            new PlayerSettings
+            {
+                Volume = Volume,
+                Balance = Balance,
+                IsShuffled = IsShuffled,
+                Loop = Loop,
+                Current = current,
+                ShowsTimeLeft = ShowsTimeLeft,
+                IsPlaylistOpen = IsPlaylistOpen,
+                Layout = Layout,
+            }.Save(SettingsPath);
         }
         catch (Exception ex) when (IsFileProblem(ex))
         {

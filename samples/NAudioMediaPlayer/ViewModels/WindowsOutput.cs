@@ -13,6 +13,9 @@ public sealed class WindowsOutput(ISampleProvider source) : IDisposable
 {
     private const int LatencyMs = 100;
 
+    /// <summary>How long it takes to play what it reads.</summary>
+    public static TimeSpan Latency { get; } = TimeSpan.FromMilliseconds(LatencyMs);
+
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private WasapiPlayer? player;
     private bool isWanted;

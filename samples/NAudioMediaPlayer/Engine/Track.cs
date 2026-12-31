@@ -16,6 +16,7 @@ public sealed class Track(string path) : ObservableObject
     private TimeSpan? duration;
     private string? error;
     private bool isCurrent;
+    private int? sampleRate;
 
     public string Path { get; } = path;
 
@@ -54,6 +55,13 @@ public sealed class Track(string path) : ObservableObject
             if (Set(ref duration, value))
                 Notify(nameof(DurationText));
         }
+    }
+
+    /// <summary>Null until it has been played.</summary>
+    public int? SampleRate
+    {
+        get => sampleRate;
+        set => Set(ref sampleRate, value);
     }
 
     /// <summary>Why it couldn't be played, or null.</summary>

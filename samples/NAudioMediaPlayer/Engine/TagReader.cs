@@ -8,7 +8,11 @@ using System.Text;
 namespace NAudioMediaPlayer.Engine;
 
 /// <summary>What a file says about itself. Anything it doesn't say is null.</summary>
-public sealed record TrackTags(string? Title, string? Artist, string? Album);
+public sealed record TrackTags(string? Title, string? Artist, string? Album)
+{
+    /// <summary>The bytes of an image file, if it was asked for.</summary>
+    public byte[]? Picture { get; init; }
+}
 
 /// <summary>Reads the tags of MP3, FLAC, Ogg Vorbis and Opus files.</summary>
 public static class TagReader
@@ -17,57 +21,83 @@ public static class TagReader
     private const int LargestTag = 64 * 1024 * 1024;
 
     /// <summary>Returns null if there are no tags that it can read.</summary>
-    public static TrackTags? Read(string path)
+    /// <param name="path">The file.</param>
+    /// <param name="withPicture">Whether to get the cover art as well.</param>
+    public static TrackTags? Read(string path, bool withPicture = false)
     {
         using var file = File.OpenRead(path);
-        return Read(file);
+        return Read(file, withPicture);
     }
 
-    public static TrackTags? Read(Stream file)
+    public static TrackTags? Read(Stream file, bool withPicture = false)
     {
-        var id3 = ReadId3v2(file);
+        var id3 = ReadId3v2(file, withPicture);
         Span<byte> magic = stackalloc byte[4];
         var start = file.Position;
         if (file.ReadAtLeast(magic, 4, false) < 4)
             return id3;
         // FLAC files can have an ID3 tag too, but their own is the one that is meant to be used.
         if (magic.SequenceEqual("fLaC"u8))
-            return ReadFlac(file) ?? id3;
+            return ReadFlac(file, withPicture) ?? id3;
         if (magic.SequenceEqual("OggS"u8))
         {
             file.Position = start;
-            return ReadOgg(file);
+            return ReadOgg(file, withPicture);
         }
         return id3 ?? ReadId3v1(file);
     }
 
-    private static TrackTags? ReadOgg(Stream file)
+    private static TrackTags? ReadOgg(Stream file, bool withPicture)
     {
         var packets = new OggPackets(file);
         if (packets.Read() == null || packets.Read() is not { } comments)
             return null;
         if (comments.AsSpan().StartsWith("OpusTags"u8))
-            return ReadComments(comments.AsSpan(8));
-        return comments.AsSpan().StartsWith("\u0003vorbis"u8) ? ReadComments(comments.AsSpan(7)) : null;
+            return ReadComments(comments.AsSpan(8), withPicture);
+        return comments.AsSpan().StartsWith("\u0003vorbis"u8) ? ReadComments(comments.AsSpan(7), withPicture) : null;
     }
 
-    private static TrackTags? ReadFlac(Stream file)
+    private static TrackTags? ReadFlac(Stream file, bool withPicture)
     {
+        TrackTags? tags = null;
+        byte[]? picture = null;
         Span<byte> header = stackalloc byte[4];
         while (file.ReadAtLeast(header, 4, false) == 4)
         {
             var size = header[1] << 16 | header[2] << 8 | header[3];
-            if ((header[0] & 0x7F) == 4)
-                return ReadExactly(file, size) is { } block ? ReadComments(block) : null;
-            if ((header[0] & 0x80) != 0)
-                return null;
-            file.Position += size;
+            var next = file.Position + size;
+            var type = header[0] & 0x7F;
+            if (type == 4 && ReadExactly(file, size) is { } comments)
+                tags = ReadComments(comments, withPicture);
+            else if (type == 6 && withPicture && picture == null && ReadExactly(file, size) is { } block)
+                picture = ReadFlacPicture(block);
+            if ((header[0] & 0x80) != 0 || (tags != null && !withPicture))
+                break;
+            file.Position = next;
         }
-        return null;
+        return picture == null ? tags : (tags ?? new TrackTags(null, null, null)) with { Picture = picture };
+    }
+
+    /// <summary>Reads FLAC's picture block, which Vorbis and Opus files also have, as text.</summary>
+    private static byte[]? ReadFlacPicture(ReadOnlySpan<byte> data)
+    {
+        // Its kind, then the image type and description, which have their lengths first, then its dimensions.
+        var offset = 4L;
+        for (var i = 0; i < 2; i++)
+        {
+            if (offset + 4 > data.Length)
+                return null;
+            offset += 4L + BinaryPrimitives.ReadUInt32BigEndian(data[(int)offset..]);
+        }
+        offset += 16;
+        if (offset + 4 > data.Length)
+            return null;
+        var size = BinaryPrimitives.ReadUInt32BigEndian(data[(int)offset..]);
+        return size > 0 && offset + 4 + size <= data.Length ? data.Slice((int)offset + 4, (int)size).ToArray() : null;
     }
 
     /// <summary>Reads the "NAME=value" pairs that FLAC, Vorbis and Opus share.</summary>
-    private static TrackTags? ReadComments(ReadOnlySpan<byte> data)
+    private static TrackTags? ReadComments(ReadOnlySpan<byte> data, bool withPicture)
     {
         var values = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         if (!TryTake(ref data, out _) || data.Length < 4)
@@ -85,7 +115,14 @@ public static class TagReader
                 values[name] = list = [];
             list.Add(text[(equals + 1)..]);
         }
-        return Make(Get("TITLE"), Get("ARTIST"), Get("ALBUM"));
+        byte[]? picture = null;
+        if (withPicture && values.TryGetValue("METADATA_BLOCK_PICTURE", out var encoded))
+        {
+            var block = new byte[encoded[0].Length];
+            if (Convert.TryFromBase64String(encoded[0], block, out var length))
+                picture = ReadFlacPicture(block.AsSpan(0, length));
+        }
+        return Make(Get("TITLE"), Get("ARTIST"), Get("ALBUM"), picture);
 
         string? Get(string name) => values.TryGetValue(name, out var list) ? string.Join(", ", list) : null;
     }
@@ -104,7 +141,7 @@ public static class TagReader
     }
 
     /// <summary>Reads the tag at the start of a file, and leaves the file just after it.</summary>
-    private static TrackTags? ReadId3v2(Stream file)
+    private static TrackTags? ReadId3v2(Stream file, bool withPicture)
     {
         Span<byte> header = stackalloc byte[10];
         if (file.ReadAtLeast(header, 10, false) < 10 || !header.StartsWith("ID3"u8))
@@ -130,11 +167,12 @@ public static class TagReader
                 return null;
             data = data[(int)extra..];
         }
-        return ReadId3Frames(data, version);
+        return ReadId3Frames(data, version, withPicture);
     }
 
-    private static TrackTags? ReadId3Frames(ReadOnlySpan<byte> data, int version)
+    private static TrackTags? ReadId3Frames(ReadOnlySpan<byte> data, int version, bool withPicture)
     {
+        byte[]? picture = null;
         string? title = null, artist = null, album = null;
         var headerSize = version == 2 ? 6 : 10;
         while (data.Length > headerSize && data[0] != 0)
@@ -169,9 +207,31 @@ public static class TagReader
                 case "TALB" or "TAL":
                     album = ReadId3Text(frame, version);
                     break;
+                case "APIC" or "PIC" when withPicture:
+                    picture ??= ReadId3Picture(frame, version);
+                    break;
             }
         }
-        return Make(title, artist, album);
+        return Make(title, artist, album, picture);
+    }
+
+    private static byte[]? ReadId3Picture(ReadOnlySpan<byte> frame, int version)
+    {
+        if (frame.Length < 6)
+            return null;
+        var isWide = frame[0] is 1 or 2;
+        // The type of image, which is three letters in version 2 and ends with a zero after that. Then its kind.
+        var typeEnd = version == 2 ? 4 : frame[1..].IndexOf((byte)0) + 2;
+        if (typeEnd < 2 || typeEnd + 1 >= frame.Length)
+            return null;
+        var rest = frame[(typeEnd + 1)..];
+        // The description, which ends with a zero character, and then the image.
+        for (var i = 0; i + (isWide ? 1 : 0) < rest.Length; i += isWide ? 2 : 1)
+        {
+            if (rest[i] == 0 && (!isWide || rest[i + 1] == 0))
+                return rest[(i + (isWide ? 2 : 1))..] is { IsEmpty: false } image ? image.ToArray() : null;
+        }
+        return null;
     }
 
     private static string? ReadId3Text(ReadOnlySpan<byte> frame, int version)
@@ -204,10 +264,10 @@ public static class TagReader
         string Get(int offset) => Encoding.Latin1.GetString(tag, offset, 30).Split('\0')[0];
     }
 
-    private static TrackTags? Make(string? title, string? artist, string? album)
+    private static TrackTags? Make(string? title, string? artist, string? album, byte[]? picture = null)
     {
-        var tags = new TrackTags(Clean(title), Clean(artist), Clean(album));
-        return tags is { Title: null, Artist: null, Album: null } ? null : tags;
+        var tags = new TrackTags(Clean(title), Clean(artist), Clean(album)) { Picture = picture };
+        return tags is { Title: null, Artist: null, Album: null, Picture: null } ? null : tags;
 
         static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim().ReplaceLineEndings(" ");
     }

@@ -118,6 +118,37 @@ public sealed class PlayerTests : IDisposable
         Assert.That(player.Dropouts, Is.Zero);
     }
 
+    [TestCase(0f, 0.5f, 0.5f)]
+    [TestCase(-1f, 0.5f, 0f)]
+    [TestCase(0.5f, 0.25f, 0.5f)]
+    public void BalanceTurnsDownTheFarSide(float balance, float left, float right)
+    {
+        playlist.Add([files.MakeTrack("a.wav", 20000, _ => 0.5f)]);
+        player.Play(playlist.Tracks[0]);
+        TestAudio.Play(player, 1000);
+        player.Balance = balance;
+        TestAudio.Play(player, 2000);
+        var buffer = new float[2];
+        player.Read(buffer);
+        Assert.That(buffer, Is.EqualTo(new[] { left, right }).Within(1e-6));
+    }
+
+    [Test]
+    public void ShowsWhatIsHeardWhateverTheVolume()
+    {
+        playlist.Add([files.MakeTrack("a.wav", 20000, n => n / 20000f)]);
+        player.Volume = 0;
+        player.Play(playlist.Tracks[0]);
+        TestAudio.Play(player, 10000);
+        var recent = new float[200];
+        // So long ago that it can only be the oldest that is kept, or so recent that it is the last block.
+        player.CopyRecent(recent, TimeSpan.Zero);
+        Assert.That(recent[^1], Is.EqualTo(9999 / 20000f).Within(1e-6));
+        Assert.That(recent[0], Is.EqualTo(9900 / 20000f).Within(1e-6));
+        player.CopyRecent(recent, TimeSpan.FromSeconds(100));
+        Assert.That(recent[^1], Is.Zero, "before it started");
+    }
+
     [Test]
     public void SeekingWhilePausedStaysSilent()
     {

@@ -1,0 +1,46 @@
+<Window x:Class="NAudioMediaPlayer.PlaylistWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Playlist" Width="480" Height="320" MinWidth="380" MinHeight="140" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        ShowActivated="False" WindowStartupLocation="Manual" Background="#FF2A2E3B" UseLayoutRounding="True"
+        AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
+    <Border Style="{StaticResource Frame}">
+        <DockPanel Margin="8,2,8,6">
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnHide" ToolTip="Hide (P)" AutomationProperties.Name="Hide" />
+                <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="PLAYLIST" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button Content="Add files" Click="OnAddFiles" ToolTip="Add files to the list (Ctrl+O)" />
+                <Button Content="Add folder" Click="OnAddFolder" ToolTip="Add everything in a folder and the folders inside it (Ctrl+Shift+O)" />
+                <Button Content="List ▾" Click="OnMenuButtonClick">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open playlist..." Click="OnOpenPlaylist" />
+                            <MenuItem Header="Save playlist..." Click="OnSavePlaylist" InputGestureText="Ctrl+S" />
+                            <Separator />
+                            <MenuItem Header="Find a track..." Click="OnFind" InputGestureText="J" />
+                            <MenuItem Header="Sort by name" Click="OnSortByName" />
+                            <MenuItem Header="Sort by file" Click="OnSortByFile" />
+                            <Separator />
+                            <MenuItem Header="Remove selected" Click="OnRemove" InputGestureText="Delete" />
+                            <MenuItem Header="Clear" Click="OnClear" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <!-- The corner to resize it by. -->
+                <Border x:Name="Corner" DockPanel.Dock="Right" Width="16" Height="16" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNWSE" Margin="6,0,-4,-2">
+                    <Path Data="M 14,3 L 3,14 M 14,8 L 8,14 M 14,12 L 12,14" Stroke="{StaticResource Light}" StrokeThickness="1.2" />
+                </Border>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Foreground="{StaticResource MetalText}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" Foreground="{StaticResource Gold}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
+            </DockPanel>
+            <Grid Margin="0,4,0,0">
+                <ListBox x:Name="List" ItemsSource="{Binding Tracks}" SelectionMode="Extended" AutomationProperties.Name="Playlist" ItemContainerStyle="{StaticResource TrackItem}"
+                         MouseDoubleClick="OnListDoubleClick" PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove" PreviewMouseLeftButtonUp="OnListMouseUp" />
+                <!-- Where dragged tracks will go. -->
+                <Border x:Name="DropLine" Height="2" Background="{StaticResource Gold}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

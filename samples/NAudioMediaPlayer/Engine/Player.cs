@@ -33,6 +33,7 @@ public sealed class Player : ISampleProvider, IDisposable
     private readonly float[] ring;
     private readonly int capacity;
     private readonly List<Marker> markers = [];
+    private readonly RecentAudio recent;
     private long written;
     private long consumed;
     private int fadeInLeft;
@@ -42,6 +43,8 @@ public sealed class Player : ISampleProvider, IDisposable
     private float pauseGain = 1;
     private float volume = 1;
     private float volumeGain = 1;
+    private float balance;
+    private float balanceGain;
     private Request? request;
     private int version;
 
@@ -66,6 +69,7 @@ public sealed class Player : ISampleProvider, IDisposable
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
         capacity = sampleRate;
         ring = new float[capacity * 2];
+        recent = new RecentAudio(sampleRate);
         fadeFrames = Math.Max(1, (int)(sampleRate * FadeSeconds));
         thread = new Thread(Run) { IsBackground = true, Name = "Media player decoding" };
         thread.Start();
@@ -130,6 +134,21 @@ public sealed class Player : ISampleProvider, IDisposable
         }
     }
 
+    /// <summary>From -1, for only the left side, to 1, for only the right.</summary>
+    public float Balance
+    {
+        get
+        {
+            lock (gate)
+                return balance;
+        }
+        set
+        {
+            lock (gate)
+                balance = Math.Clamp(value, -1, 1);
+        }
+    }
+
     /// <summary>Starts a track straight away, in place of anything that is playing. This also ends a pause.</summary>
     public void Play(Track track, TimeSpan from = default) => Send(new Request(track, from), false);
 
@@ -155,10 +174,14 @@ public sealed class Player : ISampleProvider, IDisposable
             {
                 pauseGain = Math.Clamp(pauseGain + (isPaused ? -pauseStep : pauseStep), 0, 1);
                 volumeGain += Math.Clamp(volume - volumeGain, -volumeStep, volumeStep);
+                balanceGain += Math.Clamp(balance - balanceGain, -volumeStep, volumeStep);
                 var gain = pauseGain * volumeGain;
                 var index = (int)(consumed % capacity) * 2;
-                buffer[frame * 2] = ring[index] * gain;
-                buffer[frame * 2 + 1] = ring[index + 1] * gain;
+                // Only the far side is turned down, so the centre is left as it was.
+                buffer[frame * 2] = ring[index] * gain * Math.Min(1, 1 - balanceGain);
+                buffer[frame * 2 + 1] = ring[index + 1] * gain * Math.Min(1, 1 + balanceGain);
+                // The volume doesn't change what is shown.
+                recent.Add(ring[index] * pauseGain, ring[index + 1] * pauseGain);
                 consumed++;
                 frame++;
             }
@@ -169,12 +192,22 @@ public sealed class Player : ISampleProvider, IDisposable
                 else if (!isComplete && markers.Count > 0 && consumed > markers[0].Frame)
                     Dropouts++;
                 if (consumed == written)
-                    volumeGain = volume;
+                    (volumeGain, balanceGain) = (volume, balance);
             }
+            recent.FinishBlock(frames - frame);
         }
         wake.Set();
         buffer[(frame * 2)..].Clear();
         return buffer.Length;
+    }
+
+    /// <summary>Copies the stereo audio that is being heard now, before the volume and balance, for showing on the screen.</summary>
+    /// <param name="stereo">Where to put it. It can hold up to about a quarter of a second.</param>
+    /// <param name="latency">How long the output takes to play what it reads.</param>
+    public void CopyRecent(Span<float> stereo, TimeSpan latency)
+    {
+        lock (gate)
+            recent.Copy(stereo, latency);
     }
 
     /// <summary>Waits until a read of this many frames would be all audio, or there is no more to come.</summary>
@@ -353,6 +386,7 @@ public sealed class Player : ISampleProvider, IDisposable
             reader = open(track.Path);
             readerTrack = track;
             track.Duration = reader.Duration;
+            track.SampleRate = reader.SampleRate;
             track.Error = null;
             return true;
         }

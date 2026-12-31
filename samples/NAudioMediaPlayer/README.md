@@ -82,6 +82,7 @@ There is only ever one player. Opening files from Explorer plays them in the one
 | F1 | Show the keys |
 
 The media keys on keyboards and headphones work from any window, and so do the buttons in Windows' own media panel.
+There are also buttons under the preview that Windows shows when the mouse is over the player's taskbar icon.
 
 ## How it works
 
@@ -110,7 +111,7 @@ adds the colours. `VisualAudio` finds the bass, the beat and the waveform. `Visu
 
 `Controls/` has the clock, scrolling title, spectrum, equalizer curve and sliders.
 
-`NowPlaying` tells Windows what is playing, and gets the media keys.
+`NowPlaying` tells Windows what is playing, and gets the media keys. `TaskbarButtons` has the buttons for the taskbar.
 
 `WindowsRegistration` does what an installer would, and `SingleInstance` passes files to the player that is already open.
 

@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow(PlayerViewModel player)
     {
         InitializeComponent();
+        _ = new TaskbarButtons(this, player);
         DataContext = player;
         shortcuts = [.. MakeShortcuts()];
         docks = new DockManager(this);

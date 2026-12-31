@@ -8,9 +8,10 @@ namespace NAudioMediaPlayer.ViewModels;
 
 /// <summary>Where the windows were.</summary>
 /// <param name="Main">The player.</param>
-/// <param name="Playlist">The playlist.</param>
-/// <param name="Equalizer">Null if it has never been opened.</param>
-public sealed record WindowLayout(Area Main, Area Playlist, Area? Equalizer = null);
+/// <param name="Playlist">Null, as with the others, if it has never been opened.</param>
+/// <param name="Equalizer">The equalizer.</param>
+/// <param name="Visualizer">The visuals.</param>
+public sealed record WindowLayout(Area Main, Area? Playlist = null, Area? Equalizer = null, Area? Visualizer = null);
 
 /// <summary>What the app remembers, apart from the playlist.</summary>
 public sealed record PlayerSettings
@@ -31,6 +32,13 @@ public sealed record PlayerSettings
     public bool IsEqualizerOpen { get; init; }
 
     public EqualizerSettings? Equalizer { get; init; }
+
+    public bool IsVisualizerOpen { get; init; }
+
+    /// <summary>The name of the visual.</summary>
+    public string? Visual { get; init; }
+
+    public bool IsVisualAutomatic { get; init; } = true;
 
     /// <summary>Null the first time.</summary>
     public WindowLayout? Layout { get; init; }

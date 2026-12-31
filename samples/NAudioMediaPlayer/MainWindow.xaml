@@ -13,14 +13,15 @@
                 <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="NAUDIO MEDIA PLAYER" />
             </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Height="24" LastChildFill="False">
-                <Button Style="{StaticResource IconButton}" Content="M0,0 H2 V10 H0 Z M10,0 V10 L2.5,5 Z" Command="{Binding PreviousCommand}" Width="34" ToolTip="Previous (Z)" AutomationProperties.Name="Previous" />
-                <Button Style="{StaticResource IconButton}" Content="M0,0 L9,5 L0,10 Z" Command="{Binding PlayCommand}" Width="34" ToolTip="Play (X)" AutomationProperties.Name="Play" />
-                <Button Style="{StaticResource IconButton}" Content="M0,0 H3 V10 H0 Z M6,0 H9 V10 H6 Z" Command="{Binding PauseCommand}" Width="34" ToolTip="Pause (C, or Space to play and pause)" AutomationProperties.Name="Pause" />
-                <Button Style="{StaticResource IconButton}" Content="M0,0 H9 V9 H0 Z" Command="{Binding StopCommand}" Width="34" ToolTip="Stop (V)" AutomationProperties.Name="Stop" />
-                <Button Style="{StaticResource IconButton}" Content="M8,0 H10 V10 H8 Z M0,0 L7.5,5 L0,10 Z" Command="{Binding NextCommand}" Width="34" ToolTip="Next (B)" AutomationProperties.Name="Next" />
-                <Button Style="{StaticResource IconButton}" Content="M5,0 L10,6 H0 Z M0,8 H10 V10 H0 Z" Click="OnAddFiles" Width="34" Margin="8,0,0,0" ToolTip="Add files (Ctrl+O)" AutomationProperties.Name="Add files" />
-                <ToggleButton DockPanel.Dock="Right" Content="Playlist" IsChecked="{Binding IsPlaylistOpen}" ToolTip="Show the playlist (P)" />
-                <ToggleButton DockPanel.Dock="Right" Content="EQ" IsChecked="{Binding IsEqualizerOpen}" Margin="8,0,0,0" ToolTip="Show the equalizer (E)" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H2 V10 H0 Z M10,0 V10 L2.5,5 Z" Command="{Binding PreviousCommand}" Width="32" ToolTip="Previous (Z)" AutomationProperties.Name="Previous" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 L9,5 L0,10 Z" Command="{Binding PlayCommand}" Width="32" ToolTip="Play (X)" AutomationProperties.Name="Play" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H3 V10 H0 Z M6,0 H9 V10 H6 Z" Command="{Binding PauseCommand}" Width="32" ToolTip="Pause (C, or Space to play and pause)" AutomationProperties.Name="Pause" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H9 V9 H0 Z" Command="{Binding StopCommand}" Width="32" ToolTip="Stop (V)" AutomationProperties.Name="Stop" />
+                <Button Style="{StaticResource IconButton}" Content="M8,0 H10 V10 H8 Z M0,0 L7.5,5 L0,10 Z" Command="{Binding NextCommand}" Width="32" ToolTip="Next (B)" AutomationProperties.Name="Next" />
+                <Button Style="{StaticResource IconButton}" Content="M5,0 L10,6 H0 Z M0,8 H10 V10 H0 Z" Click="OnAddFiles" Width="32" Margin="8,0,0,0" ToolTip="Add files (Ctrl+O)" AutomationProperties.Name="Add files" />
+                <ToggleButton DockPanel.Dock="Right" Content="List" IsChecked="{Binding IsPlaylistOpen}" ToolTip="Show the playlist (P)" />
+                <ToggleButton DockPanel.Dock="Right" Content="EQ" IsChecked="{Binding IsEqualizerOpen}" ToolTip="Show the equalizer (E)" />
+                <ToggleButton DockPanel.Dock="Right" Content="Vis" IsChecked="{Binding IsVisualizerOpen}" Margin="8,0,0,0" ToolTip="Show the visuals (G)" />
                 <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsLooping, Mode=OneWay}" Command="{Binding LoopCommand}" Width="48"
                               AutomationProperties.Name="{Binding LoopText}">
                     <ToggleButton.ToolTip>
@@ -89,7 +90,7 @@
                 </Grid>
             </Border>
             <DockPanel>
-                <controls:JumpSlider DockPanel.Dock="Bottom" Tag="18" Maximum="1" Value="{Binding Volume}" AutomationProperties.Name="Volume"
+                <controls:JumpSlider DockPanel.Dock="Bottom" Tag="18" IsColored="True" Maximum="1" Value="{Binding Volume}" AutomationProperties.Name="Volume"
                                      ToolTip="Volume (Ctrl+Up and Ctrl+Down, or the mouse wheel)" ScrubStarted="OnVolumeScrubStart" ScrubFinished="OnVolumeScrubEnd" />
                 <TextBlock DockPanel.Dock="Bottom" Text="VOLUME" Style="{StaticResource SmallLabel}" />
                 <TextBlock Text="{Binding Details}" Foreground="{StaticResource MetalText}" FontSize="10" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28" VerticalAlignment="Top" />

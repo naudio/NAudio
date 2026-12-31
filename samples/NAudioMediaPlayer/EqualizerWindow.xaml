@@ -38,7 +38,7 @@
             <DockPanel Margin="0,6,0,0">
                 <DockPanel Width="52">
                     <TextBlock DockPanel.Dock="Bottom" Text="PREAMP" Style="{StaticResource SmallLabel}" HorizontalAlignment="Center" />
-                    <controls:JumpSlider Orientation="Vertical" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Preamp}"
+                    <controls:JumpSlider Orientation="Vertical" IsColored="True" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Preamp}"
                                          ScrubStarted="OnScrubStart" ScrubFinished="OnScrubEnd" AutomationProperties.Name="Preamp" ToolTip="The level of everything" />
                 </DockPanel>
                 <Border Width="1" Margin="4,0" Background="{StaticResource Dark}" />
@@ -52,7 +52,7 @@
                         <DataTemplate>
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Label}" Style="{StaticResource SmallLabel}" HorizontalAlignment="Center" />
-                                <controls:JumpSlider Orientation="Vertical" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Gain}"
+                                <controls:JumpSlider Orientation="Vertical" IsColored="True" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Gain}"
                                                      ScrubStarted="OnScrubStart" ScrubFinished="OnScrubEnd" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}" />
                             </DockPanel>
                         </DataTemplate>

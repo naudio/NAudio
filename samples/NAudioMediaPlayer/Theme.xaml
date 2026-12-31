@@ -171,7 +171,7 @@
     <ControlTemplate TargetType="controls:JumpSlider" x:Key="VerticalSlider">
         <Grid Background="Transparent">
             <Border Width="14" Height="1" Background="{StaticResource Light}" Opacity="0.6" />
-            <Border Width="6" Background="{StaticResource LcdBack}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
+            <Border Width="8" Background="{TemplateBinding Groove}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
             <Track x:Name="PART_Track" Orientation="Vertical">
                 <Track.Thumb>
                     <Thumb Height="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">
@@ -190,12 +190,13 @@
         </Grid>
     </ControlTemplate>
     <Style TargetType="controls:JumpSlider">
+        <Setter Property="Groove" Value="{StaticResource LcdBack}" />
         <Setter Property="Height" Value="16" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:JumpSlider">
                     <Grid Background="Transparent">
-                        <Border Height="6" Background="{StaticResource LcdBack}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
+                        <Border Height="8" Background="{TemplateBinding Groove}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
                         <Track x:Name="PART_Track">
                             <Track.Thumb>
                                 <Thumb Width="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">

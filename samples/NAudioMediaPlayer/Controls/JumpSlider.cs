@@ -3,12 +3,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace NAudioMediaPlayer.Controls;
 
 /// <summary>A slider that jumps to wherever it is clicked, and can then be dragged from there.</summary>
 public sealed class JumpSlider : Slider
 {
+    public static readonly DependencyProperty GrooveProperty = DependencyProperty.Register(nameof(Groove), typeof(Brush), typeof(JumpSlider));
+
     private bool isScrubbing;
     private double grabbedAt;
 
@@ -20,6 +23,16 @@ public sealed class JumpSlider : Slider
     /// <summary>The mouse has let go.</summary>
     public event EventHandler? ScrubFinished;
 
+    /// <summary>What to paint behind the thumb.</summary>
+    public Brush? Groove
+    {
+        get => (Brush?)GetValue(GrooveProperty);
+        set => SetValue(GrooveProperty, value);
+    }
+
+    /// <summary>Whether the groove goes from green, through yellow, to red as the value goes up.</summary>
+    public bool IsColored { get; set; }
+
     /// <summary>A value that is easy to go back to, such as the middle.</summary>
     public double SnapTo { get; set; } = double.NaN;
 
@@ -27,6 +40,18 @@ public sealed class JumpSlider : Slider
     public double SnapDistance { get; set; }
 
     private Track? Bar => GetTemplateChild("PART_Track") as Track;
+
+    protected override void OnInitialized(EventArgs e)
+    {
+        base.OnInitialized(e);
+        PaintGroove();
+    }
+
+    protected override void OnValueChanged(double oldValue, double newValue)
+    {
+        base.OnValueChanged(oldValue, newValue);
+        PaintGroove();
+    }
 
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -77,6 +102,21 @@ public sealed class JumpSlider : Slider
         if (Math.Abs(value - SnapTo) < SnapDistance)
             value = SnapTo;
         SetCurrentValue(ValueProperty, value);
+    }
+
+    private void PaintGroove()
+    {
+        if (!IsColored || Maximum <= Minimum)
+            return;
+        var level = Math.Clamp((Value - Minimum) / (Maximum - Minimum), 0, 1);
+        // Yellow is red and green together.
+        var (red, green) = (Math.Min(1, level * 2), Math.Min(1, 2 - level * 2));
+        // Darker at one side, so that it looks sunk into the metal.
+        var brush = new LinearGradientBrush(GetColor(0.55), GetColor(0.9), Orientation == Orientation.Horizontal ? 90 : 0);
+        brush.Freeze();
+        SetCurrentValue(GrooveProperty, brush);
+
+        Color GetColor(double brightness) => Color.FromRgb((byte)(235 * red * brightness), (byte)(205 * green * brightness), (byte)(45 * brightness));
     }
 
     private double GetCentre(Track bar, Thumb thumb) =>

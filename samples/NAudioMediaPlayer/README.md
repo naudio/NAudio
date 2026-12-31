@@ -1,14 +1,15 @@
 # NAudio Media Player
 
-A small, retro music player for Windows. It is a work in progress: visualizations are on the way.
+A small, retro music player for Windows, with an equalizer and visuals that move to the music.
 
 Drop files, folders or playlists on the window to begin, and double-click a track to play it. It plays MP3, FLAC, M4A,
 AAC, WMA, Ogg Vorbis, Opus, WAV and AIFF files.
 
 ## The windows
 
-* Drag a window by its title. The playlist and equalizer stick to the player, each other and the edges of the screen, and
-  move with the player while they are docked. Drag the playlist's corner to resize it.
+* Drag a window by its title. The other windows stick to the player, each other and the edges of the screen, and
+  move with the player while they are docked. Drag the corner of the playlist or
+  the visuals to resize them.
 * Click the clock to show the time left.
 * The picture comes from the file, or from an image such as `cover.jpg` or `folder.jpg` beside it.
 * Press F1 for a list of the keys, or J to find a track by typing part of its name.
@@ -18,6 +19,13 @@ AAC, WMA, Ogg Vorbis, Opus, WAV and AIFF files.
 Each slider turns part of the sound up or down by as much as 12 dB, and the display shows what they do together. The button
 on the right has some ready-made sounds. **Auto** turns the preamp down to make room for whatever is boosted, so that it
 doesn't distort. Moving the preamp yourself turns Auto off.
+
+## The visuals
+
+There are seven, from flames to a kaleidoscope. Press N or use the arrows to change between them, or turn on **Auto** to have
+a new one every 25 seconds. Press F or double-click the picture to fill the screen, and Esc to come back.
+
+They avoid sudden flashes: beats change the movement, at most three times a second.
 
 ## The playlist
 
@@ -45,7 +53,8 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | Delete | Remove the selected tracks |
 | Ctrl+O, Ctrl+Shift+O | Add files, add a folder |
 | Ctrl+S | Save the playlist |
-| P, E | Show or hide the playlist, equalizer |
+| P, E, G | Show or hide the playlist, equalizer, visuals |
+| N, F | Next visual, fill the screen |
 | F1 | Show the keys |
 
 ## How it works
@@ -63,6 +72,9 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 * `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` measures what the bands do together.
 * `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out
   which part is being heard now.
+
+`Engine/Visuals/` has the visuals. `Visualizer` gives each one a `Picture` to draw on, which holds only brightness, and then
+adds the colours. `VisualAudio` finds the bass, the beat and the waveform. `VisualizerView` runs it on another thread.
 
 `Docking/` has the windows that stick together. `Snap` does the arithmetic, and `DockManager` moves the windows.
 

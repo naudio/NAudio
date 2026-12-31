@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\samples\NAudioMediaPlayer\Engine\*.cs" Link="Engine\%(Filename)%(Extension)" />
+    <Compile Include="..\..\samples\NAudioMediaPlayer\Engine\Visuals\*.cs" LinkBase="Engine\Visuals" />
     <Compile Include="..\..\samples\NAudioMediaPlayer\Docking\Area.cs;..\..\samples\NAudioMediaPlayer\Docking\Snap.cs" Link="Docking\%(Filename)%(Extension)" />
     <Compile Include="..\..\samples\Shared\ObservableObject.cs" Link="Shared\ObservableObject.cs" />
     <None Include="TestFiles\*" CopyToOutputDirectory="PreserveNewest" />

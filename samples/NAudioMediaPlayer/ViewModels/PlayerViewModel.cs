@@ -39,6 +39,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private bool showsTimeLeft;
     private bool isPlaylistOpen;
     private bool isEqualizerOpen;
+    private bool isVisualizerOpen;
     private EqualizerBandViewModel? shownBand;
     private ImageSource? cover;
     private string details = "";
@@ -57,6 +58,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         output.Stopped += ex => ShowOutputProblem(ex);
         var settings = PlayerSettings.Load(SettingsPath);
         Equalizer = new EqualizerViewModel(EqualizerSettings.Repair(settings.Equalizer), player.WaveFormat.SampleRate, OnEqualizerChanged);
+        Visualizer = new VisualizerViewModel(player, () => IsPlaying);
         Load(settings);
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Update(), Dispatcher.CurrentDispatcher);
         ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) => nextSummary = 0;
@@ -143,6 +145,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     {
         get => isEqualizerOpen;
         set => Set(ref isEqualizerOpen, value);
+    }
+
+    public VisualizerViewModel Visualizer { get; }
+
+    public bool IsVisualizerOpen
+    {
+        get => isVisualizerOpen;
+        set => Set(ref isVisualizerOpen, value);
     }
 
     public bool IsPlaylistOpen
@@ -547,6 +557,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         ShowsTimeLeft = settings.ShowsTimeLeft;
         IsPlaylistOpen = settings.IsPlaylistOpen;
         IsEqualizerOpen = settings.IsEqualizerOpen;
+        IsVisualizerOpen = settings.IsVisualizerOpen;
+        Visualizer.Name = settings.Visual ?? Visualizer.Name;
+        Visualizer.IsAutomatic = settings.IsVisualAutomatic;
         Layout = settings.Layout;
         try
         {
@@ -583,6 +596,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
                 IsPlaylistOpen = IsPlaylistOpen,
                 IsEqualizerOpen = IsEqualizerOpen,
                 Equalizer = Equalizer.Settings,
+                IsVisualizerOpen = IsVisualizerOpen,
+                Visual = Visualizer.Name,
+                IsVisualAutomatic = Visualizer.IsAutomatic,
                 Layout = Layout,
             }.Save(SettingsPath);
         }

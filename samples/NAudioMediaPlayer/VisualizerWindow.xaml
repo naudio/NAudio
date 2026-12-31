@@ -1,0 +1,29 @@
+<Window x:Class="NAudioMediaPlayer.VisualizerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:NAudioMediaPlayer.Controls"
+        Title="Visuals" Width="480" Height="320" MinWidth="320" MinHeight="180" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        ShowActivated="False" WindowStartupLocation="Manual" Background="#FF2A2E3B" UseLayoutRounding="True">
+    <Border x:Name="Edge" Style="{StaticResource Frame}">
+        <DockPanel x:Name="Body" Margin="8,2,8,6">
+            <DockPanel x:Name="Header" DockPanel.Dock="Top" Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnHide" ToolTip="Hide (G)" AutomationProperties.Name="Hide" />
+                <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="VISUALS" />
+            </DockPanel>
+            <DockPanel x:Name="Footer" DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button Style="{StaticResource IconButton}" Content="M6,0 V10 L0,5 Z" Width="28" Click="OnPrevious" ToolTip="Previous visual" AutomationProperties.Name="Previous visual" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 L6,5 L0,10 Z" Width="28" Click="OnNext" ToolTip="Next visual (N)" AutomationProperties.Name="Next visual" />
+                <!-- The corner to resize it by. -->
+                <Border x:Name="Corner" DockPanel.Dock="Right" Width="16" Height="16" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNWSE" Margin="6,0,-4,-2">
+                    <Path Data="M 14,3 L 3,14 M 14,8 L 8,14 M 14,12 L 12,14" Stroke="{StaticResource Light}" StrokeThickness="1.2" />
+                </Border>
+                <Button DockPanel.Dock="Right" Content="Full screen" Click="OnFullScreen" ToolTip="Fill the screen (F, or double-click the picture)" />
+                <ToggleButton DockPanel.Dock="Right" Content="Auto" IsChecked="{Binding IsAutomatic}" ToolTip="Change to another visual every so often" />
+                <TextBlock Text="{Binding Name}" Foreground="{StaticResource MetalText}" FontSize="11" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <Border x:Name="Screen" Style="{StaticResource Screen}">
+                <controls:VisualizerView x:Name="View" MouseLeftButtonDown="OnViewMouseDown" />
+            </Border>
+        </DockPanel>
+    </Border>
+</Window>

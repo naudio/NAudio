@@ -19,9 +19,10 @@ public partial class MainWindow : Window
 
     private readonly DockManager docks;
     private readonly Shortcut[] shortcuts;
+    private readonly List<Pane> panes = [];
     private PlaylistWindow? playlist;
     private EqualizerWindow? equalizer;
-    private bool isEqualizerPlaced;
+    private VisualizerWindow? visualizer;
     private JumpWindow? jump;
     private KeysWindow? keys;
 
@@ -104,11 +105,11 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         IsClosing = true;
         // Not where Windows puts it while it is minimized.
-        if (playlist == null || equalizer == null)
-            return;
+        visualizer?.SetFullScreen(false);
         var (left, top) = (RestoreBounds.Left, RestoreBounds.Top);
-        Player.Layout = new WindowLayout(new Area(left, top, ActualWidth, ActualHeight), docks.GetPlace(playlist, left, top),
-            isEqualizerPlaced ? docks.GetPlace(equalizer, left, top) : null);
+        var places = panes.Select(p => p.IsPlaced ? docks.GetPlace(p.Window, left, top) : (Area?)null).ToArray();
+        if (places is [var first, var second, var third])
+            Player.Layout = new WindowLayout(new Area(left, top, ActualWidth, ActualHeight), first, second, third);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -127,25 +128,32 @@ public partial class MainWindow : Window
             Left = main.Left + (main.Width - ActualWidth) / 2;
             Top = main.Top + (main.Height - ActualHeight) / 3;
         }
-        playlist = new PlaylistWindow(this) { Owner = this, Left = Left, Top = Top + ActualHeight };
-        if (GetSaved(Player.Layout?.Playlist) is { } area && Snap.IsReachable(area, screens))
-        {
-            docks.Restore(playlist, area);
-            (playlist.Width, playlist.Height) = (Math.Max(playlist.MinWidth, area.Width), Math.Max(playlist.MinHeight, area.Height));
-        }
-        playlist.PreviewKeyDown += OnPreviewKeyDown;
-        docks.Register(playlist, playlist.TitleBar);
-        docks.RegisterCorner(playlist, playlist.Corner);
+        playlist = new PlaylistWindow(this) { Owner = this };
         equalizer = new EqualizerWindow(this) { Owner = this };
-        if (GetSaved(Player.Layout?.Equalizer) is { } place && Snap.IsReachable(place, screens))
-        {
-            docks.Restore(equalizer, place);
-            isEqualizerPlaced = true;
-        }
-        equalizer.PreviewKeyDown += OnPreviewKeyDown;
+        visualizer = new VisualizerWindow(this) { Owner = this };
+        docks.Register(playlist, playlist.TitleBar);
         docks.Register(equalizer, equalizer.TitleBar);
-        ShowPlaylist();
-        ShowEqualizer();
+        docks.Register(visualizer, visualizer.TitleBar);
+        docks.RegisterCorner(playlist, playlist.Corner);
+        docks.RegisterCorner(visualizer, visualizer.Corner);
+        panes.Add(new Pane(playlist, nameof(PlayerViewModel.IsPlaylistOpen), () => Player.IsPlaylistOpen));
+        panes.Add(new Pane(equalizer, nameof(PlayerViewModel.IsEqualizerOpen), () => Player.IsEqualizerOpen));
+        panes.Add(new Pane(visualizer, nameof(PlayerViewModel.IsVisualizerOpen), () => Player.IsVisualizerOpen));
+        Area?[] places = [Player.Layout?.Playlist, Player.Layout?.Equalizer, Player.Layout?.Visualizer];
+        foreach (var (pane, place) in panes.Zip(places))
+        {
+            pane.Window.PreviewKeyDown += OnPreviewKeyDown;
+            if (GetSaved(place) is not { } area || !Snap.IsReachable(area, screens))
+                continue;
+            docks.Restore(pane.Window, area);
+            pane.IsPlaced = true;
+            // The equalizer is always the same size.
+            if (pane.Window != equalizer)
+                (pane.Window.Width, pane.Window.Height) = (Math.Max(pane.Window.MinWidth, area.Width), Math.Max(pane.Window.MinHeight, area.Height));
+        }
+        // The ones that have a place already go first, so that the others can keep out of their way.
+        foreach (var pane in panes.OrderByDescending(p => p.IsPlaced))
+            Show(pane);
     }
 
     /// <summary>Where another window was, moved if this one isn't the height it was when that was saved.</summary>
@@ -155,39 +163,34 @@ public partial class MainWindow : Window
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PlayerViewModel.IsPlaylistOpen))
-            ShowPlaylist();
-        else if (e.PropertyName == nameof(PlayerViewModel.IsEqualizerOpen))
-            ShowEqualizer();
+        if (panes.Find(p => p.Property == e.PropertyName) is { } pane)
+            Show(pane);
     }
 
-    private void ShowPlaylist()
+    /// <summary>Shows or hides a window, to match the player.</summary>
+    private void Show(Pane pane)
     {
-        if (playlist == null)
-            return;
-        if (Player.IsPlaylistOpen)
-            docks.Show(playlist);
-        else
-            docks.Hide(playlist);
-    }
-
-    private void ShowEqualizer()
-    {
-        if (equalizer == null)
-            return;
-        if (!Player.IsEqualizerOpen)
+        var window = pane.Window;
+        if (!pane.IsOpen())
         {
-            docks.Hide(equalizer);
+            visualizer?.SetFullScreen(visualizer.IsFullScreen && window != visualizer);
+            docks.Hide(window);
             return;
         }
-        if (!isEqualizerPlaced)
+        if (!pane.IsPlaced)
         {
             var others = docks.Visible.Where(w => w != this).Select(DockManager.GetArea).ToArray();
-            var space = Snap.FindSpace(DockManager.GetArea(this), others, equalizer.Width, equalizer.Height, Desktop.GetScreens(this));
-            (equalizer.Left, equalizer.Top) = (space.Left, space.Top);
-            isEqualizerPlaced = true;
+            var space = Snap.FindSpace(DockManager.GetArea(this), others, window.Width, window.Height, Desktop.GetScreens(this));
+            (window.Left, window.Top) = (space.Left, space.Top);
+            pane.IsPlaced = true;
         }
-        docks.Show(equalizer);
+        docks.Show(window);
+    }
+
+    private void ChangeFullScreen()
+    {
+        Player.IsVisualizerOpen = true;
+        visualizer?.SetFullScreen(!visualizer.IsFullScreen);
     }
 
     private IEnumerable<Shortcut> MakeShortcuts()
@@ -217,6 +220,9 @@ public partial class MainWindow : Window
             new(list, "Ctrl+S", "Save the playlist", Key.S, control, SavePlaylist),
             new(windows, "P", "Show or hide the playlist", Key.P, none, () => player.IsPlaylistOpen = !player.IsPlaylistOpen),
             new(windows, "E", "Show or hide the equalizer", Key.E, none, () => player.IsEqualizerOpen = !player.IsEqualizerOpen),
+            new(windows, "G", "Show or hide the visuals", Key.G, none, () => player.IsVisualizerOpen = !player.IsVisualizerOpen),
+            new(windows, "N", "Next visual", Key.N, none, player.Visualizer.Next),
+            new(windows, "F", "Fill the screen with the visuals, or stop", Key.F, none, ChangeFullScreen),
             new(windows, "F1", "Show these keys", Key.F1, none, ShowKeys),
         ];
     }
@@ -270,4 +276,18 @@ public partial class MainWindow : Window
     }
 
     private async void Add(string[] paths) => await Player.AddAsync(paths);
+
+    /// <summary>One of the other windows.</summary>
+    private sealed class Pane(Window window, string property, Func<bool> isOpen)
+    {
+        public Window Window { get; } = window;
+
+        /// <summary>The player's property that opens it.</summary>
+        public string Property { get; } = property;
+
+        public Func<bool> IsOpen { get; } = isOpen;
+
+        /// <summary>Whether it has been put anywhere yet.</summary>
+        public bool IsPlaced { get; set; }
+    }
 }

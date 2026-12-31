@@ -1,15 +1,14 @@
 ﻿using System;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace NAudioMediaPlayer.Controls;
 
-/// <summary>A horizontal slider that jumps to wherever it is clicked, and can then be dragged from there.</summary>
+/// <summary>A slider that jumps to wherever it is clicked, and can then be dragged from there.</summary>
 public sealed class JumpSlider : Slider
 {
-    private const double SnapFraction = 0.05;
-
     private bool isScrubbing;
     private double grabbedAt;
 
@@ -24,6 +23,9 @@ public sealed class JumpSlider : Slider
     /// <summary>A value that is easy to go back to, such as the middle.</summary>
     public double SnapTo { get; set; } = double.NaN;
 
+    /// <summary>How close the value has to be to that.</summary>
+    public double SnapDistance { get; set; }
+
     private Track? Bar => GetTemplateChild("PART_Track") as Track;
 
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -31,10 +33,10 @@ public sealed class JumpSlider : Slider
         if (Bar is not { Thumb: { } thumb } bar || !CaptureMouse())
             return;
         e.Handled = true;
-        var x = e.GetPosition(bar).X;
+        var x = GetPosition(e, bar);
         // If the thumb is grabbed off its centre, keep it there rather than moving it.
         var offset = x - GetCentre(bar, thumb);
-        grabbedAt = Math.Abs(offset) <= thumb.ActualWidth / 2 ? offset : 0;
+        grabbedAt = Math.Abs(offset) <= GetLength(thumb) / 2 ? offset : 0;
         isScrubbing = true;
         ScrubStarted?.Invoke(this, EventArgs.Empty);
         MoveTo(x - grabbedAt);
@@ -44,7 +46,7 @@ public sealed class JumpSlider : Slider
     {
         base.OnMouseMove(e);
         if (isScrubbing && Bar is { } bar)
-            MoveTo(e.GetPosition(bar).X - grabbedAt);
+            MoveTo(GetPosition(e, bar) - grabbedAt);
     }
 
     protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -70,15 +72,21 @@ public sealed class JumpSlider : Slider
     {
         if (Bar is not { Thumb: { } thumb } bar)
             return;
-        var fraction = Math.Clamp((x - thumb.ActualWidth / 2) / GetTravel(bar, thumb), 0, 1);
+        var fraction = Math.Clamp((x - GetLength(thumb) / 2) / GetTravel(bar, thumb), 0, 1);
         var value = Minimum + fraction * (Maximum - Minimum);
-        if (Math.Abs(value - SnapTo) < SnapFraction * (Maximum - Minimum))
+        if (Math.Abs(value - SnapTo) < SnapDistance)
             value = SnapTo;
         SetCurrentValue(ValueProperty, value);
     }
 
     private double GetCentre(Track bar, Thumb thumb) =>
-        thumb.ActualWidth / 2 + (Maximum > Minimum ? (Value - Minimum) / (Maximum - Minimum) : 0) * GetTravel(bar, thumb);
+        GetLength(thumb) / 2 + (Maximum > Minimum ? (Value - Minimum) / (Maximum - Minimum) : 0) * GetTravel(bar, thumb);
 
-    private static double GetTravel(Track bar, Thumb thumb) => Math.Max(1, bar.ActualWidth - thumb.ActualWidth);
+    private double GetTravel(Track bar, Thumb thumb) => Math.Max(1, GetLength(bar) - GetLength(thumb));
+
+    /// <summary>The distance from the end with the lowest value, which is the left or the bottom.</summary>
+    private double GetPosition(MouseEventArgs e, Track bar) =>
+        Orientation == Orientation.Horizontal ? e.GetPosition(bar).X : bar.ActualHeight - e.GetPosition(bar).Y;
+
+    private double GetLength(FrameworkElement element) => Orientation == Orientation.Horizontal ? element.ActualWidth : element.ActualHeight;
 }

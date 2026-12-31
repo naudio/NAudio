@@ -17,7 +17,7 @@ public enum Setting
 {
     None,
     Volume,
-    Balance,
+    Equalizer,
 }
 
 public sealed class PlayerViewModel : ObservableObject, IDisposable
@@ -38,6 +38,8 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     private string message = "";
     private bool showsTimeLeft;
     private bool isPlaylistOpen;
+    private bool isEqualizerOpen;
+    private EqualizerBandViewModel? shownBand;
     private ImageSource? cover;
     private string details = "";
     private string summary = "";
@@ -53,7 +55,9 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         output = new WindowsOutput(player);
         Spectrum = new SpectrumMeter(19, player.WaveFormat.SampleRate);
         output.Stopped += ex => ShowOutputProblem(ex);
-        Load();
+        var settings = PlayerSettings.Load(SettingsPath);
+        Equalizer = new EqualizerViewModel(EqualizerSettings.Repair(settings.Equalizer), player.WaveFormat.SampleRate, OnEqualizerChanged);
+        Load(settings);
         timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Update(), Dispatcher.CurrentDispatcher);
         ((System.Collections.Specialized.INotifyCollectionChanged)Tracks).CollectionChanged += (_, _) => nextSummary = 0;
     }
@@ -112,12 +116,7 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
     public string Marquee => shown switch
     {
         Setting.Volume => $"Volume: {Volume:P0}",
-        Setting.Balance => Balance switch
-        {
-            < 0 => $"Balance: {-Balance:P0} left",
-            > 0 => $"Balance: {Balance:P0} right",
-            _ => "Balance: centre",
-        },
+        Setting.Equalizer => shownBand == null ? $"Preamp: {FormatGain(Equalizer.Preamp)}" : $"{shownBand.Name}: {FormatGain(shownBand.Gain)}",
         _ when Current == null => "NAudio Media Player",
         _ => IsPlaying || IsPaused || Current.Error == null ? $"{Current.DisplayName}" : $"Can't play {Current.DisplayName}",
     };
@@ -138,6 +137,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
 
     public SpectrumMeter Spectrum { get; }
 
+    public EqualizerViewModel Equalizer { get; }
+
+    public bool IsEqualizerOpen
+    {
+        get => isEqualizerOpen;
+        set => Set(ref isEqualizerOpen, value);
+    }
+
     public bool IsPlaylistOpen
     {
         get => isPlaylistOpen;
@@ -154,18 +161,6 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         set
         {
             player.Volume = (float)(value * value);
-            Notify();
-            Notify(nameof(Marquee));
-        }
-    }
-
-    /// <summary>From -1, for only the left side, to 1, for only the right.</summary>
-    public double Balance
-    {
-        get => player.Balance;
-        set
-        {
-            player.Balance = (float)value;
             Notify();
             Notify(nameof(Marquee));
         }
@@ -236,6 +231,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         shown = setting;
         hideSettingAt = long.MaxValue;
         Notify(nameof(Marquee));
+    }
+
+    /// <summary>Shows the level of one of the equalizer's bands in place of the title, or the preamp if it is null.</summary>
+    public void ShowBand(EqualizerBandViewModel? band)
+    {
+        shownBand = band;
+        ShowSetting(Setting.Equalizer);
     }
 
     /// <summary>Shows a setting for a moment.</summary>
@@ -521,6 +523,14 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         return string.Join("  ·  ", parts);
     }
 
+    private static string FormatGain(double decibels) => $"{decibels:+0.0;-0.0;0.0} dB";
+
+    private void OnEqualizerChanged(EqualizerSettings settings)
+    {
+        player.SetEqualizer(settings);
+        Notify(nameof(Marquee));
+    }
+
     private string Summarize()
     {
         if (Tracks.Count == 0)
@@ -531,13 +541,12 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
         return $"{Tracks.Count:N0} {(Tracks.Count == 1 ? "track" : "tracks")}, {Track.FormatTime(total)}";
     }
 
-    private void Load()
+    private void Load(PlayerSettings settings)
     {
-        var settings = PlayerSettings.Load(SettingsPath);
         Volume = Math.Clamp(settings.Volume, 0, 1);
-        Balance = Math.Clamp(settings.Balance, -1, 1);
         ShowsTimeLeft = settings.ShowsTimeLeft;
         IsPlaylistOpen = settings.IsPlaylistOpen;
+        IsEqualizerOpen = settings.IsEqualizerOpen;
         Layout = settings.Layout;
         try
         {
@@ -567,12 +576,13 @@ public sealed class PlayerViewModel : ObservableObject, IDisposable
             new PlayerSettings
             {
                 Volume = Volume,
-                Balance = Balance,
                 IsShuffled = IsShuffled,
                 Loop = Loop,
                 Current = current,
                 ShowsTimeLeft = ShowsTimeLeft,
                 IsPlaylistOpen = IsPlaylistOpen,
+                IsEqualizerOpen = IsEqualizerOpen,
+                Equalizer = Equalizer.Settings,
                 Layout = Layout,
             }.Save(SettingsPath);
         }

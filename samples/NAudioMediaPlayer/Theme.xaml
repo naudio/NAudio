@@ -111,6 +111,31 @@
         </Setter>
     </Style>
 
+    <!-- The same with a shape, drawn in lines. -->
+    <Style TargetType="ToggleButton" x:Key="IconToggle" BasedOn="{StaticResource {x:Type ToggleButton}}">
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <Rectangle Width="5" Height="5" Margin="0,1,6,0" VerticalAlignment="Center">
+                            <Rectangle.Style>
+                                <Style TargetType="Rectangle">
+                                    <Setter Property="Fill" Value="{StaticResource LcdOff}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource Lcd}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                        <Path Data="{Binding}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.4" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- The small ones in title bars. -->
     <Style TargetType="Button" x:Key="TitleButton" BasedOn="{StaticResource MetalButton}">
         <Setter Property="Width" Value="16" />
@@ -143,6 +168,27 @@
         </Setter>
     </Style>
 
+    <ControlTemplate TargetType="controls:JumpSlider" x:Key="VerticalSlider">
+        <Grid Background="Transparent">
+            <Border Width="14" Height="1" Background="{StaticResource Light}" Opacity="0.6" />
+            <Border Width="6" Background="{StaticResource LcdBack}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
+            <Track x:Name="PART_Track" Orientation="Vertical">
+                <Track.Thumb>
+                    <Thumb Height="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border BorderBrush="{StaticResource Dark}" BorderThickness="1" Background="{StaticResource Button}" SnapsToDevicePixels="True">
+                                    <Border BorderBrush="{StaticResource Light}" BorderThickness="1,1,0,0">
+                                        <Border Height="2" Margin="3,0" Background="{StaticResource Lcd}" />
+                                    </Border>
+                                </Border>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
     <Style TargetType="controls:JumpSlider">
         <Setter Property="Height" Value="16" />
         <Setter Property="Template">
@@ -152,7 +198,7 @@
                         <Border Height="6" Background="{StaticResource LcdBack}" BorderBrush="{StaticResource Dark}" BorderThickness="1,1,0,0" />
                         <Track x:Name="PART_Track">
                             <Track.Thumb>
-                                <Thumb Width="{TemplateBinding Tag}" Focusable="False">
+                                <Thumb Width="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Border BorderBrush="{StaticResource Dark}" BorderThickness="1" Background="{StaticResource Button}" SnapsToDevicePixels="True">
@@ -174,6 +220,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter Property="Height" Value="Auto" />
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Template" Value="{StaticResource VerticalSlider}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style TargetType="RepeatButton" x:Key="ScrollSpace">

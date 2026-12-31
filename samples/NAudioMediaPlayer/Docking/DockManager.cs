@@ -14,6 +14,9 @@ public sealed class DockManager(Window main)
 {
     private readonly List<Window> windows = [];
 
+    /// <summary>How far hidden windows are from the main one, if they were docked to it.</summary>
+    private readonly Dictionary<Window, Vector> hidden = [];
+
     /// <summary>Lets a window be moved by dragging part of it.</summary>
     public void Register(Window window, UIElement handle)
     {
@@ -45,9 +48,40 @@ public sealed class DockManager(Window main)
         };
     });
 
+    /// <summary>Hides a window. If it was docked, it will still be when it is shown, even if the main one has moved.</summary>
+    public void Hide(Window window)
+    {
+        var visible = Visible;
+        var index = visible.IndexOf(window);
+        if (index >= 0 && Snap.FindDocked([.. visible.Select(GetArea)], visible.IndexOf(main)).Contains(index))
+            hidden[window] = new Vector(window.Left - main.Left, window.Top - main.Top);
+        window.Hide();
+    }
+
+    /// <summary>Shows a window that was hidden.</summary>
+    public void Show(Window window)
+    {
+        if (hidden.Remove(window, out var offset))
+            (window.Left, window.Top) = (main.Left + offset.X, main.Top + offset.Y);
+        window.Show();
+    }
+
+    /// <summary>Puts a window where it was last time, before it is shown.</summary>
+    public void Restore(Window window, Area area)
+    {
+        (window.Left, window.Top) = (area.Left, area.Top);
+        if (Snap.FindDocked([GetArea(main), area], 0).Count > 1)
+            hidden[window] = new Vector(area.Left - main.Left, area.Top - main.Top);
+    }
+
+    /// <summary>Where a window is, or would be if it was shown.</summary>
+    public Area GetPlace(Window window, double mainLeft, double mainTop) => hidden.TryGetValue(window, out var offset)
+        ? new Area(mainLeft + offset.X, mainTop + offset.Y, window.Width, window.Height)
+        : new Area(window.Left, window.Top, window.Width, window.Height);
+
     public static Area GetArea(Window window) => new(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
 
-    private List<Window> Visible => [.. windows.Where(w => w.IsVisible && w.WindowState == WindowState.Normal)];
+    internal List<Window> Visible => [.. windows.Where(w => w.IsVisible && w.WindowState == WindowState.Normal)];
 
     internal static void MoveTo(IReadOnlyList<Window> moving, IReadOnlyList<Area> wanted, IReadOnlyList<Area> still, IReadOnlyList<Area> screens)
     {

@@ -1,17 +1,23 @@
 # NAudio Media Player
 
-A small, retro music player for Windows. It is a work in progress: an equalizer and visualizations are on the way.
+A small, retro music player for Windows. It is a work in progress: visualizations are on the way.
 
 Drop files, folders or playlists on the window to begin, and double-click a track to play it. It plays MP3, FLAC, M4A,
 AAC, WMA, Ogg Vorbis, Opus, WAV and AIFF files.
 
 ## The windows
 
-* Drag a window by its title. The playlist sticks to the player and to the edges of the screen, and moves with the player
-  while it is docked. Drag its corner to resize it.
+* Drag a window by its title. The playlist and equalizer stick to the player, each other and the edges of the screen, and
+  move with the player while they are docked. Drag the playlist's corner to resize it.
 * Click the clock to show the time left.
 * The picture comes from the file, or from an image such as `cover.jpg` or `folder.jpg` beside it.
 * Press F1 for a list of the keys, or J to find a track by typing part of its name.
+
+## The equalizer
+
+Each slider turns part of the sound up or down by as much as 12 dB, and the display shows what they do together. The button
+on the right has some ready-made sounds. **Auto** turns the preamp down to make room for whatever is boosted, so that it
+doesn't distort. Moving the preamp yourself turns Auto off.
 
 ## The playlist
 
@@ -39,7 +45,7 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
 | Delete | Remove the selected tracks |
 | Ctrl+O, Ctrl+Shift+O | Add files, add a folder |
 | Ctrl+S | Save the playlist |
-| P | Show or hide the playlist |
+| P, E | Show or hide the playlist, equalizer |
 | F1 | Show the keys |
 
 ## How it works
@@ -54,11 +60,12 @@ The list, volume and settings are kept in `%LocalAppData%\NAudioMediaPlayer`.
   for Opus, and `AudioFileReader` for the rest.
 * `OpusFileReader` reads Ogg Opus files, using Concentus to decode them.
 * `Playlist` makes a new `PlayOrder` whenever it changes, which the decoding thread uses to find the next track.
+* `PlayerEqualizer` is NAudio's `GraphicEqualizer` with a preamp. `EqualizerCurve` measures what the bands do together.
 * `SpectrumMeter` uses `FftProcessor` to make the bars. `Player` remembers what it played, and `RecentAudio` works out
   which part is being heard now.
 
 `Docking/` has the windows that stick together. `Snap` does the arithmetic, and `DockManager` moves the windows.
 
-`Controls/` has the clock, scrolling title, spectrum and sliders.
+`Controls/` has the clock, scrolling title, spectrum, equalizer curve and sliders.
 
 `WindowsOutput` plays through `WasapiPlayer`, and follows the default output when it changes.

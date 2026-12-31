@@ -5,7 +5,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
-using NAudioMediaPlayer.Controls;
 using NAudioMediaPlayer.Docking;
 using NAudioMediaPlayer.Engine;
 using NAudioMediaPlayer.ViewModels;
@@ -21,6 +20,8 @@ public partial class MainWindow : Window
     private readonly DockManager docks;
     private readonly Shortcut[] shortcuts;
     private PlaylistWindow? playlist;
+    private EqualizerWindow? equalizer;
+    private bool isEqualizerPlaced;
     private JumpWindow? jump;
     private KeysWindow? keys;
 
@@ -103,8 +104,11 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         IsClosing = true;
         // Not where Windows puts it while it is minimized.
-        if (playlist != null)
-            Player.Layout = new WindowLayout(new Area(RestoreBounds.Left, RestoreBounds.Top, ActualWidth, ActualHeight), new Area(playlist.Left, playlist.Top, playlist.Width, playlist.Height));
+        if (playlist == null || equalizer == null)
+            return;
+        var (left, top) = (RestoreBounds.Left, RestoreBounds.Top);
+        Player.Layout = new WindowLayout(new Area(left, top, ActualWidth, ActualHeight), docks.GetPlace(playlist, left, top),
+            isEqualizerPlaced ? docks.GetPlace(equalizer, left, top) : null);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -124,29 +128,66 @@ public partial class MainWindow : Window
             Top = main.Top + (main.Height - ActualHeight) / 3;
         }
         playlist = new PlaylistWindow(this) { Owner = this, Left = Left, Top = Top + ActualHeight };
-        if (Player.Layout?.Playlist is { } area && Snap.IsReachable(area, screens))
+        if (GetSaved(Player.Layout?.Playlist) is { } area && Snap.IsReachable(area, screens))
         {
-            (playlist.Left, playlist.Top) = (area.Left, area.Top);
+            docks.Restore(playlist, area);
             (playlist.Width, playlist.Height) = (Math.Max(playlist.MinWidth, area.Width), Math.Max(playlist.MinHeight, area.Height));
         }
         playlist.PreviewKeyDown += OnPreviewKeyDown;
         docks.Register(playlist, playlist.TitleBar);
         docks.RegisterCorner(playlist, playlist.Corner);
+        equalizer = new EqualizerWindow(this) { Owner = this };
+        if (GetSaved(Player.Layout?.Equalizer) is { } place && Snap.IsReachable(place, screens))
+        {
+            docks.Restore(equalizer, place);
+            isEqualizerPlaced = true;
+        }
+        equalizer.PreviewKeyDown += OnPreviewKeyDown;
+        docks.Register(equalizer, equalizer.TitleBar);
         ShowPlaylist();
+        ShowEqualizer();
     }
+
+    /// <summary>Where another window was, moved if this one isn't the height it was when that was saved.</summary>
+    private Area? GetSaved(Area? saved) => saved is { } area && Player.Layout is { Main: var old } && area.Top >= old.Bottom - 1
+        ? area.Offset(0, ActualHeight - old.Height)
+        : saved;
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(PlayerViewModel.IsPlaylistOpen))
             ShowPlaylist();
+        else if (e.PropertyName == nameof(PlayerViewModel.IsEqualizerOpen))
+            ShowEqualizer();
     }
 
     private void ShowPlaylist()
     {
+        if (playlist == null)
+            return;
         if (Player.IsPlaylistOpen)
-            playlist?.Show();
+            docks.Show(playlist);
         else
-            playlist?.Hide();
+            docks.Hide(playlist);
+    }
+
+    private void ShowEqualizer()
+    {
+        if (equalizer == null)
+            return;
+        if (!Player.IsEqualizerOpen)
+        {
+            docks.Hide(equalizer);
+            return;
+        }
+        if (!isEqualizerPlaced)
+        {
+            var others = docks.Visible.Where(w => w != this).Select(DockManager.GetArea).ToArray();
+            var space = Snap.FindSpace(DockManager.GetArea(this), others, equalizer.Width, equalizer.Height, Desktop.GetScreens(this));
+            (equalizer.Left, equalizer.Top) = (space.Left, space.Top);
+            isEqualizerPlaced = true;
+        }
+        docks.Show(equalizer);
     }
 
     private IEnumerable<Shortcut> MakeShortcuts()
@@ -175,6 +216,7 @@ public partial class MainWindow : Window
             new(list, "Ctrl+Shift+O", "Add a folder", Key.O, control | ModifierKeys.Shift, AddFolder),
             new(list, "Ctrl+S", "Save the playlist", Key.S, control, SavePlaylist),
             new(windows, "P", "Show or hide the playlist", Key.P, none, () => player.IsPlaylistOpen = !player.IsPlaylistOpen),
+            new(windows, "E", "Show or hide the equalizer", Key.E, none, () => player.IsEqualizerOpen = !player.IsEqualizerOpen),
             new(windows, "F1", "Show these keys", Key.F1, none, ShowKeys),
         ];
     }
@@ -200,9 +242,9 @@ public partial class MainWindow : Window
 
     private void OnScrubEnd(object? sender, EventArgs e) => Player.FinishScrub();
 
-    private void OnShowSetting(object? sender, EventArgs e) => Player.ShowSetting(((JumpSlider)sender!).SnapTo == 0 ? Setting.Balance : Setting.Volume);
+    private void OnVolumeScrubStart(object? sender, EventArgs e) => Player.ShowSetting(Setting.Volume);
 
-    private void OnHideSetting(object? sender, EventArgs e) => Player.ShowSetting(Setting.None);
+    private void OnVolumeScrubEnd(object? sender, EventArgs e) => Player.ShowSetting(Setting.None);
 
     private void OnClockClick(object sender, MouseButtonEventArgs e) => Player.ShowsTimeLeft = !Player.ShowsTimeLeft;
 

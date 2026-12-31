@@ -118,19 +118,15 @@ public sealed class PlayerTests : IDisposable
         Assert.That(player.Dropouts, Is.Zero);
     }
 
-    [TestCase(0f, 0.5f, 0.5f)]
-    [TestCase(-1f, 0.5f, 0f)]
-    [TestCase(0.5f, 0.25f, 0.5f)]
-    public void BalanceTurnsDownTheFarSide(float balance, float left, float right)
+    [Test]
+    public void TheEqualizerIsHeardStraightAway()
     {
-        playlist.Add([files.MakeTrack("a.wav", 20000, _ => 0.5f)]);
+        playlist.Add([files.MakeTrack("a.wav", 30000, n => (float)(0.1 * Math.Sin(n * 2 * Math.PI * 1000 / TestAudio.Rate)))]);
         player.Play(playlist.Tracks[0]);
-        TestAudio.Play(player, 1000);
-        player.Balance = balance;
+        Assert.That(TestAudio.Play(player, 5000).Max(), Is.EqualTo(0.1).Within(0.001));
+        player.SetEqualizer(new EqualizerSettings(true, 0, false, [0, 0, 0, 0, 0, 12, 0, 0, 0, 0]));
         TestAudio.Play(player, 2000);
-        var buffer = new float[2];
-        player.Read(buffer);
-        Assert.That(buffer, Is.EqualTo(new[] { left, right }).Within(1e-6));
+        Assert.That(TestAudio.Play(player, 2000).Max(), Is.EqualTo(0.398).Within(0.01));
     }
 
     [Test]

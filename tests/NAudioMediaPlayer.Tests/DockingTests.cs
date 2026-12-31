@@ -62,6 +62,16 @@ public class DockingTests
         Assert.That(Snap.Resize(new(500, 500, 393, 535), [Main], [Screen]).Bottom, Is.EqualTo(1040));
     }
 
+    [TestCase(300, 500, 500, Description = "Under the playlist")]
+    [TestCase(500, 900, 300, Description = "The playlist reaches the bottom, so beside the player")]
+    public void ANewWindowGoesWhereThereIsSpace(double playlistHeight, double left, double top)
+    {
+        var playlist = new Area(500, 500, 400, playlistHeight);
+        top = left == 500 ? playlist.Bottom : top;
+        Assert.That(Snap.FindSpace(Main, [playlist], 400, 200, [Screen]), Is.EqualTo(new Area(left, top, 400, 200)));
+        Assert.That(Snap.FindSpace(Main, [], 400, 200, [Screen]), Is.EqualTo(new Area(500, 500, 400, 200)), "no playlist");
+    }
+
     [TestCase(500, 300, true)]
     [TestCase(-350, 300, false, Description = "Only a sliver")]
     [TestCase(500, -30, false, Description = "The title is above the screen")]

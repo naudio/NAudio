@@ -59,3 +59,5 @@ Found while making the media player:
   [Concentus](https://github.com/lostromb/concentus), and could become an `NAudio.Opus` package.
 * **Tags.** `Id3v2Tag` gives the raw bytes of a tag, but not its title or artist. The app's `TagReader` reads the common ones
   from MP3, FLAC, Vorbis and Opus files.
+* **Equalizer response.** `Equalizer` can't say what its bands do together, which any equalizer display needs. The app's
+  `EqualizerCurve` measures it by sending a click through.

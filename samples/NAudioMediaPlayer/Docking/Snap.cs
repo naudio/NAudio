@@ -88,6 +88,27 @@ public static class Snap
         return docked;
     }
 
+    /// <summary>Finds where to put a window that hasn't been open before: under the others if it fits, or else beside the main one.</summary>
+    /// <param name="main">The main window.</param>
+    /// <param name="others">Any others that are open.</param>
+    /// <param name="width">The width of the new window.</param>
+    /// <param name="height">The height of the new window.</param>
+    /// <param name="screens">The part of each screen that windows can use.</param>
+    public static Area FindSpace(Area main, IReadOnlyList<Area> others, double width, double height, IReadOnlyList<Area> screens)
+    {
+        var all = others.Prepend(main).ToArray();
+        var below = all.Select(a => new Area(a.Left, a.Bottom, width, height));
+        Area[] beside = [new(main.Right, main.Top, width, height), new(main.Left - width, main.Top, width, height)];
+        return below.Concat(beside).Where(a => screens.Any(s => Contains(s, a)) && !all.Any(o => Covers(a, o)))
+            .DefaultIfEmpty(new Area(main.Left, main.Bottom, width, height)).First();
+    }
+
+    private static bool Contains(Area screen, Area area) => area.Left >= screen.Left - Touching && area.Right <= screen.Right + Touching
+        && area.Top >= screen.Top - Touching && area.Bottom <= screen.Bottom + Touching;
+
+    private static bool Covers(Area a, Area b) => Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left) > Touching
+        && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top) > Touching;
+
     /// <summary>Whether enough of the top of a window is on a screen to be able to drag it.</summary>
     public static bool IsReachable(Area area, IEnumerable<Area> screens) => screens.Any(s =>
         area.Top >= s.Top - Touching && area.Top <= s.Bottom - 20 && Math.Min(area.Right, s.Right) - Math.Max(area.Left, s.Left) >= 60);

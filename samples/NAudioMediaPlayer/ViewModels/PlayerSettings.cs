@@ -7,14 +7,15 @@ using NAudioMediaPlayer.Engine;
 namespace NAudioMediaPlayer.ViewModels;
 
 /// <summary>Where the windows were.</summary>
-public sealed record WindowLayout(Area Main, Area Playlist);
+/// <param name="Main">The player.</param>
+/// <param name="Playlist">The playlist.</param>
+/// <param name="Equalizer">Null if it has never been opened.</param>
+public sealed record WindowLayout(Area Main, Area Playlist, Area? Equalizer = null);
 
 /// <summary>What the app remembers, apart from the playlist.</summary>
 public sealed record PlayerSettings
 {
     public double Volume { get; init; } = 0.8;
-
-    public double Balance { get; init; }
 
     public bool IsShuffled { get; init; }
 
@@ -26,6 +27,10 @@ public sealed record PlayerSettings
     public bool ShowsTimeLeft { get; init; }
 
     public bool IsPlaylistOpen { get; init; } = true;
+
+    public bool IsEqualizerOpen { get; init; }
+
+    public EqualizerSettings? Equalizer { get; init; }
 
     /// <summary>Null the first time.</summary>
     public WindowLayout? Layout { get; init; }

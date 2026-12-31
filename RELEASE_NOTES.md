@@ -41,6 +41,7 @@ limit and fails the release build if exceeded.
  * `Equalizer.Update` now crossfades only the bands that changed, so adjusting one band of a 31-band `GraphicEqualizer` takes much less CPU
  * Improved the error when an ASIO driver fails to open without giving a reason: it now says to check that the device is connected and switched on
  * Fixed a faint tick when `Equalizer`, `GraphicEqualizer` or `CrossfadingBiQuadFilter` changes by a large amount at once: the crossfade now eases in and out
+ * Added `Equalizer.GetResponse`, which works out the combined gain of all the bands at any frequencies, for drawing a response curve
  * Added the NAudioGuitarRig sample app: a live guitar pedalboard with a Neural Amp Modeler amp and cabinet, presets and a tuner, playing over ASIO, that can load captures from TONE3000
  * Added the NAudioDrumMachine sample app: sixteen pads that play your own samples or a synthesized kit from the mouse, keyboard or MIDI, with a step sequencer, mixer, effects, saved kits, and WAV and MIDI export
  * Added the NAudioDaw sample app: a small multitrack recorder that records over ASIO, with a timeline for editing clips, a mixer with effects and VST 3 plug-ins, sends and delay compensation, undo, and WAV export

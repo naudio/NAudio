@@ -57,6 +57,51 @@ public class XingHeaderTests
         Assert.That(XingHeader.LoadXingHeader(frame), Is.Not.Null);
     }
 
+    // The encoder's tag follows whichever of the Xing fields there are.
+    private static XingHeader HeaderWithEncoderTag(byte flags, string encoder)
+    {
+        var bytes = SyntheticMp3.CreateFrames(1);
+        Encoding.ASCII.GetBytes("Info").CopyTo(bytes, 36);
+        bytes[43] = flags;
+        int offset = 44 + ((flags & 1) != 0 ? 4 : 0) + ((flags & 2) != 0 ? 4 : 0) + ((flags & 4) != 0 ? 100 : 0) + ((flags & 8) != 0 ? 4 : 0);
+        Encoding.ASCII.GetBytes(encoder).CopyTo(bytes, offset);
+        // 576 is 0x240 and 1234 is 0x4D2
+        bytes[offset + 21] = 0x24;
+        bytes[offset + 22] = 0x04;
+        bytes[offset + 23] = 0xD2;
+        var frame = Mp3Frame.LoadFromStream(new MemoryStream(bytes));
+        Assert.That(frame, Is.Not.Null);
+        var header = XingHeader.LoadXingHeader(frame);
+        Assert.That(header, Is.Not.Null);
+        return header;
+    }
+
+    [Test]
+    public void EncoderDelayAndPaddingAreRead([Values(0, 1, 3, 7, 15)] byte flags, [Values("LAME3.100", "Lavc60.3", "Lavf")] string encoder)
+    {
+        var header = HeaderWithEncoderTag(flags, encoder);
+        Assert.That(header.EncoderDelay, Is.EqualTo(576));
+        Assert.That(header.EncoderPadding, Is.EqualTo(1234));
+    }
+
+    [Test]
+    public void EncoderDelayIsUnknownForOtherEncoders()
+    {
+        var header = HeaderWithEncoderTag(15, "Other");
+        Assert.That(header.EncoderDelay, Is.EqualTo(-1));
+        Assert.That(header.EncoderPadding, Is.EqualTo(-1));
+    }
+
+    [Test]
+    public void EncoderDelayIsUnknownWhenThereIsNoRoomForIt()
+    {
+        // the header fits in this 24-byte frame, but nothing after it does
+        var header = XingHeader.LoadXingHeader(TinyFrame(mono: true, "Info", 0));
+        Assert.That(header, Is.Not.Null);
+        Assert.That(header.EncoderDelay, Is.EqualTo(-1));
+        Assert.That(header.EncoderPadding, Is.EqualTo(-1));
+    }
+
     // MPEG-2.5 Layer III, 16 kbps, 11.025 kHz, mono, no CRC: 104-byte frames. The first one
     // carries a Xing tag; MPEG-2.5 has the MPEG-2 side info size, so the tag is at 4 + 9 = 13.
     private static byte[] Mpeg25Stream(int audioFrames)

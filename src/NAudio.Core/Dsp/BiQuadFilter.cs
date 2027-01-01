@@ -116,6 +116,16 @@ public class BiQuadFilter
         y1 = y2 = 0f;
     }
 
+    /// <summary>How much the filter changes the power of a frequency, given in radians per sample.</summary>
+    internal double GetPowerGain(double w)
+    {
+        var (sin1, cos1) = Math.SinCos(w);
+        var (sin2, cos2) = Math.SinCos(2 * w);
+        double topReal = a0 + a1 * cos1 + a2 * cos2, topImaginary = a1 * sin1 + a2 * sin2;
+        double bottomReal = 1 + a3 * cos1 + a4 * cos2, bottomImaginary = a3 * sin1 + a4 * sin2;
+        return (topReal * topReal + topImaginary * topImaginary) / (bottomReal * bottomReal + bottomImaginary * bottomImaginary);
+    }
+
     /// <summary>
     /// Takes over the sample history of another filter that has been running on the same signal,
     /// so that this one carries on from it instead of from silence.

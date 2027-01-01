@@ -1,0 +1,74 @@
+<Window x:Class="NAudioMediaPlayer.PlaylistWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:engine="clr-namespace:NAudioMediaPlayer.Engine"
+        Title="Playlist" Width="480" Height="320" MinWidth="380" MinHeight="140" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        ShowActivated="False" WindowStartupLocation="Manual" Background="#FF2A2E3B" UseLayoutRounding="True"
+        AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
+    <Border Style="{StaticResource Frame}">
+        <DockPanel Margin="8,2,8,6">
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnHide" ToolTip="Hide (P)" AutomationProperties.Name="Hide" />
+                <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="PLAYLIST" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button x:Name="OpenButton" Content="Open ▾" Click="OnOpenMenu" ToolTip="Start another list, or go back to one (H)">
+                    <Button.ContextMenu>
+                        <ContextMenu />
+                    </Button.ContextMenu>
+                </Button>
+                <Button Content="Add ▾" Click="OnMenuButtonClick" ToolTip="Add to this list">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Files..." Click="OnAddFiles" InputGestureText="Ctrl+O" />
+                            <MenuItem Header="Folder..." Click="OnAddFolder" InputGestureText="Ctrl+Shift+O" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button Content="List ▾" Click="OnMenuButtonClick">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="New list" Click="OnNewList" />
+                            <MenuItem Header="Save as a playlist..." Click="OnSavePlaylist" InputGestureText="Ctrl+S" />
+                            <MenuItem Header="Add what's new in the folder" Click="OnRefresh" IsEnabled="{Binding CanRefresh, Mode=OneWay}" />
+                            <Separator />
+                            <MenuItem Header="Find a track..." Click="OnFind" InputGestureText="J" />
+                            <MenuItem Header="Sort by name" Click="OnSortByName" />
+                            <MenuItem Header="Sort by file" Click="OnSortByFile" />
+                            <Separator />
+                            <MenuItem x:Name="RowsMenu" Header="Show" SubmenuOpened="OnRowsMenuOpened">
+                                <MenuItem Header="Automatic" Tag="{x:Static engine:RowStyle.Automatic}" Click="OnRowStyle" />
+                                <MenuItem Header="Artist and title" Tag="{x:Static engine:RowStyle.ArtistAndTitle}" Click="OnRowStyle" />
+                                <MenuItem Header="Artist, title and album" Tag="{x:Static engine:RowStyle.ArtistTitleAndAlbum}" Click="OnRowStyle" />
+                                <MenuItem Header="Track number and title" Tag="{x:Static engine:RowStyle.TrackNumberAndTitle}" Click="OnRowStyle" />
+                                <MenuItem Header="File name" Tag="{x:Static engine:RowStyle.FileName}" Click="OnRowStyle" />
+                            </MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <!-- The corner to resize it by. -->
+                <Border x:Name="Corner" DockPanel.Dock="Right" Width="16" Height="16" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNWSE" Margin="6,0,-4,-2">
+                    <Path Data="M 14,3 L 3,14 M 14,8 L 8,14 M 14,12 L 12,14" Stroke="{StaticResource Light}" StrokeThickness="1.2" />
+                </Border>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" Foreground="{StaticResource MetalText}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" Foreground="{StaticResource Gold}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
+            </DockPanel>
+            <Grid Margin="0,4,0,0">
+                <ListBox x:Name="List" ItemsSource="{Binding Tracks}" SelectionMode="Extended" AutomationProperties.Name="Playlist" ItemContainerStyle="{StaticResource TrackItem}"
+                         MouseDoubleClick="OnListDoubleClick" PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove" PreviewMouseLeftButtonUp="OnListMouseUp">
+                    <ListBox.ContextMenu>
+                        <ContextMenu Opened="OnTrackMenuOpened">
+                            <MenuItem Header="Play" Click="OnPlay" InputGestureText="Enter" />
+                            <MenuItem x:Name="PlayNextItem" Header="Play next" Click="OnPlayNext" InputGestureText="Q" />
+                            <MenuItem Header="Show in Explorer" Click="OnShowInExplorer" />
+                            <Separator />
+                            <MenuItem Header="Remove" Click="OnRemove" InputGestureText="Delete" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
+                <!-- Where dragged tracks will go. -->
+                <Border x:Name="DropLine" Height="2" Background="{StaticResource Gold}" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

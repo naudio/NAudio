@@ -1,0 +1,64 @@
+<Window x:Class="NAudioMediaPlayer.EqualizerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:NAudioMediaPlayer.Controls"
+        Title="Equalizer" Width="480" Height="190" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        ShowActivated="False" WindowStartupLocation="Manual" Background="#FF2A2E3B" UseLayoutRounding="True">
+    <Border Style="{StaticResource Frame}">
+        <DockPanel Margin="8,2,8,6">
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnHide" ToolTip="Hide (E)" AutomationProperties.Name="Hide" />
+                <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="EQUALIZER" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,4,0,0" Height="44">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Content="On" IsChecked="{Binding IsOn}" ToolTip="Turn the equalizer on or off" />
+                    <ToggleButton Content="Auto" IsChecked="{Binding IsAutomatic}" Margin="0,0,8,0" ToolTip="Turn the preamp down to make room for whatever is boosted, so that it doesn't distort" />
+                </StackPanel>
+                <Button x:Name="PresetButton" DockPanel.Dock="Right" Width="116" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnPresets" ToolTip="Choose a ready-made sound">
+                    <TextBlock>
+                        <Run Text="{Binding PresetName, Mode=OneWay}" /><Run Text=" ▾" />
+                    </TextBlock>
+                </Button>
+                <Border Style="{StaticResource Screen}">
+                    <controls:CurveView Curve="{Binding Curve}" Grid="{StaticResource LcdOff}">
+                        <controls:CurveView.Style>
+                            <Style TargetType="controls:CurveView">
+                                <Setter Property="Line" Value="{StaticResource LcdDim}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                        <Setter Property="Line" Value="{StaticResource Lcd}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </controls:CurveView.Style>
+                    </controls:CurveView>
+                </Border>
+            </DockPanel>
+            <DockPanel Margin="0,6,0,0">
+                <DockPanel Width="52">
+                    <TextBlock DockPanel.Dock="Bottom" Text="PREAMP" Style="{StaticResource SmallLabel}" HorizontalAlignment="Center" />
+                    <controls:JumpSlider Orientation="Vertical" IsColored="True" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Preamp}"
+                                         ScrubStarted="OnScrubStart" ScrubFinished="OnScrubEnd" AutomationProperties.Name="Preamp" ToolTip="The level of everything" />
+                </DockPanel>
+                <Border Width="1" Margin="4,0" Background="{StaticResource Dark}" />
+                <ItemsControl ItemsSource="{Binding Bands}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Label}" Style="{StaticResource SmallLabel}" HorizontalAlignment="Center" />
+                                <controls:JumpSlider Orientation="Vertical" IsColored="True" Tag="12" Minimum="-12" Maximum="12" SnapTo="0" SnapDistance="0.5" Value="{Binding Gain}"
+                                                     ScrubStarted="OnScrubStart" ScrubFinished="OnScrubEnd" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </DockPanel>
+    </Border>
+</Window>

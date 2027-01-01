@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Compiles the sample's Engine folder directly, without WPF, which keeps the engine
+         free of UI code. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableNUnitRunner>true</EnableNUnitRunner>
+    <IsPackable>false</IsPackable>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="Concentus.OggFile" Version="1.0.7" />
+    <PackageReference Include="NAudio.Vorbis" Version="3.0.0" />
+    <PackageReference Include="NUnit" Version="4.5.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.1.0" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NAudio\NAudio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\samples\NAudioMediaPlayer\Engine\*.cs" Link="Engine\%(Filename)%(Extension)" />
+    <Compile Include="..\..\samples\NAudioMediaPlayer\Engine\Visuals\*.cs" LinkBase="Engine\Visuals" />
+    <Compile Include="..\..\samples\NAudioMediaPlayer\Docking\Area.cs;..\..\samples\NAudioMediaPlayer\Docking\Snap.cs" Link="Docking\%(Filename)%(Extension)" />
+    <Compile Include="..\..\samples\Shared\ObservableObject.cs" Link="Shared\ObservableObject.cs" />
+    <None Include="TestFiles\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

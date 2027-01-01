@@ -1,0 +1,106 @@
+<Window x:Class="NAudioMediaPlayer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:NAudioMediaPlayer.Controls"
+        Title="{Binding Title}" Width="480" Height="200" WindowStyle="None" ResizeMode="CanMinimize" Background="#FF2A2E3B" UseLayoutRounding="True"
+        AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" PreviewKeyDown="OnPreviewKeyDown" MouseWheel="OnMouseWheel">
+    <Border Style="{StaticResource Frame}">
+        <DockPanel Margin="8,2,8,8">
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="✕" Click="OnClose" ToolTip="Close (Alt+F4)" AutomationProperties.Name="Close" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="_" Click="OnMinimize" ToolTip="Minimize" AutomationProperties.Name="Minimize" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="≡" Click="OnShowSettings" ToolTip="Settings (Ctrl+P)" AutomationProperties.Name="Settings" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TitleButton}" Content="?" Click="OnShowKeys" ToolTip="Keys (F1)" AutomationProperties.Name="Keys" />
+                <ContentControl x:Name="TitleBar" Style="{StaticResource TitleBar}" Content="NAUDIO MEDIA PLAYER" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Height="24" LastChildFill="False">
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H2 V10 H0 Z M10,0 V10 L2.5,5 Z" Command="{Binding PreviousCommand}" Width="32" ToolTip="Previous (Z)" AutomationProperties.Name="Previous" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 L9,5 L0,10 Z" Command="{Binding PlayCommand}" Width="32" ToolTip="Play (X)" AutomationProperties.Name="Play" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H3 V10 H0 Z M6,0 H9 V10 H6 Z" Command="{Binding PauseCommand}" Width="32" ToolTip="Pause (C, or Space to play and pause)" AutomationProperties.Name="Pause" />
+                <Button Style="{StaticResource IconButton}" Content="M0,0 H9 V9 H0 Z" Command="{Binding StopCommand}" Width="32" ToolTip="Stop (V)" AutomationProperties.Name="Stop" />
+                <Button Style="{StaticResource IconButton}" Content="M8,0 H10 V10 H8 Z M0,0 L7.5,5 L0,10 Z" Command="{Binding NextCommand}" Width="32" ToolTip="Next (B)" AutomationProperties.Name="Next" />
+                <Button Style="{StaticResource IconButton}" Content="M5,0 L10,6 H0 Z M0,8 H10 V10 H0 Z" Click="OnAddFiles" Width="32" Margin="8,0,0,0" ToolTip="Add files (Ctrl+O)" AutomationProperties.Name="Add files" />
+                <ToggleButton DockPanel.Dock="Right" Content="List" IsChecked="{Binding IsPlaylistOpen}" ToolTip="Show the playlist (P)" />
+                <ToggleButton DockPanel.Dock="Right" Content="EQ" IsChecked="{Binding IsEqualizerOpen}" ToolTip="Show the equalizer (E)" />
+                <ToggleButton DockPanel.Dock="Right" Content="Vis" IsChecked="{Binding IsVisualizerOpen}" Margin="8,0,0,0" ToolTip="Show the visuals (G)" />
+                <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsLooping, Mode=OneWay}" Command="{Binding LoopCommand}" Width="56"
+                              AutomationProperties.Name="{Binding LoopText}">
+                    <ToggleButton.ToolTip>
+                        <TextBlock Text="{Binding LoopText, StringFormat={}{0} (R)}" />
+                    </ToggleButton.ToolTip>
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggle}">
+                            <Setter Property="Content" Value="M1,6 V4 A2,2 0 0 1 3,2 H12 M10,0 L12,2 L10,4 M13,6 V8 A2,2 0 0 1 11,10 H2 M4,8 L2,10 L4,12" />
+                            <Style.Triggers>
+                                <!-- With a 1 beside it. -->
+                                <DataTrigger Binding="{Binding Loop}" Value="One">
+                                    <Setter Property="Content" Value="M1,6 V4 A2,2 0 0 1 3,2 H12 M10,0 L12,2 L10,4 M13,6 V8 A2,2 0 0 1 11,10 H2 M4,8 L2,10 L4,12 M16,3.5 L18.5,1.5 V11" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource IconToggle}" IsChecked="{Binding IsShuffled}" Width="48" ToolTip="Shuffle (S)" AutomationProperties.Name="Shuffle"
+                              Content="M0,2 H3 L9,10 H13 M0,10 H3 L5,7.3 M7,4.7 L9,2 H13 M11,0 L13,2 L11,4 M11,8 L13,10 L11,12" />
+            </DockPanel>
+            <controls:JumpSlider x:Name="PositionSlider" DockPanel.Dock="Bottom" Margin="0,7" Tag="36" Maximum="{Binding PositionMaximum, Mode=OneWay}"
+                                 IsEnabled="{Binding CanSeek, Mode=OneWay}" Value="{Binding Position, Mode=TwoWay}" ScrubStarted="OnScrubStart" ScrubFinished="OnScrubEnd"
+                                 AutomationProperties.Name="Position" ToolTip="Click or drag to move through the track (Left and Right move 5 seconds)" />
+            <Border DockPanel.Dock="Left" Style="{StaticResource Screen}" Width="152" Margin="0,4,8,0" Padding="6,5">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Height="30" Background="Transparent" MouseLeftButtonDown="OnClockClick" ToolTip="Click to show the time left">
+                        <TextBlock Text="{Binding StateSymbol}" Foreground="{StaticResource Lcd}" FontSize="12" Width="16" VerticalAlignment="Center" />
+                        <controls:LedClock Text="{Binding ClockText}" Lit="{StaticResource Lcd}" Unlit="{StaticResource LcdOff}" Margin="2,1">
+                            <controls:LedClock.Style>
+                                <Style TargetType="controls:LedClock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="Blink">
+                                                    <Storyboard>
+                                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity" Duration="0:0:1.6" RepeatBehavior="Forever">
+                                                            <DiscreteDoubleKeyFrame Value="1" KeyTime="0:0:0" />
+                                                            <DiscreteDoubleKeyFrame Value="0.15" KeyTime="0:0:1" />
+                                                        </DoubleAnimationUsingKeyFrames>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <RemoveStoryboard BeginStoryboardName="Blink" />
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </controls:LedClock.Style>
+                        </controls:LedClock>
+                    </DockPanel>
+                    <controls:SpectrumView Margin="0,6,0,0" />
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Screen}" Margin="0,4,0,6" Padding="5,0">
+                <controls:Marquee Text="{Binding Marquee}" Color="{StaticResource LcdColor}" />
+            </Border>
+            <Border DockPanel.Dock="Right" Style="{StaticResource Screen}" Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}" Margin="10,0,0,0">
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Show in Explorer" InputGestureText="Ctrl+E" Click="OnShowInExplorer" />
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <Grid>
+                    <TextBlock Text="♪" FontSize="34" Foreground="{StaticResource LcdOff}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Image Source="{Binding Cover}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.ToolTip>
+                            <Image Source="{Binding Cover}" MaxWidth="400" MaxHeight="400" />
+                        </Image.ToolTip>
+                    </Image>
+                </Grid>
+            </Border>
+            <DockPanel>
+                <controls:JumpSlider DockPanel.Dock="Bottom" Tag="18" IsColored="True" Maximum="1" Value="{Binding Volume}" AutomationProperties.Name="Volume"
+                                     ToolTip="Volume (Ctrl+Up and Ctrl+Down, or the mouse wheel)" ScrubStarted="OnVolumeScrubStart" ScrubFinished="OnVolumeScrubEnd" />
+                <TextBlock DockPanel.Dock="Bottom" Text="VOLUME" Style="{StaticResource SmallLabel}" />
+                <TextBlock Text="{Binding Details}" Foreground="{StaticResource MetalText}" FontSize="10" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="28" VerticalAlignment="Top" />
+            </DockPanel>
+        </DockPanel>
+    </Border>
+</Window>

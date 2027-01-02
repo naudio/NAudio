@@ -12,7 +12,7 @@ namespace NAudioDrumMachine.Controls;
 /// <summary>
 /// The pattern, with a row for each pad and a column for each step. Click or drag to add and
 /// remove hits, and right-click for accents. The arrow keys move a cursor, Enter adds or
-/// removes a hit and Shift+Enter an accent.
+/// removes a hit and Shift+Enter an accent. Ctrl+Left and Ctrl+Right change how many steps there are.
 /// </summary>
 public class StepGrid : FrameworkElement
 {
@@ -27,6 +27,11 @@ public class StepGrid : FrameworkElement
     public static readonly DependencyProperty CurrentStepProperty = DependencyProperty.Register(
         nameof(CurrentStep), typeof(int), typeof(StepGrid),
         new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty LengthProperty = DependencyProperty.Register(
+        nameof(Length), typeof(int), typeof(StepGrid),
+        new FrameworkPropertyMetadata(DrumPattern.Steps, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+            (d, _) => ((StepGrid)d).KeepCursorInside()));
 
     private static readonly Brush Beat = MakeBrush(0xFF, 0x34, 0x32, 0x38);
     private static readonly Brush OffBeat = MakeBrush(0xFF, 0x28, 0x26, 0x2B);
@@ -64,12 +69,22 @@ public class StepGrid : FrameworkElement
         set => SetValue(CurrentStepProperty, value);
     }
 
+    /// <summary>How many steps the pattern has. The ones after that are dimmed, and can't be changed.</summary>
+    public int Length
+    {
+        get => (int)GetValue(LengthProperty);
+        set => SetValue(LengthProperty, value);
+    }
+
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         if (Pattern == null || e.ChangedButton is not (MouseButton.Left or MouseButton.Right))
             return;
         Focus();
-        (cursorPad, cursorStep) = CellAt(e.GetPosition(this));
+        var (pad, step) = CellAt(e.GetPosition(this));
+        if (step >= Length)
+            return;
+        (cursorPad, cursorStep) = (pad, step);
         // Dragging paints the same thing on to the other steps.
         painting = Toggled(Pattern[cursorPad, cursorStep], e.ChangedButton == MouseButton.Right);
         Paint(cursorPad, cursorStep, painting);
@@ -82,7 +97,7 @@ public class StepGrid : FrameworkElement
         if (!IsMouseCaptured)
             return;
         var (pad, step) = CellAt(e.GetPosition(this));
-        if ((pad, step) != (cursorPad, cursorStep))
+        if (step < Length && (pad, step) != (cursorPad, cursorStep))
             Paint(pad, step, painting);
     }
 
@@ -95,8 +110,17 @@ public class StepGrid : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         var (pad, step) = (cursorPad, cursorStep);
+        var isControlDown = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         switch (e.Key)
         {
+            case Key.Left when isControlDown:
+                SetCurrentValue(LengthProperty, Math.Max(Length - 1, 1));
+                e.Handled = true;
+                return;
+            case Key.Right when isControlDown:
+                SetCurrentValue(LengthProperty, Math.Min(Length + 1, DrumPattern.Steps));
+                e.Handled = true;
+                return;
             case Key.Left:
                 step--;
                 break;
@@ -116,7 +140,7 @@ public class StepGrid : FrameworkElement
                 return;
         }
         cursorPad = Math.Clamp(pad, 0, DrumPattern.Pads - 1);
-        cursorStep = Math.Clamp(step, 0, DrumPattern.Steps - 1);
+        cursorStep = Math.Clamp(step, 0, Length - 1);
         InvalidateVisual();
         e.Handled = true;
     }
@@ -133,13 +157,16 @@ public class StepGrid : FrameworkElement
             return;
         var width = ActualWidth / DrumPattern.Steps;
         var height = ActualHeight / DrumPattern.Pads;
+        // Six and twelve are most likely to be 3/8 and 6/8, which are counted in groups of three eighths.
+        var stepsPerBeat = Length is 6 or 12 ? 6 : 4;
         for (var step = 0; step < DrumPattern.Steps; step++)
         {
+            dc.PushOpacity(step < Length ? 1 : 0.3);
             for (var pad = 0; pad < DrumPattern.Pads; pad++)
             {
                 var cell = new Rect(step * width + 1.5, pad * height + 1.5, Math.Max(0, width - 3), Math.Max(0, height - 3));
                 var velocity = Pattern[pad, step];
-                dc.DrawRoundedRectangle(step / 4 % 2 == 0 ? Beat : OffBeat, null, cell, 3, 3);
+                dc.DrawRoundedRectangle(step / stepsPerBeat % 2 == 0 ? Beat : OffBeat, null, cell, 3, 3);
                 if (velocity > 0)
                 {
                     var isAccent = velocity > DrumPattern.NormalHit;
@@ -152,6 +179,7 @@ public class StepGrid : FrameworkElement
                 if (IsKeyboardFocused && pad == cursorPad && step == cursorStep)
                     dc.DrawRoundedRectangle(null, CursorPen, cell, 3, 3);
             }
+            dc.Pop();
         }
     }
 
@@ -163,6 +191,8 @@ public class StepGrid : FrameworkElement
             return velocity > DrumPattern.NormalHit ? DrumPattern.NormalHit : DrumPattern.Accent;
         return velocity > 0 ? (byte)0 : DrumPattern.NormalHit;
     }
+
+    private void KeepCursorInside() => cursorStep = Math.Min(cursorStep, Length - 1);
 
     private void Paint(int pad, int step, byte velocity)
     {
@@ -212,7 +242,7 @@ public class StepGrid : FrameworkElement
                 > DrumPattern.NormalHit => "accent",
                 _ => "hit",
             };
-            return string.Create(CultureInfo.CurrentCulture, $"{grid.Pads[grid.cursorPad].Name}, step {grid.cursorStep + 1}, {hit}");
+            return string.Create(CultureInfo.CurrentCulture, $"{grid.Pads[grid.cursorPad].Name}, step {grid.cursorStep + 1} of {grid.Length}, {hit}");
         }
     }
 }

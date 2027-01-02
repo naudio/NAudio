@@ -60,7 +60,7 @@ public sealed class DrumMachine : ISampleProvider
 
     public IReadOnlyList<DrumPattern> Patterns { get; } = [.. Enumerable.Range(0, PatternCount).Select(_ => new DrumPattern())];
 
-    /// <summary>The pattern to play. A change while playing waits for the start of the next bar.</summary>
+    /// <summary>The pattern to play. A change while playing waits for the end of the one that is playing.</summary>
     public int SelectedPattern
     {
         get => Volatile.Read(ref selectedPattern);
@@ -182,12 +182,13 @@ public sealed class DrumMachine : ISampleProvider
         var done = 0;
         while (playing)
         {
+            clock.Length = Patterns[playingPattern].Length;
             var isStep = clock.TryAdvance(buses.Frames - done, WaveFormat.SampleRate, out var offset, out var step);
             MixVoices(buses.Slice(done, offset));
             done += offset;
             if (!isStep)
                 break;
-            PlayStep((int)(step % DrumPattern.Steps));
+            PlayStep(step);
         }
         MixVoices(buses.Slice(done, buses.Frames - done));
 

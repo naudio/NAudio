@@ -108,6 +108,53 @@ public class GrooveExporterTests
         Assert.That(Notes(new MidiFile(path, true)).Select(n => n.Note), Is.EqualTo(new[] { 37 }));
     }
 
+    [Test]
+    public void ShortPatternsMakeShortLoopsAndSongs()
+    {
+        var machine = CreateClicks();
+        machine.Patterns[0].SetRow(3, "............x..."); // past the end
+        machine.Patterns[0].Length = 12;
+        machine.Patterns[2].Length = 7;
+        new GrooveExporter(machine).SaveWavLoop(path);
+        var loop = ReadWav(out _);
+        Assert.That(loop.Length / 2, Is.EqualTo(72000));
+        Assert.That(Onsets(loop), Is.EqualTo(new[] { 0 }));
+        new GrooveExporter(machine).SaveWavSong(path);
+        var song = ReadWav(out _);
+        Assert.That(song.Length / 2, Is.EqualTo((12 + 7 + 16) * 6000));
+        Assert.That(Onsets(song), Is.EqualTo(new[] { 0, 72000 + 24000, 72000 + 42000 + 48000 }));
+    }
+
+    [Test]
+    public void AMidiSongChangesTimeSignatureWithTheLength()
+    {
+        var machine = CreateClicks();
+        machine.Patterns[0].SetRow(3, "............x..."); // past the end
+        machine.Patterns[0].Length = machine.Patterns[2].Length = 12;
+        new GrooveExporter(machine).SaveMidiSong(path);
+        var file = new MidiFile(path, true);
+        Assert.That(Notes(file), Is.EqualTo(new[] { (0L, 36, 127), (2880L + 960, 37, 127), (5760L + 1920, 38, 127) }));
+        Assert.That(file.Events[0].OfType<TimeSignatureEvent>().Select(t => (t.AbsoluteTime, t.TimeSignature)), Is.EqualTo(new[] { (0L, "6/8"), (5760L, "4/4") }));
+        Assert.That(file.Events[0][^1].AbsoluteTime, Is.EqualTo(5760 + 3840));
+    }
+
+    [TestCase(3, "3/16")]
+    [TestCase(4, "1/4")]
+    [TestCase(6, "3/8")]
+    [TestCase(8, "2/4")]
+    [TestCase(10, "5/8")]
+    [TestCase(11, "11/16")]
+    [TestCase(14, "7/8")]
+    public void MidiTimeSignaturesAreAsLongAsThePattern(int length, string expected)
+    {
+        var machine = CreateClicks();
+        machine.Pattern.Length = length;
+        new GrooveExporter(machine).SaveMidiLoop(path);
+        var file = new MidiFile(path, true);
+        Assert.That(file.Events[0].OfType<TimeSignatureEvent>().Single().TimeSignature, Is.EqualTo(expected));
+        Assert.That(file.Events[0][^1].AbsoluteTime, Is.EqualTo(length * 240));
+    }
+
     private static DrumMachine CreateDemo(double tempo)
     {
         var machine = new DrumMachine(DrumKit.CreatePads(), SampleRate) { Tempo = tempo, Swing = 0.2 };

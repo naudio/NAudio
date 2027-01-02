@@ -19,7 +19,7 @@ public class StepClockTests
     {
         var clock = new StepClock { Tempo = 120 }; // a step is 6000 frames
         var steps = Run(clock, 96000, buffer);
-        Assert.That(steps, Is.EqualTo(Enumerable.Range(0, 16).Select(i => ((long)i, i * 6000))));
+        Assert.That(steps, Is.EqualTo(Enumerable.Range(0, 16).Select(i => (i, i * 6000))));
     }
 
     [Test]
@@ -52,8 +52,32 @@ public class StepClockTests
             clock.Swing = random.NextDouble() * 0.75;
         });
         Assert.That(steps, Has.Count.GreaterThan(1000));
-        Assert.That(steps.Select(s => s.Step), Is.EqualTo(Enumerable.Range(0, steps.Count).Select(i => (long)i)));
+        Assert.That(steps.Select(s => s.Step), Is.EqualTo(Enumerable.Range(0, steps.Count)));
         Assert.That(steps.Select(s => s.Frame), Is.Ordered);
+    }
+
+    [Test]
+    public void StartsAgainAfterAnyNumberOfStepsWithTheSameOnesSwung()
+    {
+        var clock = new StepClock { Tempo = 120, Swing = 0.5, Length = 5 };
+        var steps = Run(clock, 60000, 480);
+        Assert.That(steps, Is.EqualTo(new[]
+        {
+            (0, 0), (1, 9000), (2, 12000), (3, 21000), (4, 24000), (0, 30000), (1, 39000), (2, 42000), (3, 51000), (4, 54000),
+        }));
+    }
+
+    [Test]
+    public void AChangeOfLengthAppliesFromTheNextStep()
+    {
+        var clock = new StepClock { Tempo = 120, Length = 16 };
+        Assert.That(Run(clock, 60000, 480)[^1].Step, Is.EqualTo(9));
+        clock.Length = 6; // already past the end
+        Assert.That(Run(clock, 12000, 480).Select(s => s.Step), Is.EqualTo(new[] { 0, 1 }));
+        clock.Length = 3;
+        Assert.That(Run(clock, 12000, 480).Select(s => s.Step), Is.EqualTo(new[] { 2, 0 }));
+        clock.Length = 1;
+        Assert.That(Run(clock, 12000, 480).Select(s => s.Step), Is.EqualTo(new[] { 0, 0 }));
     }
 
     [Test]
@@ -62,12 +86,12 @@ public class StepClockTests
         var clock = new StepClock();
         Run(clock, 20000, 480);
         clock.Restart();
-        Assert.That(Run(clock, 480, 480), Is.EqualTo(new[] { (0L, 0) }));
+        Assert.That(Run(clock, 480, 480), Is.EqualTo(new[] { (0, 0) }));
     }
 
-    private static List<(long Step, int Frame)> Run(StepClock clock, int frames, int buffer, Action? beforeEach = null)
+    private static List<(int Step, int Frame)> Run(StepClock clock, int frames, int buffer, Action? beforeEach = null)
     {
-        var result = new List<(long, int)>();
+        var result = new List<(int, int)>();
         for (var start = 0; start < frames; start += buffer)
         {
             beforeEach?.Invoke();

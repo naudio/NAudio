@@ -5,9 +5,13 @@ namespace NAudioDrumMachine.Engine;
 /// <summary>A ready-made pattern for the built-in kit, with the tempo and swing that suit it.</summary>
 public sealed record PresetPattern(string Name, double Tempo, double Swing, IReadOnlyList<(int Pad, string Hits)> Rows)
 {
+    /// <summary>How many steps it has. Every row is as long.</summary>
+    public int Length => Rows[0].Hits.Length;
+
     public void LoadInto(DrumPattern pattern)
     {
         pattern.Clear();
+        pattern.Length = Length;
         foreach (var (pad, hits) in Rows)
             pattern.SetRow(pad, hits);
     }
@@ -99,6 +103,14 @@ public static class PresetPatterns
         new("Bossa nova", 130, 0,
         [
             (Kick, "X..xX..xX..xX..x"), (Rim, "x..x..x...x..x.."), (PedalHat, "....x.......x..."), (Shaker, "xoxoxoxoxoxoxoxo"),
+        ]),
+        new("6/8 ballad", 84, 0,
+        [
+            (Kick, "X.........x."), (Snare, "......X....."), (ClosedHat, "X.x.x.X.x.x."),
+        ]),
+        new("6/8 bembé", 100, 0,
+        [
+            (Kick, "X.....X....."), (Cowbell, "X.x.xx.x.x.x"), (Conga, "..xx....xx.."), (Shaker, "xooxooxooxoo"),
         ]),
     ];
 }

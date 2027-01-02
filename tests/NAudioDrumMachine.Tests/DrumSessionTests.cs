@@ -30,6 +30,8 @@ public class DrumSessionTests
         machine.VolumeDb = -7;
         machine.SelectedPattern = 3;
         machine.Pattern[15, 15] = 101;
+        machine.Patterns[3].Length = 12;
+        machine.Patterns[6].Length = 7;
         var pad = machine.Pads[4];
         pad.Sound = DrumSound.Load(sound);
         pad.CustomName = "Beep";
@@ -51,6 +53,8 @@ public class DrumSessionTests
         Assert.That(session.KitName, Is.EqualTo("My kit"));
         Assert.That(restored.SelectedPattern, Is.EqualTo(3));
         Assert.That(restored.Patterns[3][15, 15], Is.EqualTo(101));
+        Assert.That(restored.Patterns.Select(p => p.Length), Is.EqualTo(new[] { 16, 16, 16, 12, 16, 16, 7, 16 }));
+        restored.Patterns[3].Length = 16;
         Assert.That(restored.Patterns.Count(p => p.IsEmpty), Is.EqualTo(7));
         Assert.That(restored.Pads[4].Sound.Name, Is.EqualTo("blip"));
         var again = DrumSession.Capture(restored, "keys");
@@ -83,6 +87,7 @@ public class DrumSessionTests
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         json.Remove("Effects");
         json.Remove("Patterns");
+        json.Remove("Lengths");
         json.Remove("SelectedPattern");
         var steps = new byte[256];
         steps[17] = 99;
@@ -94,6 +99,7 @@ public class DrumSessionTests
         Assert.That(DrumSession.Load(path)!.ApplyTo(machine), Is.Empty);
         Assert.That(machine.Pads[2].ReverbSend, Is.Zero);
         Assert.That(machine.Patterns[0][1, 1], Is.EqualTo(99));
+        Assert.That(machine.Patterns.Select(p => p.Length), Is.All.EqualTo(16));
         Assert.That(machine.Effects.Reverb.IsOn);
     }
 

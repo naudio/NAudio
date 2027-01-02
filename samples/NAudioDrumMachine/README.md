@@ -28,10 +28,16 @@ Drag a knob up or down to turn it (hold Shift for fine control), or double-click
 ## Patterns
 
 There are eight patterns, **A** to **H**. Choose one with its button or the keys F1 to F8. While playing, the
-change waits for the next bar, so you can switch between them live. The green bar shows which one is playing.
+change waits for the current pattern to end, so you can switch between them live. The green bar shows which one is playing.
 
 Click or drag to add and remove hits, and right-click for accents. You can edit a pattern, and change the tempo
-and swing, while it plays. **Presets** has some to start from, which also set the tempo and swing, and **Edit**
+and swing, while it plays.
+
+Drag the gold marker above the steps to make a pattern shorter, or press Ctrl+Left and Ctrl+Right. Each one can have from
+1 to 16 steps, so 12 makes a bar of 6/8 or 3/4. The hits past the end are dimmed, and come back if you make it longer. The
+tempo is always in quarter notes, so 120 BPM is 80 of the two main beats in 6/8.
+
+**Presets** has some to start from, which also set the tempo and swing, and **Edit**
 can copy one pattern to another.
 
 The app remembers the patterns, pads and mixer for next time.
@@ -47,8 +53,9 @@ audio files by their full paths, so a pad goes back to its built-in sound if its
 **Export** saves the pattern that is showing, or every pattern that isn't empty, one after another:
 
 * A **WAV** file sounds the same as playing it live, with the mixer and effects, but always at full volume. One pattern
-  makes a bar that loops without a gap, and all of them end with the last sounds ringing out.
+  loops without a gap, and all of them end with the last sounds ringing out.
 * A **MIDI** file has the notes on channel 10, with the tempo and swing, to load into other music software.
+  Its time signature is worked out from the length, so 12 steps are always 6/8.
 
 ## Mixer
 

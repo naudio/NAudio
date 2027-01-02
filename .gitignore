@@ -22,6 +22,8 @@ _ReSharper*/
 .claude/scheduled_tasks.lock
 .claude/scheduled_tasks/
 BenchmarkDotNet.Artifacts/
+# dotnet publish -o publish
+publish/
 tests/MfStressTest/dumps/
 # NAudioConsoleTest run-batch output (default location: Reports/<timestamp>/)
 [rR]eports/

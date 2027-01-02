@@ -32,7 +32,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     private double level;
     private bool isMixerShown;
     private string kitName = BuiltInKit;
-    private byte[]? copiedPattern;
+    private DrumPattern? copiedPattern;
     private bool isBrowsing;
     private string status = "";
 
@@ -90,11 +90,25 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     /// <summary>The selected pattern.</summary>
     public DrumPattern Pattern => machine.Pattern;
 
+    /// <summary>How many steps the selected pattern has.</summary>
+    public int PatternLength
+    {
+        get => Pattern.Length;
+        set
+        {
+            Pattern.Length = value;
+            Notify();
+            Notify(nameof(PatternLengthText));
+        }
+    }
+
+    public string PatternLengthText => PatternLength == 1 ? "1 step" : $"{PatternLength} steps";
+
     public IReadOnlyList<PatternSlotViewModel> PatternSlots { get; }
 
     public IReadOnlyList<PresetViewModel> Presets { get; }
 
-    /// <summary>The pattern to show and play. While playing, the change is heard from the next bar.</summary>
+    /// <summary>The pattern to show and play. While playing, the change is heard when the current pattern ends.</summary>
     public int SelectedPattern
     {
         get => machine.SelectedPattern;
@@ -103,6 +117,8 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
             machine.SelectedPattern = value;
             Notify();
             Notify(nameof(Pattern));
+            Notify(nameof(PatternLength));
+            Notify(nameof(PatternLengthText));
             foreach (var slot in PatternSlots)
                 slot.RefreshSelection();
         }
@@ -385,7 +401,8 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
 
     private void CopyPattern()
     {
-        copiedPattern = Pattern.ToArray();
+        copiedPattern = new DrumPattern();
+        copiedPattern.CopyFrom(Pattern);
         Status = $"Copied pattern {PatternSlots[SelectedPattern].Name}. Choose another pattern and paste.";
     }
 
@@ -394,7 +411,7 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
         if (copiedPattern == null)
             Status = "Copy a pattern first.";
         else
-            ChangePattern(() => Pattern.Load(copiedPattern));
+            ChangePattern(() => Pattern.CopyFrom(copiedPattern));
     }
 
     private void LoadBuiltInKit()
@@ -407,6 +424,8 @@ public sealed class MachineViewModel : ObservableObject, IDisposable
     private void ChangePattern(Action change)
     {
         change();
+        Notify(nameof(PatternLength));
+        Notify(nameof(PatternLengthText));
         PatternReplaced?.Invoke();
     }
 

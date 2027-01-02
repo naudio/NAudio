@@ -13,7 +13,13 @@ public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, str
     public static DrumSession Capture(DrumMachine machine, string? midiInput, string? kitName = null) =>
         new(machine.Tempo, machine.Swing, machine.VolumeDb, midiInput, [.. machine.Pads.Select(PadSettings.Capture)],
             [.. machine.Patterns.Select(p => p.ToArray())], machine.SelectedPattern,
-            machine.Effects.All.ToDictionary(e => e.Name, e => e.GetState()), kitName);
+            machine.Effects.All.ToDictionary(e => e.Name, e => e.GetState()), kitName)
+        {
+            Lengths = [.. machine.Patterns.Select(p => p.Length)],
+        };
+
+    /// <summary>How many steps each pattern has, or null in sessions saved when they all had sixteen.</summary>
+    public IReadOnlyList<int>? Lengths { get; init; }
 
     /// <summary>The only pattern in sessions saved before there were several.</summary>
     public byte[]? Pattern { get; init; }
@@ -25,6 +31,8 @@ public sealed record DrumSession(double Tempo, double Swing, float VolumeDb, str
         ApplyMixTo(machine);
         foreach (var (pattern, steps) in machine.Patterns.Zip(Patterns ?? [Pattern ?? new byte[DrumPattern.Pads * DrumPattern.Steps]]))
             pattern.Load(steps);
+        for (var i = 0; i < machine.Patterns.Count; i++)
+            machine.Patterns[i].Length = i < Lengths?.Count ? Lengths[i] : DrumPattern.Steps;
         machine.SelectedPattern = Math.Clamp(SelectedPattern, 0, DrumMachine.PatternCount - 1);
 
         var missing = new List<string>();

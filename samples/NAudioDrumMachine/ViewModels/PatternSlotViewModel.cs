@@ -25,7 +25,7 @@ public sealed class PatternSlotViewModel : ObservableObject
 
     public string FullName => $"Pattern {Name}";
 
-    public string Hint => $"{FullName} (F{Index + 1}). While playing, it starts at the next bar.";
+    public string Hint => $"{FullName} (F{Index + 1}). While playing, it starts when the current pattern ends.";
 
     public bool IsSelected
     {

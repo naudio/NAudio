@@ -541,6 +541,11 @@
                              HorizontalAlignment="Left" VerticalAlignment="Top" IsVisibleChanged="OnRenameBoxShown" />
                 </Grid>
                 <DockPanel Visibility="{Binding IsPatternShown, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel DockPanel.Dock="Top" Height="18">
+                    <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding PatternLengthText}" Style="{StaticResource Caption}" Margin="0" VerticalAlignment="Center" />
+                    <controls:LengthMarker Length="{Binding PatternLength}" ToolTip="Drag the marker to change how many steps the pattern has (Ctrl+Left and Ctrl+Right in the pattern)"
+                                           AutomationProperties.Name="Pattern length" />
+                </DockPanel>
                 <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Pads}" Width="110" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -553,9 +558,9 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <controls:StepGrid x:Name="Steps" Pattern="{Binding Pattern}" Pads="{Binding Pads}" CurrentStep="{Binding CurrentStep}"
+                <controls:StepGrid x:Name="Steps" Pattern="{Binding Pattern}" Pads="{Binding Pads}" CurrentStep="{Binding CurrentStep}" Length="{Binding PatternLength}"
                                    AutomationProperties.Name="Pattern"
-                                   AutomationProperties.HelpText="Use the arrow keys to move, Enter to add or remove a hit, and Shift+Enter for an accent" />
+                                   AutomationProperties.HelpText="Use the arrow keys to move, Enter to add or remove a hit, Shift+Enter for an accent, and Ctrl+Left or Ctrl+Right to change the number of steps" />
                 </DockPanel>
                 </Grid>
             </DockPanel>

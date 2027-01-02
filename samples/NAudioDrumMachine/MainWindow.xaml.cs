@@ -18,10 +18,15 @@ public partial class MainWindow : Window
     private const string KitFilter = "Drum kits|*" + KitFile.Extension;
 
     public MainWindow()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDrumMachine"))
+    {
+    }
+
+    /// <param name="dataFolder">Where to keep the settings.</param>
+    public MainWindow(string dataFolder)
     {
         InitializeComponent();
-        Use(new MachineViewModel(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NAudioDrumMachine")));
+        Use(new MachineViewModel(dataFolder));
     }
 
     private MachineViewModel Machine => (MachineViewModel)DataContext;

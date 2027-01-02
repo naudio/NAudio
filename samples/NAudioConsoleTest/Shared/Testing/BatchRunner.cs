@@ -132,7 +132,7 @@ public static class BatchRunner
         CancellationToken batchToken, out BatchResult result)
     {
         var sw = Stopwatch.StartNew();
-        if (!TestRegistry.TryGet(entry.Id, out var test))
+        if (!TestRegistry.TryGet(entry.Id, out var test, out _))
         {
             sw.Stop();
             Console.WriteLine($"[??  ] {entry.Id}  -- unknown test id");

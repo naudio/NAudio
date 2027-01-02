@@ -18,48 +18,65 @@ internal static class MenuRenderer
 {
     public static void Show(string category)
     {
-        while (true)
-        {
-            var tests = TestRegistry.All
-                .Where(t => t.MenuLocation?.Category == category)
-                .OrderBy(t => t.MenuLocation!.Order)
-                .ThenBy(t => t.MenuLocation!.Label, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+        TestRegister register = null!;
+        List<IConsoleTest> tests = [];
 
-            if (tests.Count == 0)
+        foreach (var r in TestRegistry.AllRegisters)
+        {
+            if (r.CategoryId.Equals(category, StringComparison.OrdinalIgnoreCase))
             {
-                AnsiConsole.MarkupLine($"\n[yellow]No tests registered for category '{Markup.Escape(category)}'.[/]");
+                register = r;
+                tests = r.Tests
+                    .OrderBy(static t => t.MenuLocation!.Order)
+                    .ThenBy(static t => t.MenuLocation!.Label, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                break;
+            }
+        }
+
+        if (tests.Count == 0)
+        {
+            AnsiConsole.MarkupLine($"\n[yellow]No tests registered for category '{Markup.Escape(category)}'.[/]");
+            AnsiConsole.MarkupLine("[dim]Press any key to continue...[/]");
+            Console.ReadKey(intercept: true);
+            return;
+        }
+
+        var byLabel = new Dictionary<string, IConsoleTest>(tests.Count, StringComparer.Ordinal);
+        foreach (var t in tests)
+        {
+            if (!byLabel.TryAdd(t.MenuLocation!.Label, t))
+            {
+                AnsiConsole.MarkupLine(
+                    $"\n[red]Duplicate menu label in '{Markup.Escape(category)}': " +
+                    $"{Markup.Escape(t.MenuLocation.Label)} " +
+                    $"(used by {Markup.Escape(t.Id)} and {Markup.Escape(byLabel[t.MenuLocation.Label].Id)})[/]");
                 AnsiConsole.MarkupLine("[dim]Press any key to continue...[/]");
                 Console.ReadKey(intercept: true);
                 return;
             }
+        }
 
-            var byLabel = new Dictionary<string, IConsoleTest>(StringComparer.Ordinal);
-            foreach (var t in tests)
-            {
-                if (!byLabel.TryAdd(t.MenuLocation!.Label, t))
-                {
-                    AnsiConsole.MarkupLine(
-                        $"\n[red]Duplicate menu label in '{Markup.Escape(category)}': " +
-                        $"{Markup.Escape(t.MenuLocation.Label)} " +
-                        $"(used by {Markup.Escape(t.Id)} and {Markup.Escape(byLabel[t.MenuLocation.Label].Id)})[/]");
-                    AnsiConsole.MarkupLine("[dim]Press any key to continue...[/]");
-                    Console.ReadKey(intercept: true);
-                    return;
-                }
-            }
+        var groups = ConstructGroups(tests);
 
-            var menuGroups = BuildGroups(tests);
-            menuGroups.Add(new Menu.Group("", "Back"));
-
-            var choice = Menu.Show(category, menuGroups.ToArray());
+        while (true)
+        {
+            var choice = Menu.Show(register.CategoryTitleInMenu, groups);
             if (choice is null or "Back") return;
 
             if (byLabel.TryGetValue(choice, out var picked))
             {
-                InteractiveTestLauncher.Launch(picked.Id);
+                InteractiveTestLauncher.Launch(picked);
             }
         }
+    }
+
+    private static Menu.Group[] ConstructGroups(List<IConsoleTest> sortedTests)
+    {
+        var menuGroups = BuildGroups(sortedTests);
+        menuGroups.Add(new Menu.Group("", "Back"));
+
+        return menuGroups.ToArray();
     }
 
     private static List<Menu.Group> BuildGroups(List<IConsoleTest> sortedTests)

@@ -13,13 +13,19 @@ internal static class InteractiveTestLauncher
 {
     public static void Launch(string id, IReadOnlyDictionary<string, object?>? seed = null)
     {
-        if (!TestRegistry.TryGet(id, out var test))
+        if (!TestRegistry.TryGet(id, out var test, out _))
         {
             AnsiConsole.MarkupLine($"\n[red]Test '{Markup.Escape(id)}' is not registered.[/]");
             PressAnyKey();
             return;
         }
 
+        Launch(test, seed);
+    }
+
+    public static void Launch(IConsoleTest test, IReadOnlyDictionary<string, object?>? seed = null)
+    {
+        ArgumentNullException.ThrowIfNull(test);
         IReadOnlyDictionary<string, object?> values;
         try
         {

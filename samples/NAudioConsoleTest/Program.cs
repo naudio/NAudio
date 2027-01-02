@@ -1,5 +1,10 @@
-﻿using NAudioConsoleTest.Shared;
+﻿
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
+using NAudioConsoleTest.Shared;
 using NAudioConsoleTest.Shared.Testing;
+
 using Spectre.Console;
 
 namespace NAudioConsoleTest;
@@ -23,48 +28,48 @@ internal static class Program
 
         var banner = new Rows(
             new FigletText("NAudio").Color(Color.Blue),
-            new Markup("[dim]Interactive Audio Test Harness[/]"));
+            new Markup("[dim]Interactive Audio Test Harness[/]"),
+            new Markup($"[dim]Test Machine info: {Markup.Escape(RuntimeInformation.OSDescription)} - {Markup.Escape(RuntimeInformation.ProcessArchitecture.ToString())} - {Markup.Escape(Environment.MachineName)}[/]"),
+            new Text(string.Empty)
+        );
+
+        var registerList = TestRegistry.AllRegisters;
+
+        Dictionary<string, string> categoryMappings = new(registerList.Count);
+
+        foreach (var register in TestRegistry.AllRegisters)
+        {
+            categoryMappings.Add(register.CategoryTitleInMenu, register.CategoryId);
+        }
+
+        categoryMappings.TrimExcess();
+
+        var mainGroup = new Menu.Group(string.Empty, BuildMainGroupTab(categoryMappings));
 
         while (true)
         {
-            var choice = Menu.Show("Main Menu", banner,
-                new Menu.Group("", "WASAPI", "ASIO", "WinMM", "DirectSound", "Media Foundation", "Sound File", "DMO", "DSP", "VST 3", "Exit"));
-
-            // Escape at the top level exits the app.
-            if (choice is null) return 0;
+            var choice = Menu.Show("Main Menu", banner, mainGroup);
 
             switch (choice)
             {
-                case "WASAPI":
-                    MenuRenderer.Show("WASAPI");
-                    break;
-                case "ASIO":
-                    MenuRenderer.Show("ASIO (AsioDevice — NAudio 3)");
-                    break;
-                case "WinMM":
-                    MenuRenderer.Show("WinMM (Windows Multimedia)");
-                    break;
-                case "DirectSound":
-                    MenuRenderer.Show("DirectSound");
-                    break;
-                case "Media Foundation":
-                    MenuRenderer.Show("Media Foundation");
-                    break;
-                case "Sound File":
-                    MenuRenderer.Show("Sound File (libsndfile)");
-                    break;
-                case "DMO":
-                    MenuRenderer.Show("DMO (DirectX Media Objects)");
-                    break;
-                case "DSP":
-                    MenuRenderer.Show("DSP");
-                    break;
-                case "VST 3":
-                    MenuRenderer.Show("VST 3");
-                    break;
+                case null: // Escape at the top level exits the app.
                 case "Exit":
                     return 0;
+                default:
+                    MenuRenderer.Show(categoryMappings[choice]);
+                    break;
             }
         }
+    }
+
+    private static ImmutableArray<string> BuildMainGroupTab(IDictionary<string, string> categoryMappings)
+    {
+        ImmutableArray<string>.Builder group = ImmutableArray.CreateBuilder<string>();
+
+        group.AddRange(categoryMappings.Keys);
+
+        group.Add("Exit");
+
+        return group.DrainToImmutable();
     }
 }

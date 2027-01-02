@@ -1,9 +1,12 @@
-﻿using System;
+﻿
+using System;
+using System.IO;
+using System.Text;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
-using System.Text;
+
+using NAudio.Utils;
 using NAudio.Wave.SampleProviders;
 
 // ReSharper disable once CheckNamespace
@@ -44,7 +47,6 @@ public interface IWaveChunkWriter
 public class WaveFileWriter : Stream
 {
     private readonly Stream outStream;
-    private readonly BinaryWriter writer;
     private long dataSizePos;
     private long factSampleCountPos;
     private long dataChunkSize;
@@ -161,11 +163,11 @@ public class WaveFileWriter : Stream
         this.format = format;
         this.enableRf64 = options.EnableRf64;
         this.rf64PromotionThreshold = options.Rf64PromotionThreshold;
-        writer = new BinaryWriter(outStream, System.Text.Encoding.UTF8);
+        // System.Text.Encoding.UTF8
 
-        writer.Write("RIFF"u8);
-        writer.Write(0); // placeholder
-        writer.Write("WAVE"u8);
+        outStream.Write("RIFF"u8);
+        outStream.WriteIntLittleEndian(0); // placeholder
+        outStream.Write("WAVE"u8);
 
         if (this.enableRf64)
         {
@@ -173,13 +175,13 @@ public class WaveFileWriter : Stream
             // Reserve a JUNK chunk of the same size; at close time, if the file exceeds
             // the RF64 promotion threshold, this slot is overwritten with a real ds64 chunk.
             junkChunkPos = outStream.Position;
-            writer.Write("JUNK"u8);
-            writer.Write(JunkChunk.Length);
-            writer.Write(JunkChunk);
+            outStream.Write("JUNK"u8);
+            outStream.WriteIntLittleEndian(JunkChunk.Length);
+            outStream.Write(JunkChunk);
         }
 
-        writer.Write("fmt "u8);
-        format.Serialize(writer);
+        outStream.Write("fmt "u8);
+        format.Serialize(new BinaryWriter(outStream));
     }
 
     /// <summary>
@@ -308,24 +310,24 @@ public class WaveFileWriter : Stream
 
         if (HasFactChunk())
         {
-            writer.Write("fact"u8);
-            writer.Write(4);
+            outStream.Write("fact"u8);
+            outStream.WriteIntLittleEndian(4);
             factSampleCountPos = outStream.Position;
-            writer.Write(0);
+            outStream.WriteIntLittleEndian(0);
         }
 
-        writer.Write("data"u8);
+        outStream.Write("data"u8);
         dataSizePos = outStream.Position;
-        writer.Write(0);
+        outStream.WriteIntLittleEndian(0);
         headerFinalized = true;
     }
 
     private void WriteFramedChunk(BufferedChunk chunk)
     {
-        writer.Write(chunk.Id);
-        writer.Write(chunk.Data.Length);
-        writer.Write(chunk.Data);
-        if ((chunk.Data.Length & 1) == 1) writer.Write((byte)0);
+        outStream.WriteIntLittleEndian(chunk.Id);
+        outStream.WriteIntLittleEndian(chunk.Data.Length);
+        outStream.Write(chunk.Data);
+        if ((chunk.Data.Length & 1) == 1) outStream.WriteByte(0);
     }
 
     private bool HasFactChunk()
@@ -428,14 +430,14 @@ public class WaveFileWriter : Stream
         EnsureHeaderFinalized();
         if (WaveFormat.BitsPerSample == 16)
         {
-            writer.Write((short)(short.MaxValue * sample));
+            outStream.WriteShortLittleEndian((short)(short.MaxValue * sample));
             dataChunkSize += 2;
         }
         else if (WaveFormat.BitsPerSample == 24)
         {
             var value = BitConverter.GetBytes((int)(int.MaxValue * sample));
             Span<byte> value24 = [value[1], value[2], value[3]];
-            writer.Write(value24);
+            outStream.Write(value24);
             dataChunkSize += 3;
         }
         else if (WaveFormat.BitsPerSample == 32 && WaveFormat.Encoding is WaveFormatEncoding.Pcm or WaveFormatEncoding.Extensible)
@@ -446,17 +448,17 @@ public class WaveFileWriter : Stream
             // and a WaveFormatExtraData tagged extensible, so honour it rather than assuming PCM.
             if (WaveFormat.AsStandardWaveFormat().Encoding == WaveFormatEncoding.IeeeFloat)
             {
-                writer.Write(sample);
+                outStream.WriteFloatLittleEndian(sample);
             }
             else
             {
-                writer.Write((int)(int.MaxValue * sample));
+                outStream.WriteIntLittleEndian((int)(int.MaxValue * sample));
             }
             dataChunkSize += 4;
         }
         else if (WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
         {
-            writer.Write(sample);
+            outStream.WriteFloatLittleEndian(sample);
             dataChunkSize += 4;
         }
         else
@@ -495,7 +497,7 @@ public class WaveFileWriter : Stream
         {
             for (int sample = 0; sample < count; sample++)
             {
-                writer.Write(samples[sample + offset]);
+                outStream.WriteShortLittleEndian(samples[sample + offset]);
             }
             dataChunkSize += (count * 2);
         }
@@ -509,7 +511,7 @@ public class WaveFileWriter : Stream
                 value24[0] = value[1];
                 value24[1] = value[2];
                 value24[2] = value[3];
-                writer.Write(value24);
+                outStream.Write(value24);
             }
             dataChunkSize += (count * 3);
         }
@@ -523,14 +525,14 @@ public class WaveFileWriter : Stream
             {
                 for (int sample = 0; sample < count; sample++)
                 {
-                    writer.Write(samples[sample + offset] / (float)(short.MaxValue + 1));
+                    outStream.WriteFloatLittleEndian(samples[sample + offset] / (float)(short.MaxValue + 1));
                 }
             }
             else
             {
                 for (int sample = 0; sample < count; sample++)
                 {
-                    writer.Write(ushort.MaxValue * samples[sample + offset]);
+                    outStream.WriteIntLittleEndian(ushort.MaxValue * samples[sample + offset]);
                 }
             }
             dataChunkSize += (count * 4);
@@ -540,7 +542,7 @@ public class WaveFileWriter : Stream
         {
             for (int sample = 0; sample < count; sample++)
             {
-                writer.Write(samples[sample + offset] / (float)(short.MaxValue + 1));
+                outStream.WriteFloatLittleEndian(samples[sample + offset] / (float)(short.MaxValue + 1));
             }
             dataChunkSize += (count * 4);
         }
@@ -568,7 +570,7 @@ public class WaveFileWriter : Stream
         // Non-destructive header update for Flush(): update fact/data/RIFF sizes so the
         // partial file can be opened, without emitting the after-data chunks (which are
         // final and should only be written at close time).
-        writer.Flush();
+        outStream.Flush();
         UpdateRiffChunk();
         UpdateFactChunk();
         UpdateDataChunk();
@@ -610,12 +612,12 @@ public class WaveFileWriter : Stream
 
     private void FinalizeFile()
     {
-        writer.Flush();
+        outStream.Flush();
 
         // Pad the data chunk to word alignment before anything appends after it.
         if ((dataChunkSize & 1) == 1)
         {
-            writer.Write((byte)0);
+            outStream.WriteByte(0);
         }
 
         // Emit buffered AddCue content (if any) ahead of explicitly-added AfterData chunks.
@@ -641,7 +643,7 @@ public class WaveFileWriter : Stream
             UpdateDataChunk();
         }
         UpdateFactChunk();
-        writer.Flush();
+        outStream.Flush();
     }
 
     private bool ShouldPromoteToRf64()
@@ -657,46 +659,46 @@ public class WaveFileWriter : Stream
 
         // overwrite RIFF -> RF64 and set the top-level RIFF size to 0xFFFFFFFF
         outStream.Position = 0;
-        writer.Write("RF64"u8);
-        writer.Write(unchecked((int)0xFFFFFFFF));
+        outStream.Write("RF64"u8);
+        outStream.WriteUIntLittleEndian(0xFFFFFFFF);
         // WAVE is at offset 8 and is unchanged
 
         // overwrite JUNK placeholder with ds64 chunk
         outStream.Position = junkChunkPos;
-        writer.Write("ds64"u8);
-        writer.Write(28);
-        writer.Write(totalLength - 8);      // RIFF size (64-bit)
-        writer.Write(dataChunkSize);        // data chunk size (64-bit)
+        outStream.Write("ds64"u8);
+        outStream.WriteIntLittleEndian(28);
+        outStream.WriteLongLittleEndian(totalLength - 8L);      // RIFF size (64-bit)
+        outStream.WriteLongLittleEndian(dataChunkSize);        // data chunk size (64-bit)
         long sampleCount = format.BlockAlign > 0 ? dataChunkSize / format.BlockAlign : 0;
-        writer.Write(sampleCount);          // sample count (64-bit)
-        writer.Write(0);                    // table length
+        outStream.WriteLongLittleEndian(sampleCount);          // sample count (64-bit)
+        outStream.WriteIntLittleEndian(0);                    // table length
 
         // data chunk size field stays 0xFFFFFFFF per RF64 convention
         outStream.Position = dataSizePos;
-        writer.Write(unchecked((int)0xFFFFFFFF));
+        outStream.WriteUIntLittleEndian(0xFFFFFFFF);
     }
 
     private void UpdateDataChunk()
     {
         outStream.Position = dataSizePos;
-        writer.Write((uint)dataChunkSize);
+        outStream.WriteUIntLittleEndian((uint)dataChunkSize);
     }
 
     private void UpdateRiffChunk()
     {
-        outStream.Position = 4;
-        writer.Write((uint)(outStream.Length - 8));
+        outStream.Position = 4L;
+        outStream.WriteUIntLittleEndian((uint)(outStream.Length - 8L));
     }
 
     private void UpdateFactChunk()
     {
-        if (HasFactChunk() && factSampleCountPos > 0)
+        if (HasFactChunk() && factSampleCountPos > 0L)
         {
             int bitsPerSample = format.BitsPerSample * format.Channels;
             if (bitsPerSample != 0)
             {
                 outStream.Position = factSampleCountPos;
-                writer.Write((int)((dataChunkSize * 8) / bitsPerSample));
+                outStream.WriteIntLittleEndian((int)((dataChunkSize * 8L) / bitsPerSample));
             }
         }
     }

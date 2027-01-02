@@ -52,6 +52,32 @@ public class AudioFileReaderPlatformTests
         Assert.That(ex!.Message, Does.StartWith("MP3 is only supported by AudioFileReader on Windows"));
     }
 
+    // PCM needs no codec, so the extension must not send the file to a reader that can't open it
+    // or that needs Media Foundation.
+    [TestCase(".wma")]
+    [TestCase(".mp3")]
+    [TestCase(".aiff")]
+    public void ReadsPcmWavFileWithAnotherExtension(string extension)
+    {
+        var wav = BuildPcmWav();
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + extension);
+        File.WriteAllBytes(path, wav);
+        try
+        {
+            using var fromStream = new AudioFileReader(new MemoryStream(wav));
+            using var fromFile = new AudioFileReader(path);
+            var expected = new float[4096];
+            var actual = new float[4096];
+
+            Assert.That(fromFile.Read(actual), Is.EqualTo(fromStream.Read(expected)));
+            Assert.That(actual, Is.EqualTo(expected));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static byte[] BuildPcmWav(int sampleCount = 4096, int sampleRate = 44100)
     {
         var ms = new MemoryStream();

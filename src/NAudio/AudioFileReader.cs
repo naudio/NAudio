@@ -26,7 +26,8 @@ public class AudioFileReader : WaveStream, ISampleProvider
     private readonly Lock lockObject;
 
     /// <summary>
-    /// Initializes a new instance of AudioFileReader
+    /// Initializes a new instance of AudioFileReader. The file extension decides how the file is
+    /// read, except that an uncompressed WAV file is recognised by its contents.
     /// </summary>
     /// <param name="fileName">The file to open</param>
     /// <exception cref="NotSupportedException">Running on a platform other than Windows and the file
@@ -88,6 +89,11 @@ public class AudioFileReader : WaveStream, ISampleProvider
             {
                 readerStream = CreatePcmStreamFromCompressedWave(readerStream);
             }
+        }
+        else if (IsUncompressedWav(fileName))
+        {
+            // a WAV file with another extension, which needs no codec
+            readerStream = new WaveFileReader(fileName);
         }
         else if (fileName.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
         {
@@ -190,6 +196,28 @@ public class AudioFileReader : WaveStream, ISampleProvider
                 return StreamAudioFormat.Aiff;
         }
         return StreamAudioFormat.Other;
+    }
+
+    /// <summary>
+    /// Checks the contents of a file for WAV audio that needs no codec. Anything else, including a
+    /// file that can't be read here, is left to the reader that the extension selects.
+    /// </summary>
+    private static bool IsUncompressedWav(string fileName)
+    {
+        if (!File.Exists(fileName)) // it may be a URL
+            return false;
+        try
+        {
+            using var stream = File.OpenRead(fileName);
+            if (DetectStreamFormat(stream) != StreamAudioFormat.Wave)
+                return false;
+            using var reader = new WaveFileReader(stream);
+            return reader.WaveFormat.AsStandardWaveFormat().Encoding is WaveFormatEncoding.Pcm or WaveFormatEncoding.IeeeFloat;
+        }
+        catch (Exception) // for example, the file is locked or malformed
+        {
+            return false;
+        }
     }
 
     /// <summary>
